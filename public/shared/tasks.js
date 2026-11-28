@@ -70,7 +70,10 @@ function frontmatterTags(lines) {
 
 /** Parse the text after "[ ] " into its parts. */
 export function parseTaskBody(body, itemTagSet = new Set()) {
-  let s = body ?? '';
+  // Inline `code` is plain text: a 📅, 🔁, priority or #tag inside it isn't metadata.
+  const codes = [];
+  let s = (body ?? '').replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (all) => `\u0000${codes.push(all) - 1}\u0000`);
+  const unmask = (x) => x.replace(/\u0000(\d+)\u0000/g, (_, n) => codes[n]);
   let blockId = null;
   const b = s.match(BLOCK_ID);
   if (b) { blockId = b[1]; s = s.slice(0, b.index); }
@@ -98,7 +101,7 @@ export function parseTaskBody(body, itemTagSet = new Set()) {
   if (syncTags.length) {
     s = s.replace(TAG, (all, pre, tag) => (itemTagSet.has(normTag(tag)) ? pre : all));
   }
-  const title = s.replace(/\s+/g, ' ').trim();
+  const title = unmask(s.replace(/\s+/g, ' ').trim());
   return { title, due, doneDate, priority, recur, blockId, tags, syncTags };
 }
 
@@ -298,7 +301,11 @@ export function newBlockId() {
 
 export const COMPLETE_HEADING = 'Complete';
 export const CANCELLED_HEADING = 'Cancelled';
-const isFinishedHeading = (name) => sameSection(name, COMPLETE_HEADING) || sameSection(name, CANCELLED_HEADING);
+export const ARCHIVE_HEADING = 'Archive';
+/** The headings finished items are filed under, in the order they appear at the end of a section. */
+const FINISHED_ORDER = [COMPLETE_HEADING, CANCELLED_HEADING, ARCHIVE_HEADING];
+export const isFinishedHeading = (name) => FINISHED_ORDER.some((n) => sameSection(name, n));
+export const isArchiveHeading = (name) => sameSection(name, ARCHIVE_HEADING);
 
 /**
  * Keep finished checklist items out of the way: a checked item (with its indented sub-items) moves to
@@ -306,14 +313,15 @@ const isFinishedHeading = (name) => sameSection(name, COMPLETE_HEADING) || sameS
  * "Cancelled" subheading after it; either heading is added if needed. Switching between done and
  * cancelled moves the item across. An item reopened there moves back up, just above those headings,
  * and an emptied heading goes away. Only top-level items move (not sub-items of another item).
+ * `to` files it under another heading of that run instead (ARCHIVE_HEADING: see archiveItem).
  * Returns the new text, or null if nothing moved.
  */
-export function fileCompleted(text, lineNo) {
+export function fileCompleted(text, lineNo, { to } = {}) {
   let lines = text.split('\n');
   const m = lines[lineNo]?.match(/^((?:[-*+]|\d+[.)])\s+)\[([ xX/-])\]/);
   if (!m) return null;
   const done = STATE[m[2]].done;
-  const want = !done ? null : m[2] === '-' ? CANCELLED_HEADING : COMPLETE_HEADING;
+  const want = to || (!done ? null : m[2] === '-' ? CANCELLED_HEADING : COMPLETE_HEADING);
   // Headings outside code blocks: [{ i, level, name }]
   const headings = (ls) => {
     const out = [];
@@ -390,13 +398,32 @@ export function fileCompleted(text, lineNo) {
     const at = trimBack(end(target), target.i);
     return [...lines.slice(0, at), ...block, ...lines.slice(at)].join('\n');
   }
-  // A new "Complete" goes before an existing "Cancelled"; "Cancelled" goes at the very end.
-  const cancelled = want === COMPLETE_HEADING && heads.find((h) => inSec(h) && sameSection(h.name, CANCELLED_HEADING));
-  const at = cancelled ? trimBack(cancelled.i, parent ? parent.i : -1) : trimBack(secEnd, parent ? parent.i : -1);
+  // A new heading keeps the Complete, Cancelled, Archive order; otherwise it goes at the very end.
+  const rank = FINISHED_ORDER.findIndex((n) => sameSection(want, n));
+  const later = heads.find((h) => inSec(h) && FINISHED_ORDER.findIndex((n) => sameSection(h.name, n)) > rank);
+  const at = later ? trimBack(later.i, parent ? parent.i : -1) : trimBack(secEnd, parent ? parent.i : -1);
   const heading = `${'#'.repeat(sub)} ${want}`;
   const gap = at > 0 && lines[at - 1].trim() ? [''] : [];
   const after = at < lines.length && lines[at].trim() ? [''] : [];
   return [...lines.slice(0, at), ...gap, heading, ...block, ...after, ...lines.slice(at)].join('\n');
+}
+
+/**
+ * Archive a finished item: it moves (with its sub-items) under an "Archive" subheading after its
+ * section's Complete / Cancelled headings, so kanban boards can leave it out. Reopening it, or
+ * changing done ⇄ cancelled, files it back as usual. Returns the new text (unchanged if it isn't a
+ * finished top-level item, or is already archived).
+ */
+export function archiveItem(text, lineNo) {
+  const ch = (text.split('\n')[lineNo] ?? '').match(/^(?:[-*+]|\d+[.)])\s+\[([ xX/-])\]/)?.[1];
+  if (!ch || !STATE[ch].done) return text;
+  return fileCompleted(text, lineNo, { to: ARCHIVE_HEADING }) ?? text;
+}
+/** Take an archived item out of the Archive: back under Complete / Cancelled by its state. */
+export function unarchiveItem(text, lineNo) {
+  const ch = (text.split('\n')[lineNo] ?? '').match(/^(?:[-*+]|\d+[.)])\s+\[([ xX/-])\]/)?.[1];
+  if (!ch) return text;
+  return fileCompleted(text, lineNo, { to: ch === '-' ? CANCELLED_HEADING : STATE[ch].done ? COMPLETE_HEADING : null }) ?? text;
 }
 
 /**
@@ -583,7 +610,8 @@ const addDays = (ymd, n) => {
 
 /** Which enabled group a due date falls in (see DUE_BUCKETS), or null. */
 export function dueBucket(due, today, buckets) {
-  if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+  if (!due || !/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?$/.test(due)) return null;
+  due = due.slice(0, 10); // a time of day doesn't change the group
   let b = due < today ? 'overdue' : due === today ? 'today' : due === addDays(today, 1) ? 'tomorrow' : due <= addDays(today, 7) ? 'week' : 'later';
   if (!buckets[b] && b === 'overdue') b = 'today';
   if (!buckets[b] && b === 'tomorrow') b = 'week';

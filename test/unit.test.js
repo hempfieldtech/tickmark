@@ -569,4 +569,34 @@ test('due-headers: files open dated items under due-date headings', async () => 
   assert.equal(fileByDue(src, dueHeadersFrom(src), T), src);
   const plain = '# No setting\n- [ ] a 📅 2026-03-10\n';
   assert.equal(autoSort(plain, T), plain);
+
+  // a due time doesn't stop an item from filing by its date
+  src = note('today', '- [ ] test 📅 2026-03-10 22:30 ^f1\n- [ ] later 📅 2026-03-11T09:00 ^f2\n');
+  out = fileByDue(src, dueHeadersFrom(src), T);
+  assert.equal(out, note('today', '- [ ] later 📅 2026-03-11T09:00 ^f2\n\n## Today\n- [ ] test 📅 2026-03-10 22:30 ^f1\n'));
+});
+
+test('inline code in a task is text, not metadata', async () => {
+  const { parseTaskBody } = await import('../public/shared/tasks.js');
+  const p = parseTaskBody('try ``📅 2026-03-10`` and `🔁 every day` ⏫ `#task` #task 📅 2026-04-01', new Set(['task']));
+  assert.equal(p.due, '2026-04-01');
+  assert.equal(p.recur, null);
+  assert.equal(p.priority, 1);
+  assert.deepEqual(p.syncTags, ['task']);
+  assert.equal(p.title, 'try ``📅 2026-03-10`` and `🔁 every day` `#task`');
+  assert.equal(parseTaskBody('only `📅 2026-03-10`').due, null);
+});
+
+test('archiveItem files finished items under Archive; unarchiveItem puts them back', async () => {
+  const { archiveItem, unarchiveItem, changeItem } = await import('../public/shared/tasks.js');
+  const src = '# Board\n- [ ] a\n\n## Complete\n- [x] c\n  - [x] c1\n- [x] d\n\n## Cancelled\n- [-] e\n';
+  let out = archiveItem(src, 4);
+  assert.equal(out, '# Board\n- [ ] a\n\n## Complete\n- [x] d\n\n## Cancelled\n- [-] e\n\n## Archive\n- [x] c\n  - [x] c1\n');
+  assert.equal(archiveItem(out, 1), out, 'an open item is not archived');
+  assert.equal(archiveItem(out, 10), out, 'already archived');
+  out = archiveItem(out, 4); // d: the emptied Complete goes away, Archive keeps its place after Cancelled
+  assert.equal(out, '# Board\n- [ ] a\n\n## Cancelled\n- [-] e\n\n## Archive\n- [x] c\n  - [x] c1\n- [x] d\n');
+  // back under Complete (re-created before Cancelled), or reopened above the finished headings
+  assert.equal(unarchiveItem(out, 9), '# Board\n- [ ] a\n\n## Complete\n- [x] d\n\n## Cancelled\n- [-] e\n\n## Archive\n- [x] c\n  - [x] c1\n');
+  assert.equal(changeItem(out, 7, ' ').text.split('\n').slice(0, 4).join('\n'), '# Board\n- [ ] a\n- [ ] c\n  - [x] c1');
 });

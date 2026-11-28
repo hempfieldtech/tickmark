@@ -1,5 +1,5 @@
 import { marked } from './vendor/marked.esm.js';
-import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, fileByDue, dueHeadersFrom, DUE_BUCKETS } from './shared/tasks.js';
+import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
@@ -17,7 +17,7 @@ const enc = encodeURIComponent;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 // Per-user keys (notes cache, unsaved edits, settings) are namespaced by the signed-in user, so two
 // people sharing a browser never see, or save into, each other's notes. View prefs are per device.
-const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zeroCounts', 'sideWidth']);
+const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide', 'sideWidth']);
 // Theme and editor options are also saved on the server (config.prefs), so they follow you between devices
 // and survive a cleared cache; the copies in localStorage just make them apply before the server answers.
 let prefsFromServer = false;
@@ -194,6 +194,19 @@ marked.use({
       },
     },
     {
+      // Template variables show what they'd be filled in with (see fillTemplate), in any note's preview.
+      name: 'tplvar', level: 'inline',
+      start(src) { const i = src.search(/\{\{\s*(?:date|time|datetime|title)\s*\}\}/i); return i < 0 ? undefined : i; },
+      tokenizer(src) {
+        const m = /^\{\{\s*(date|time|datetime|title)\s*\}\}/i.exec(src);
+        if (m) return { type: 'tplvar', raw: m[0], name: m[1].toLowerCase() };
+      },
+      renderer(t) {
+        const v = templateVars()[t.name];
+        return `<span class="tplvar" title="Template variable {{${t.name}}}: filled in when a template is applied">${esc(v)}</span>`;
+      },
+    },
+    {
       name: 'tag', level: 'inline',
       start(src) { const m = /(^|[\s(])#[\p{L}\p{N}_/-]*[\p{L}_/-]/u.exec(src); return m ? m.index + m[1].length : undefined; },
       tokenizer(src) {
@@ -266,6 +279,12 @@ function renderPreview() {
     head = '<div class="conflict-banner">This note has a merge conflict: edits made here and on disk touched the same lines. Keep the version you want and delete the <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> / <code>=======</code> / <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> markers.</div>' + head;
   }
   cbIndex = 0;
+  // `kanban: true` in the frontmatter: the preview is the note's checklist as a board.
+  if (fm && isBoardNote(text)) {
+    el.preview.innerHTML = head + '<div class="board-note"></div>';
+    renderKanban(el.preview.querySelector('.board-note'), S.path, text, null, S.path + '#');
+    return;
+  }
   el.preview.innerHTML = head + md(body, '#preview');
   // Markdown only knows [ ] and [x]: turn "[/] …" and "[-] …" list items into checkboxes too, then
   // number every checkbox in document order (the order checkboxLines() lists their source lines).
@@ -273,7 +292,12 @@ function renderPreview() {
   el.preview.querySelectorAll('input.task-cb').forEach((cb, i) => (cb.dataset.i = i));
 
   const lines = checkboxLines(text);
-  const synced = new Set(isTemplate(S.path) ? [] : parseTasks(text, tagOpts()).filter((t) => t.synced).map((t) => t.line));
+  const parsed = isTemplate(S.path) ? [] : parseTasks(text, tagOpts());
+  const synced = new Set(parsed.filter((t) => t.synced).map((t) => t.line));
+  // The 📅 mark: only on items already linked to a CalDAV task (they have their ^id); new ones get it
+  // after their first sync. A #sync heading gets the mark itself, and #sync in the frontmatter a line under it.
+  const linked = new Set(parsed.filter((t) => t.synced && t.blockId).map((t) => t.line));
+  if (!isTemplate(S.path)) markSyncScopes(text);
   el.preview.querySelectorAll('input.task-cb').forEach((cb) => {
     const line = lines[+cb.dataset.i];
     const li = cb.closest('li');
@@ -288,7 +312,8 @@ function renderPreview() {
     }
     if (synced.has(line)) {
       cb.classList.add('synced');
-      cb.title = 'Syncs with your CalDAV task list';
+      cb.title = linked.has(line) ? 'Syncs with your CalDAV task list' : 'Goes to your CalDAV task list at the next sync';
+      if (!linked.has(line)) return;
       const mark = document.createElement('span');
       mark.className = 'sync-mark';
       mark.title = 'Syncs with your CalDAV task list';
@@ -301,6 +326,28 @@ function renderPreview() {
   applyFolds(true);
   applyTaskFilter();
   fillEmbeds(el.preview, [S.path]);
+}
+
+/** The preview's sync scopes: a 📅 on each heading with a section tag (#sync), and a line under the
+ * frontmatter when the note's own tags include one (then every checklist item in it syncs). */
+function markSyncScopes(text) {
+  const sect = new Set(tagOpts().sectionTags.map(normTag));
+  const mark = (title) => { const m = document.createElement('span'); m.className = 'sync-mark'; m.title = title; m.innerHTML = SYNC_ICON; return m; };
+  el.preview.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
+    if (h.closest('.embed')) return;
+    const t = [...h.querySelectorAll('.tag')].find((x) => sect.has(normTag(x.textContent)));
+    if (t) h.append(mark(`Every checklist item under this heading syncs with your CalDAV task list (${t.textContent})`));
+  });
+  const fm = parseFrontmatter(text);
+  const tags = fm.entries.filter((e) => e.key?.toLowerCase() === 'tags').flatMap((e) => (Array.isArray(e.value) ? e.value : String(e.value).split(/[,\s]+/)));
+  const hit = tags.map(normTag).find((x) => sect.has(x));
+  if (hit) {
+    const note = document.createElement('p');
+    note.className = 'sync-scope-note';
+    note.append(mark(''), ` Every checklist item in this note syncs with your CalDAV task list (#${hit} in its tags).`);
+    const fmBox = el.preview.querySelector(':scope > .frontmatter');
+    if (fmBox) fmBox.after(note); else el.preview.prepend(note);
+  }
 }
 
 // ---- embedded notes: ![[Note]] and ![[Note#Heading]], read-only, up to three levels deep
@@ -346,7 +393,7 @@ async function fillEmbeds(root, chain) {
         if (S.path !== path0) return;
         const sec = heading ? sectionOf(full, heading) : null;
         if (heading && !sec) { body.textContent = `No heading “${heading}” in ${basename(f.path)}.`; continue; }
-        renderKanban(body, f.path, full, sec ? { from: sec.start, to: sec.start + sec.text.split('\n').length } : null);
+        renderKanban(body, f.path, full, sec ? { from: sec.start, to: sec.start + sec.text.split('\n').length } : null, `${f.path}#${heading || ''}`);
       } catch (e) { body.textContent = `Couldn't load it: ${e.message}`; }
       continue;
     }
@@ -386,27 +433,35 @@ async function fillEmbeds(root, chain) {
   }
 }
 
-// ---- kanban boards: ![[Note|kanban]] (or ![[Note#Heading|kanban]]) shows that note's checklist
-// items as cards in To do / In progress / Done / Cancelled columns. Dragging a card to a column sets
-// its state, by the same rules as clicking it (sub-items first to finish it; cancelling cancels them;
-// finished items filed under Complete / Cancelled); dropping it on a card in To do or In progress
-// puts it there in the note. Sub-items show on their card and can be ticked there.
+// ---- kanban boards: ![[Note|kanban]] (or ![[Note#Heading|kanban]]), or a note's own checklist when its
+// frontmatter says `kanban: true`, shows checklist items as cards in To do / In progress / Done /
+// Cancelled columns. Dragging a card to a column sets its state, by the same rules as clicking it
+// (sub-items first to finish it; cancelling cancels them; finished items filed under Complete /
+// Cancelled); dropping it on a card in To do or In progress puts it there in the note. Sub-items show
+// on their card and can be ticked there. "+ Add" writes a new item after the board's open items;
+// finished cards can be archived (moved under an "Archive" heading, see archiveItem) to keep the board
+// clean, and the Archived button shows them again. Columns can be resized by dragging their edge.
 const KANBAN_COLS = [[' ', 'To do'], ['/', 'In progress'], ['x', 'Done'], ['-', 'Cancelled']];
 const KB_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX/-])\](?:\s+(.*))?$/;
+const kbShowArchived = new Set(); // boards showing their Archived column (this visit)
+let kbAdding = null; // { key, ch } while an "Add" box is open, so it survives the board re-rendering
 /** Cards from a note's lines (within `range`): top-level checklist items with their sub-items. */
 function kanbanCards(text, range) {
   const lines = text.split('\n');
   const from = range?.from ?? 0, to = range?.to ?? lines.length;
   const cards = [];
-  let fence = false, fmEnd = -1;
+  let fence = false, fmEnd = -1, head = null;
   if (lines[0]?.trim() === '---') fmEnd = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l));
   for (let i = Math.max(from, fmEnd + 1); i < to; i++) {
     if (/^\s*(`{3,}|~{3,})/.test(lines[i])) { fence = !fence; continue; }
     if (fence) continue;
+    const h = lines[i].match(/^#{1,6}\s+(.*)$/);
+    if (h) { head = sectionName(h[1]); continue; }
     const m = lines[i].match(KB_ITEM);
     if (!m) continue;
     const ind = m[1].length;
-    const c = { line: i, ch: m[2] === 'X' ? 'x' : m[2], body: m[3] || '', indent: ind, subs: [], end: i };
+    const c = { line: i, ch: m[2] === 'X' ? 'x' : m[2], body: m[3] || '', indent: ind, subs: [], end: i,
+      archived: !!head && isArchiveHeading(head), filed: !!head && isFinishedHeading(head) };
     // Its block runs over the more-indented lines under it.
     let j = i + 1;
     while (j < to && lines[j].trim() && lines[j].match(/^\s*/)[0].length > ind) {
@@ -420,41 +475,137 @@ function kanbanCards(text, range) {
   }
   return cards;
 }
+/** Inline `code` in a card is just text: its contents never count as a due date, priority or rule. */
 function cardBits(body) {
-  const due = body.match(/(?:📅|due:)\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/u)?.[1] || null;
-  const prio = body.match(/(🔺|⏫|🔼|🔽|⏬)/u)?.[1] || '';
-  const recur = /🔁/u.test(body);
-  const title = body.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').replace(/(?:📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/gu, '')
-    .replace(/✅\s*\d{4}-\d{2}-\d{2}/gu, '').replace(/🔁\s*.+?(?=\s+(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#)|$)/u, '').replace(/[🔺⏫🔼🔽⏬]/gu, '').replace(/\s+/g, ' ').trim();
+  const codes = [];
+  const plain = body.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (all) => `\u0000${codes.push(all) - 1}\u0000`);
+  const due = plain.match(/(?:📅|due:)\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/u)?.[1] || null;
+  const prio = plain.match(/(🔺|⏫|🔼|🔽|⏬)/u)?.[1] || '';
+  const recur = /🔁/u.test(plain);
+  const title = plain.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').replace(/(?:📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/gu, '')
+    .replace(/✅\s*\d{4}-\d{2}-\d{2}/gu, '').replace(/🔁\s*.+?(?=\s+(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#)|$)/u, '').replace(/[🔺⏫🔼🔽⏬]/gu, '').replace(/\s+/g, ' ').trim()
+    .replace(/\u0000(\d+)\u0000/g, (_, n) => codes[n]);
   return { due, prio, recur, title };
 }
-function renderKanban(body, path, text, range) {
-  const cards = kanbanCards(text, range);
+/** A card's title as HTML: #tags coloured, `code` as code. */
+function kbInline(s) {
+  return s.split(/(`+[^`][\s\S]*?`+)/).map((part, i) => {
+    if (i % 2) return `<code>${esc(part.replace(/^`+\s?|\s?`+$/g, ''))}</code>`;
+    return esc(part).replace(/(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu, '$1<span class="kb-tag">#$2</span>');
+  }).join('');
+}
+const kbWidthKey = (key) => 'kbw:' + key;
+function renderKanban(body, path, text, range, key = path + '#') {
+  const all = kanbanCards(text, range);
+  const cards = all.filter((c) => !c.archived), archived = all.filter((c) => c.archived);
+  const showArch = kbShowArchived.has(key) && archived.length > 0;
+  const finished = cards.filter((c) => c.ch === 'x' || c.ch === '-').length;
   const today = localDate(new Date());
-  const inline = (s) => esc(s).replace(/(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu, '$1<span class="kb-tag">#$2</span>');
+  const widths = store.get(kbWidthKey(key), {}) || {};
   body.classList.add('kanban');
   body.dataset.path = path;
-  body.innerHTML = cards.length ? KANBAN_COLS.map(([ch, name]) => {
-    const list = cards.filter((c) => c.ch === ch);
-    return `<section class="kb-col" data-ch="${ch === ' ' ? 'todo' : ch}" aria-label="${esc(name)}"><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
-      list.map((c) => {
-        const b = cardBits(c.body);
-        const doneSubs = c.subs.filter((x) => 'xX-'.includes(x.ch)).length;
-        const overdue = b.due && b.due.slice(0, 10) < today && (ch === ' ' || ch === '/');
-        return `<article class="kb-card" draggable="true" data-line="${c.line}" tabindex="0">` +
-          `<div class="kb-top"><span class="kb-title">${inline(b.title || '(empty)')}</span>` +
-          `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button></div>` +
-          ((b.due || b.prio || b.recur || c.subs.length) ? `<div class="kb-meta">${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
-            `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
-          (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''} aria-label="${esc(cardBits(x.text).title)}"><span>${inline(cardBits(x.text).title)}</span></li>`).join('')}</ul>` : '') +
-          '</article>';
-      }).join('') + '</div></section>';
-  }).join('') : `<p class="note">No checklist items in ${esc(basename(path))}${range ? ' under that heading' : ''} yet.</p>`;
+  body.dataset.key = key;
+  if (range) { body.dataset.from = range.from; body.dataset.to = range.to; } else { delete body.dataset.from; delete body.dataset.to; }
+  const card = (c, col) => {
+    const b = cardBits(c.body);
+    const doneSubs = c.subs.filter((x) => 'xX-'.includes(x.ch)).length;
+    const overdue = b.due && b.due.slice(0, 10) < today && (c.ch === ' ' || c.ch === '/');
+    return `<article class="kb-card" draggable="true" data-line="${c.line}" data-st="${c.ch === ' ' ? 'todo' : c.ch}"${c.archived ? ' data-archived' : ''} tabindex="0">` +
+      `<div class="kb-top"><span class="kb-title">${kbInline(b.title || '(empty)')}</span>` +
+      `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button></div>` +
+      ((b.due || b.prio || b.recur || c.subs.length || col === 'archived') ? `<div class="kb-meta">${col === 'archived' ? `<span>${c.ch === '-' ? 'Cancelled' : 'Done'}</span>` : ''}${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
+        `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
+      (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span></li>`).join('')}</ul>` : '') +
+      '</article>';
+  };
+  const column = (id, name, list, { add = false } = {}) => {
+    const w = widths[id];
+    return `<section class="kb-col" data-ch="${id}" aria-label="${esc(name)}"${w ? ` style="flex: 0 0 ${Math.round(w)}px"` : ''}><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
+      list.map((c) => card(c, id)).join('') + '</div>' +
+      (add ? `<button type="button" class="kb-add" data-ch="${id === 'todo' ? ' ' : id}">+ Add</button>` : '') +
+      `<span class="kb-resize" title="Drag to resize (double-click resets)" aria-hidden="true"></span></section>`;
+  };
+  const bar = `<div class="kb-bar">` +
+    (finished ? `<button type="button" class="kb-archive-all" title="Move every done and cancelled card under an Archive heading in the note">Archive finished (${finished})</button>` : '') +
+    (archived.length ? `<button type="button" class="kb-show-arch" aria-pressed="${showArch}">${showArch ? 'Hide' : 'Show'} archived (${archived.length})</button>` : '') +
+    (Object.keys(widths).length ? `<button type="button" class="kb-reset-w" title="Back to equal column widths">Reset widths</button>` : '') + '</div>';
+  body.innerHTML = bar + '<div class="kb-board">' + KANBAN_COLS.map(([ch, name]) => {
+    const id = ch === ' ' ? 'todo' : ch;
+    return column(id, name, cards.filter((c) => c.ch === ch), { add: ch === ' ' || ch === '/' });
+  }).join('') + (showArch ? column('archived', 'Archived', archived) : '') + '</div>' +
+    (all.length ? '' : `<p class="note">No checklist items in ${esc(basename(path))}${range ? ' under that heading' : ''} yet. Use + Add to start one.</p>`);
   body.querySelectorAll('input[data-progress]').forEach((x) => (x.indeterminate = true));
+  if (kbAdding?.key === key) openKbAdd(body.querySelector(`.kb-add[data-ch="${kbAdding.ch}"]`), true);
+}
+/** Change a board's note: the open note goes through the editor (so it saves like any edit), another note through the server. */
+function editBoard(path, fn) {
+  if (S.mode === 'note' && path === S.path) {
+    const next = fn(el.editor.value);
+    if (next !== el.editor.value) applyEdit(next);
+    return;
+  }
+  editEmbedded(path, fn);
+}
+/** Where a new item goes: after the board's last open (not filed) item, else above its Complete /
+ * Cancelled / Archive headings, else at the end of its section or note. */
+function kanbanInsert(text, range, line) {
+  const lines = text.split('\n');
+  const cards = kanbanCards(text, range);
+  const open = cards.filter((c) => !c.filed);
+  let at;
+  if (open.length) at = open.at(-1).end + 1;
+  else {
+    const from = range?.from ?? 0, to = range?.to ?? lines.length;
+    const firstFiled = cards.find((c) => c.filed);
+    let h = null;
+    if (firstFiled) for (let i = firstFiled.line - 1; i >= from; i--) if (/^#{1,6}\s/.test(lines[i])) { h = i; break; }
+    at = h ?? to;
+    const floor = range ? from + 1 : 0;
+    while (at > floor && !lines[at - 1].trim()) at--;
+    if (at > 0 && /^#{1,6}\s/.test(lines[at - 1]) === false && lines[at - 1].trim() && !KB_ITEM.test(lines[at - 1])) { lines.splice(at, 0, ''); at++; }
+  }
+  // Keep a blank line between the new item and a heading right after it.
+  const tail = at < lines.length && /^#{1,6}\s/.test(lines[at]) ? [''] : [];
+  lines.splice(at, 0, line, ...tail);
+  return { text: lines.join('\n'), line: at };
+}
+function openKbAdd(btn, refocus = false) {
+  if (!btn) return;
+  const board = btn.closest('.kanban');
+  const ch = btn.dataset.ch;
+  kbAdding = { key: board.dataset.key, ch };
+  const box = document.createElement('div');
+  box.className = 'kb-add-box';
+  box.innerHTML = `<textarea rows="2" placeholder="New ${ch === '/' ? 'in-progress ' : ''}item… (Enter adds, Esc closes)" aria-label="New item"></textarea>`;
+  btn.replaceWith(box);
+  const ta = box.firstElementChild;
+  ta.focus();
+  if (refocus) ta.scrollIntoView({ block: 'nearest' });
+  const close = () => { kbAdding = null; box.replaceWith(btn); };
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    const title = ta.value.replace(/\s+/g, ' ').trim();
+    if (!title) return close();
+    const path = board.dataset.path;
+    const range = board.dataset.from != null ? { from: +board.dataset.from, to: +board.dataset.to } : null;
+    editBoard(path, (text) => {
+      // A board whose items carry a sync tag (#task) gets it on new items too.
+      const cards = kanbanCards(text, range).filter((c) => !c.filed);
+      const tags = tagOpts().itemTags.map(normTag);
+      const ref = cards.at(-1) || kanbanCards(text, range).at(-1);
+      const tag = ref && [...ref.body.matchAll(/(^|\s)#([\p{L}\p{N}_/-]+)/gu)].map((m) => m[2]).find((t) => tags.includes(normTag(t)));
+      const has = tag && new RegExp(`(^|\\s)#${tag.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(\\s|$)`, 'i').test(title);
+      return kanbanInsert(text, range, `- [${ch}] ${title}${tag && !has ? ' #' + tag : ''}`).text;
+    });
+    ta.value = '';
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (!box.contains(document.activeElement) && box.isConnected && !ta.value.trim()) close(); }, 150));
 }
 /** Change a card's state, and/or move it above another card, in the note. */
 function kanbanMove(path, line, ch, beforeLine = null) {
-  editEmbedded(path, (text) => {
+  editBoard(path, (text) => {
     let t = text, at = line;
     if (beforeLine != null && beforeLine !== line) {
       const cards = kanbanCards(t);
@@ -470,6 +621,22 @@ function kanbanMove(path, line, ch, beforeLine = null) {
     }
     const cur = t.split('\n')[at]?.match(KB_ITEM)?.[2];
     if (ch != null && cur != null && (cur === 'X' ? 'x' : cur) !== ch) t = changeTask(t, at, ch);
+    return t;
+  });
+}
+/** Archive every finished card on a board, top to bottom (each pass re-reads the note, so line numbers stay right). */
+function kanbanArchiveAll(path, range) {
+  editBoard(path, (text) => {
+    let t = text;
+    for (let guard = 0; guard < 1000; guard++) {
+      const c = kanbanCards(t, range).find((x) => !x.archived && (x.ch === 'x' || x.ch === '-'));
+      if (!c) break;
+      const next = archiveItem(t, c.line);
+      if (next === t) break;
+      // The section can grow by the new heading: widen the range with it.
+      if (range) range = { from: range.from, to: range.to + next.split('\n').length - t.split('\n').length };
+      t = next;
+    }
     return t;
   });
 }
@@ -500,15 +667,35 @@ el.preview.addEventListener('drop', (e) => {
   e.preventDefault();
   const { path, line } = JSON.parse(raw);
   if (col.closest('.kanban').dataset.path !== path) return toast('Cards move within their own board');
+  if (col.dataset.ch === 'archived') {
+    editBoard(path, (t) => {
+      const next = archiveItem(t, line);
+      if (next === t && !isArchivedLine(t, line)) toast('Only done or cancelled cards can be archived');
+      return next;
+    });
+    return;
+  }
   const ch = col.dataset.ch === 'todo' ? ' ' : col.dataset.ch;
   const over = e.target.closest('.kb-card');
   kanbanMove(path, line, ch, over && (ch === ' ' || ch === '/') ? +over.dataset.line : null);
 });
+const isArchivedLine = (text, line) => kanbanCards(text).some((c) => c.line === line && c.archived);
 el.preview.addEventListener('click', (e) => {
   const sub = e.target.closest?.('.kb-sub');
   const board = e.target.closest?.('.kanban');
   if (!board) return;
-  if (sub) { e.preventDefault(); e.stopPropagation(); editEmbedded(board.dataset.path, (t) => toggleTask(t, +sub.dataset.line)); return; }
+  const range = board.dataset.from != null ? { from: +board.dataset.from, to: +board.dataset.to } : null;
+  if (sub) { e.preventDefault(); e.stopPropagation(); editBoard(board.dataset.path, (t) => toggleTask(t, +sub.dataset.line)); return; }
+  const btn = e.target.closest('.kb-add, .kb-archive-all, .kb-show-arch, .kb-reset-w');
+  if (btn) {
+    e.preventDefault(); e.stopPropagation();
+    const key = board.dataset.key;
+    if (btn.classList.contains('kb-add')) openKbAdd(btn);
+    else if (btn.classList.contains('kb-archive-all')) kanbanArchiveAll(board.dataset.path, range);
+    else if (btn.classList.contains('kb-reset-w')) { store.del(kbWidthKey(key)); renderPreview(); }
+    else { if (kbShowArchived.has(key)) kbShowArchived.delete(key); else kbShowArchived.add(key); renderPreview(); }
+    return;
+  }
   const more = e.target.closest('.kb-more');
   const card = e.target.closest('.kb-card');
   if (!card) return;
@@ -516,14 +703,49 @@ el.preview.addEventListener('click', (e) => {
   if (more) {
     e.preventDefault();
     const cur = card.closest('.kb-col').dataset.ch;
+    const st = card.dataset.st;
+    const archived = card.hasAttribute('data-archived');
     showMenu(more, [
       ...KANBAN_COLS.filter(([ch]) => (ch === ' ' ? 'todo' : ch) !== cur).map(([ch, name]) => ({ label: `Move to ${name}`, run: () => kanbanMove(path, line, ch) })),
+      ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
+        : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
       { label: 'Open in its note', run: () => open(path, { line }) },
     ]);
     return;
   }
   if (e.target.closest('.kb-title') && !e.target.closest('.kb-tag')) open(path, { line });
 }, true);
+// Resizing a column: drag its right edge; widths are remembered per board on this device.
+el.preview.addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest?.('.kb-resize');
+  if (!grip || e.button !== 0) return;
+  e.preventDefault();
+  const col = grip.closest('.kb-col'), board = grip.closest('.kanban');
+  const x0 = e.clientX, w0 = col.getBoundingClientRect().width;
+  grip.setPointerCapture(e.pointerId);
+  board.classList.add('kb-resizing');
+  const move = (ev) => { col.style.flex = `0 0 ${Math.max(120, Math.min(900, w0 + ev.clientX - x0))}px`; };
+  const up = () => {
+    grip.removeEventListener('pointermove', move);
+    board.classList.remove('kb-resizing');
+    const widths = store.get(kbWidthKey(board.dataset.key), {}) || {};
+    widths[col.dataset.ch] = col.getBoundingClientRect().width;
+    store.set(kbWidthKey(board.dataset.key), widths);
+    if (!board.querySelector('.kb-reset-w')) board.querySelector('.kb-bar')?.insertAdjacentHTML('beforeend', '<button type="button" class="kb-reset-w" title="Back to equal column widths">Reset widths</button>');
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up, { once: true });
+  grip.addEventListener('pointercancel', up, { once: true });
+});
+el.preview.addEventListener('dblclick', (e) => {
+  const grip = e.target.closest?.('.kb-resize');
+  if (!grip) return;
+  const col = grip.closest('.kb-col'), board = grip.closest('.kanban');
+  const widths = store.get(kbWidthKey(board.dataset.key), {}) || {};
+  delete widths[col.dataset.ch];
+  if (Object.keys(widths).length) store.set(kbWidthKey(board.dataset.key), widths); else store.del(kbWidthKey(board.dataset.key));
+  col.style.flex = '';
+});
 el.preview.addEventListener('keydown', (e) => {
   const card = e.target.closest?.('.kb-card');
   if (card && (e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); card.querySelector('.kb-more').click(); }
@@ -601,7 +823,17 @@ function renderWordCount() {
   tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? `Showing ${name} items: click to show all` : `Show only ${name} items (click more to add them)`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
   tasks.title = 'Checklist items in this note: click a state to filter';
   renderShareBadge();
+  fitSyncDot();
 }
+/** On a phone the bar's sync dot shows only when it fits on the bar's last line (never on a line of its own). */
+function fitSyncDot() {
+  const dot = $('#wc-sync');
+  dot.classList.remove('nofit');
+  if (!mobile.matches || dot.offsetParent === null) return;
+  const prev = [...dot.parentElement.children].filter((x) => x !== dot && x.offsetParent !== null && x.id !== 'vim-prompt').at(-1);
+  if (prev && dot.offsetTop > prev.offsetTop + prev.offsetHeight / 2) dot.classList.add('nofit');
+}
+addEventListener('resize', debounce(fitSyncDot, 150));
 // ---- filter the note's checklist by state: click the counts in the bar under the note
 // (S.taskFilter holds 'todo' / 'progress' / 'done' / 'cancelled'; empty shows everything). The
 // preview hides the other items; a parent stays when one of its sub-items matches.
@@ -689,6 +921,20 @@ function replaceRange(start, end, text) {
   if (!ok) { ed.setRangeText(text, start, end, 'end'); onEdited(); }
 }
 
+// ---- board view (⋯ → Show as board): `kanban: true` in the frontmatter
+function isBoardNote(text) {
+  const fm = parseFrontmatter(text);
+  return fm.has && fm.entries.some((e) => e.key?.toLowerCase() === 'kanban' && /^["']?(true|yes|on)["']?$/i.test(String(e.value ?? '').trim()));
+}
+function setBoardNote(on) {
+  if (S.mode !== 'note') return;
+  const fm = parseFrontmatter(el.editor.value);
+  const entries = fm.entries.filter((e) => e.key?.toLowerCase() !== 'kanban');
+  if (on) entries.push({ key: 'kanban', kind: 'text', value: 'true' });
+  applyEdit(writeFrontmatter(fm.body, entries));
+  if (on && S.view === 'edit') { S.view = mobile.matches ? 'read' : 'split'; store.set('view', S.view); applyView(); }
+  toast(on ? 'This note shows as a board in the preview (kanban: true)' : 'Back to showing the note as text');
+}
 // ---- sorting checklist items (⋯ → Sort tasks…): once, or kept sorted via `sort-tasks:` in the frontmatter
 function sortNote(keys) {
   if (S.mode !== 'note') return;
@@ -995,6 +1241,16 @@ function setZeroCounts(on) {
   if ($('#opt-zero')) $('#opt-zero').checked = S.zeroCounts;
   renderWordCount();
 }
+S.wide = !!store.get('wide', false);
+function setWide(on) {
+  S.wide = !!on;
+  store.set('wide', S.wide);
+  savePref('wide', S.wide);
+  if ($('#opt-wide')) $('#opt-wide').checked = S.wide;
+  el.app.classList.toggle('wide', S.wide);
+  renderGutter();
+}
+el.app.classList.toggle('wide', S.wide);
 S.lineNumbers = !!store.get('lineNumbers', false);
 function setLineNumbers(on) {
   S.lineNumbers = !!on;
@@ -1850,10 +2106,12 @@ $('#btn-more').onclick = (e) => {
   showMenu(e.currentTarget, [
     { label: 'Apply template…', expand: (b) => expandTemplatePicker(b) },
     { label: 'Attach file…', run: () => pickAttachment() },
+    { label: 'Attachments…', run: () => openAttachments() },
     { label: 'Deleted tasks…', run: () => openDeleted({ path: S.path }) },
     { label: 'History…', run: () => openHistory() },
     { label: 'Properties…', run: () => openProps() },
     { label: 'Share…', demoOff: true, run: () => openShare(S.path, false) },
+    isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', run: () => setBoardNote(true) },
     { label: 'Sort tasks…', run: () => setTimeout(openSortPicker) },
     { label: 'Move to trash', danger: true, run: () => trashPath(S.path, false) },
   ]);
@@ -1922,8 +2180,8 @@ function openPicker(source, placeholder) {
 function renderSwitcher() {
   sw.items = sw.source(sw.input.value.trim());
   sw.sel = Math.min(sw.sel, Math.max(0, sw.items.length - 1));
-  sw.list.innerHTML = sw.items.length ? sw.items.map((it, i) => `<li data-i="${i}" class="${i === sw.sel ? 'sel' : ''}"><span class="lbl">${esc(it.label)}</span>` +
-    (it.detail ? `<span class="dir">${esc(it.detail)}</span>` : '') + (it.hint ? `<span class="hint">${kbdHtml(it.hint)}</span>` : '') + '</li>').join('')
+  sw.list.innerHTML = sw.items.length ? sw.items.map((it, i) => `<li data-i="${i}" class="${i === sw.sel ? 'sel' : ''}"><span class="txt"><span class="lbl">${esc(it.label)}</span>` +
+    (it.detail ? `<span class="dir">${esc(it.detail)}</span>` : '') + '</span>' + (it.hint ? `<span class="hint">${kbdHtml(it.hint)}</span>` : '') + '</li>').join('')
     : '<li class="none">No matches</li>';
 }
 function openSwitcher() { openPicker((q) => noteItems(q), 'Jump to note…'); }
@@ -1980,6 +2238,7 @@ function commands() {
     { id: 'view-collapse', label: 'View: Collapse all folders', run: () => toggleAllFolders(false) },
     { id: 'view-expand', label: 'View: Expand all folders', run: () => toggleAllFolders(true) },
     { id: 'editor-vim', label: `Editor: ${S.vim ? 'Turn off' : 'Turn on'} Vim mode`, run: () => { setVim(!S.vim); toast(`Vim mode ${S.vim ? 'on' : 'off'}`); } },
+    { id: 'editor-wide', label: `Editor: ${S.wide ? 'Centred' : 'Wide'} notes`, run: () => setWide(!S.wide) },
     { id: 'editor-lines', label: `Editor: ${S.lineNumbers ? 'Hide' : 'Show'} line numbers`, run: () => setLineNumbers(!S.lineNumbers) },
     ...(note ? [
       { id: 'fold-here', label: 'Editor: Fold or unfold the section at the cursor', hint: 'Ctrl+Shift+[', run: () => { el.editor.focus(); folds.atCaret(); } },
@@ -1990,6 +2249,7 @@ function commands() {
     { id: 'sync-now', label: 'Sync: Sync now', run: () => runSync({ manual: true }) },
     ...(S.config?.accounts || []).filter((a) => a.id).map((a) => ({ id: 'sync-log-' + a.id, label: `Sync: History of ${a.name}…`, run: () => openSyncLog(a.id, a.name) })),
     { id: 'trash', label: 'Trash…', run: () => openTrash() },
+    { id: 'calendar', label: 'Calendar…', detail: 'tasks by due date, across all notes', run: () => openCalendar() },
     { id: 'deleted-all', label: 'Deleted tasks (all notes)…', run: () => openSettings('deleted') },
     ...Object.entries(SECTIONS).filter(([k]) => sectionVisible(k)).map(([k, name]) => ({ id: 'set-' + k, label: `Settings: ${name}`, run: () => openSettings(k) })),
     ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
@@ -2044,6 +2304,7 @@ function renderSync() {
   mini.className = el.sync.className;
   mini.querySelector('.label').textContent = el.sync.querySelector('.label').textContent;
   mini.title = el.sync.title;
+  fitSyncDot();
 }
 function renderSyncButton() {
   const b = el.sync, st = S.sync;
@@ -2259,7 +2520,7 @@ function showSection(sec) {
   if (sec === 'about') { loadAbout(); loadAboutTasks(); }
   if (sec === 'api') loadApi();
   if (sec === 'attachments') loadAttachments();
-  if (sec === 'editor') { $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; }
+  if (sec === 'editor') { $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -2332,36 +2593,61 @@ $('#opt-vim').onchange = (e) => setVim(e.target.checked);
 $('#opt-lines').onchange = (e) => setLineNumbers(e.target.checked);
 $('#opt-zen').onchange = (e) => setZen(e.target.checked);
 $('#opt-zero').onchange = (e) => setZeroCounts(e.target.checked);
+$('#opt-wide').onchange = (e) => setWide(e.target.checked);
 
-// ---- Settings → Attachments: the files pasted into notes, which notes use them, and tidying up
+// ---- attachments lists: ⋯ → Attachments (the open note's files) and Settings → Attachments (unused ones)
 let attachList = [];
-async function loadAttachments() {
-  const ul = $('#att-list');
+const ATT_VIEWS = {
+  note: { ul: '#attach-list', filter: (a) => a.usedIn.includes(S.path) },
+  set: { ul: '#att-list', filter: (a) => !a.usedIn.length },
+};
+async function loadAttachments(view = 'set') {
+  const ul = $(ATT_VIEWS[view].ul);
   try { attachList = await api('GET', '/api/attachments'); } catch (e) { ul.innerHTML = `<li class="note err">${esc(e.message)}</li>`; return; }
-  renderAttachments();
+  renderAttachments(view);
 }
-function renderAttachments() {
-  const ul = $('#att-list');
-  const q = $('#att-filter').value.trim().toLowerCase();
-  const unusedOnly = $('#att-unused').checked;
-  const list = attachList.filter((a) => (!q || a.name.toLowerCase().includes(q)) && (!unusedOnly || !a.usedIn.length));
-  const unused = attachList.filter((a) => !a.usedIn.length);
-  $('#att-summary').textContent = attachList.length
-    ? `${attachList.length} file${attachList.length > 1 ? 's' : ''}, ${fmtSize(attachList.reduce((n, a) => n + a.size, 0))}` + (unused.length ? ` · ${unused.length} not used in any note` : '')
-    : '';
-  $('#btn-att-clean').disabled = !unused.length;
+function renderAttachments(view = 'set') {
+  const v = ATT_VIEWS[view];
+  const ul = $(v.ul);
+  const q = view === 'set' ? $('#att-filter').value.trim().toLowerCase() : '';
+  const mine = attachList.filter(v.filter);
+  const list = mine.filter((a) => !q || a.name.toLowerCase().includes(q));
+  const size = fmtSize(mine.reduce((n, a) => n + a.size, 0));
+  if (view === 'set') {
+    $('#att-summary').textContent = attachList.length
+      ? (mine.length ? `${mine.length} unused file${mine.length > 1 ? 's' : ''}, ${size}` : 'Every attachment is used in a note.') + ` (${attachList.length} in all)`
+      : '';
+    $('#btn-att-clean').disabled = !mine.length;
+  } else {
+    $('#attach-scope').textContent = mine.length ? `${mine.length} file${mine.length > 1 ? 's' : ''} in ${basename(S.path)}, ${size}.` : '';
+  }
+  ul.dataset.view = view;
+  const others = (a) => a.usedIn.filter((p) => p !== S.path);
   ul.innerHTML = list.length ? list.map((a) => `<li data-name="${esc(a.name)}">` +
     `<a class="att-thumb" href="${esc(a.url)}" target="_blank" rel="noopener">${a.image ? `<img src="${esc(a.url)}" alt="" loading="lazy">` : `<span>${esc((a.name.split('.').pop() || '?').slice(0, 4).toUpperCase())}</span>`}</a>` +
-    `<span class="att-info"><b>${esc(a.name)}</b><span class="note">${fmtSize(a.size)} · ${relTime(a.modified)} · ` +
-    (a.usedIn.length ? `in ${a.usedIn.map((p) => `<a href="#" data-open="${esc(p)}">${esc(basename(p))}</a>`).join(', ')}` : '<span class="att-unused">not used</span>') + '</span></span>' +
+    `<span class="att-info"><b>${esc(a.name)}</b><span class="note">${fmtSize(a.size)} · ${relTime(a.modified)}` +
+    (view === 'set' ? ' · <span class="att-unused">not used</span>'
+      : others(a).length ? ` · also in ${others(a).map((p) => `<a href="#" data-open="${esc(p)}">${esc(basename(p))}</a>`).join(', ')}` : '') + '</span></span>' +
     `<button type="button" class="icon-btn" data-act="menu" aria-label="Actions for ${esc(a.name)}"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button></li>`).join('')
-    : `<li class="note">${attachList.length ? 'Nothing matches.' : 'No attachments yet. Paste or drop a file (a screenshot, a PDF) into a note, or use ⋯ → Attach file.'}</li>`;
+    : `<li class="note">${view === 'set'
+      ? (mine.length ? 'Nothing matches.' : 'No unused attachments.')
+      : 'No attachments in this note yet. Paste or drop a file (a screenshot, a PDF) into it, or use Attach file below.'}</li>`;
 }
-$('#att-filter').addEventListener('input', renderAttachments);
-$('#att-unused').addEventListener('change', renderAttachments);
-$('#att-list').addEventListener('click', (e) => {
+function openAttachments() {
+  if (S.mode !== 'note') return;
+  $('#attach-title').textContent = `Attachments in ${basename(S.path)}`;
+  $('#attach-list').innerHTML = '<li class="note">Loading…</li>';
+  $('#attach-scope').textContent = '';
+  const d = $('#dlg-attach');
+  if (!d.open) d.showModal();
+  loadAttachments('note');
+}
+$('#btn-attach-add').onclick = () => { $('#dlg-attach').close(); pickAttachment(); };
+$('#att-filter').addEventListener('input', () => renderAttachments('set'));
+function attachmentClick(e) {
+  const ul = e.currentTarget, view = ul.dataset.view || 'set';
   const o = e.target.closest('[data-open]');
-  if (o) { e.preventDefault(); setDlg.close(); open(o.dataset.open); return; }
+  if (o) { e.preventDefault(); ul.closest('dialog')?.close(); open(o.dataset.open); return; }
   const b = e.target.closest('[data-act="menu"]');
   if (!b) return;
   const a = attachList.find((x) => x.name === b.closest('li').dataset.name);
@@ -2375,15 +2661,17 @@ $('#att-list').addEventListener('click', (e) => {
       try {
         const r = await api('PUT', '/api/attachments', { from: a.name, to });
         toast(r.notes ? `Renamed; links in ${r.notes} note${r.notes > 1 ? 's' : ''} updated` : 'Renamed');
-        loadAttachments(); // notes that link to it are rewritten on the server, and an open one reloads
+        loadAttachments(view); // notes that link to it are rewritten on the server, and an open one reloads
       } catch (err) { toast(err.message); }
     } },
     { label: 'Delete…', danger: true, run: async () => {
       if (!confirm(`Delete ${a.name} for good?${a.usedIn.length ? `\n\nIt's still used in ${a.usedIn.length} note${a.usedIn.length > 1 ? 's' : ''} (${a.usedIn.map(basename).join(', ')}), which will show a broken link.` : ''}`)) return;
-      try { await api('DELETE', `/api/attachments?name=${enc(a.name)}`); loadAttachments(); } catch (err) { toast(err.message); }
+      try { await api('DELETE', `/api/attachments?name=${enc(a.name)}`); loadAttachments(view); } catch (err) { toast(err.message); }
     } },
   ]);
-});
+}
+$('#att-list').addEventListener('click', attachmentClick);
+$('#attach-list').addEventListener('click', attachmentClick);
 $('#btn-att-clean').onclick = async () => {
   const unused = attachList.filter((a) => !a.usedIn.length);
   if (!unused.length || !confirm(`Delete the ${unused.length} attachment${unused.length > 1 ? 's' : ''} no note uses (${fmtSize(unused.reduce((n, a) => n + a.size, 0))})? This can't be undone.`)) return;
@@ -3009,16 +3297,48 @@ const slug = (t) => t.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').rep
 // ---- Properties: the note's frontmatter as a form in a side panel; nothing is written until Save
 const props = { el: $('#props'), rows: $('#props-rows'), path: null, hidden: [], start: '' };
 const KIND_HINT = { list: 'list', inline: 'list', raw: 'YAML, kept as written' };
+// The properties Tickmark itself reads (see README → Frontmatter), offered in each row's name list.
+const BUILTIN_PROPS = [
+  { key: 'tags', kind: 'inline', example: 'groceries, sync', hint: 'tags for the whole note; a section tag (sync) syncs every checklist in it' },
+  { key: 'kanban', example: 'true', hint: 'true shows the note as a kanban board in the preview' },
+  { key: 'sort-tasks', example: 'due, priority', hint: 'keep checklist items sorted: due, priority, state, name' },
+  { key: 'due-headers', example: 'today, tomorrow', hint: 'keep open tasks under due-date headings: overdue, today, tomorrow, week, later (=Heading renames)' },
+];
+const builtinProp = (k) => BUILTIN_PROPS.find((b) => b.key === String(k).trim().toLowerCase());
 function propRow(e = { key: '', kind: 'text', value: '' }) {
   const row = document.createElement('div');
   row.className = 'prop-row';
   row.dataset.kind = e.kind;
   if (e.indent) row.dataset.indent = e.indent;
+  const b = builtinProp(e.key);
   const val = e.kind === 'raw' ? `<textarea class="prop-val" spellcheck="false" aria-label="Value">${esc(e.value)}</textarea>`
-    : `<input class="prop-val" aria-label="Value" value="${esc(Array.isArray(e.value) ? e.value.join(', ') : e.value)}" spellcheck="false">`;
-  row.innerHTML = `<input class="prop-key" aria-label="Property name" placeholder="name" value="${esc(e.key)}" spellcheck="false">${val}` +
+    : `<input class="prop-val" aria-label="Value" value="${esc(Array.isArray(e.value) ? e.value.join(', ') : e.value)}" spellcheck="false"${b ? ` placeholder="${esc(b.example)}"` : ''}>`;
+  // The name: picked from Tickmark's own properties, or "Your own…" to type one.
+  const custom = !!e.key && !b;
+  const pick = `<select class="prop-pick" aria-label="Property">${e.key ? '' : '<option value="" selected disabled>Choose a property…</option>'}` +
+    BUILTIN_PROPS.map((x) => `<option value="${x.key}"${b?.key === x.key ? ' selected' : ''}>${x.key}</option>`).join('') +
+    `<option value="*"${custom ? ' selected' : ''}>Your own…</option></select>`;
+  row.innerHTML = `<div class="prop-k">${pick}<input class="prop-key" aria-label="Property name" placeholder="name" value="${esc(e.key)}" spellcheck="false"${custom ? '' : ' hidden'}></div>${val}` +
     `<button type="button" class="icon-btn" data-act="del" aria-label="Remove property" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
-    (KIND_HINT[e.kind] ? `<span class="prop-kind">${KIND_HINT[e.kind]}</span>` : '');
+    `<span class="prop-kind">${b ? esc(b.hint) : KIND_HINT[e.kind] || ''}</span>`;
+  const sel = row.querySelector('.prop-pick'), key = row.querySelector('.prop-key'), v = row.querySelector('.prop-val');
+  sel.onchange = () => {
+    const nb = builtinProp(sel.value);
+    key.hidden = !!nb;
+    if (nb) {
+      key.value = nb.key;
+      if (row.dataset.kind !== 'raw') row.dataset.kind = nb.kind || 'text';
+      v.placeholder = nb.example;
+      if (!v.value.trim()) v.value = nb.example;
+      v.focus(); v.select?.();
+    } else {
+      if (builtinProp(key.value)) key.value = '';
+      v.placeholder = '';
+      key.focus();
+    }
+    row.querySelector('.prop-kind').textContent = nb ? nb.hint : KIND_HINT[row.dataset.kind] || '';
+    propsState();
+  };
   row.querySelector('[data-act="del"]').onclick = () => { row.remove(); propsState(); };
   // An untouched list keeps its items exactly (an item may contain a comma).
   row.orig = { shown: row.querySelector('.prop-val').value, value: e.value };
@@ -3042,6 +3362,10 @@ function propEntries() {
 const propsSnapshot = () => JSON.stringify(propEntries());
 function propsState(msg) {
   const keys = [...props.rows.querySelectorAll('.prop-key')].map((i) => i.value.trim()).filter(Boolean);
+  // A built-in property another row already has can't be picked twice.
+  props.rows.querySelectorAll('.prop-pick').forEach((sel) => {
+    for (const o of sel.options) if (builtinProp(o.value)) o.disabled = o.value !== sel.value && keys.some((k) => k.toLowerCase() === o.value);
+  });
   const dupe = keys.find((k, i) => keys.indexOf(k) !== i);
   const bad = keys.find((k) => /[:#]/.test(k) || /^-/.test(k));
   $('#props-state').textContent = msg || (dupe ? `“${dupe}” is there twice` : bad ? `“${bad}” can't be a name` : propsSnapshot() !== props.start ? 'Not saved yet' : '');
@@ -3066,7 +3390,8 @@ function closeProps(force = false) {
   return true;
 }
 props.rows.addEventListener('input', () => propsState());
-$('#btn-props-add').onclick = () => { const r = propRow(); props.rows.append(r); r.querySelector('.prop-key').focus(); propsState(); };
+props.rows.addEventListener('change', () => propsState());
+$('#btn-props-add').onclick = () => { const r = propRow(); props.rows.append(r); propsState(); r.querySelector('.prop-pick').focus(); };
 $('#btn-props-close').onclick = () => closeProps();
 $('#btn-props-cancel').onclick = () => closeProps(true);
 $('#btn-props-save').onclick = () => {
@@ -3165,6 +3490,7 @@ async function editTemplate(path) {
   $('#tpl-name').value = path ? templateName(path) : '';
   $('#tpl-content').value = content;
   $('#tpl-state').textContent = '';
+  tplPreview(false);
   $('#tpl-edit').hidden = false;
   $('#tpl-edit').scrollIntoView({ block: 'nearest' });
   (path ? $('#tpl-content') : $('#tpl-name')).focus();
@@ -3177,6 +3503,18 @@ function closeTemplateEditor() {
   tpl.editing = null;
   return true;
 }
+/** The template editor's Preview: the rendered template, variables shown as they'd be filled in. */
+function tplPreview(on) {
+  const box = $('#tpl-preview'), ta = $('#tpl-content'), b = $('#btn-tpl-preview');
+  box.hidden = !on; ta.closest('label').hidden = on;
+  b.setAttribute('aria-pressed', on); b.textContent = on ? 'Edit' : 'Preview';
+  if (on) {
+    const text = ta.value.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
+    box.innerHTML = md(text, '#tpl-preview') || '<p class="note">Nothing in it yet.</p>';
+    box.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.disabled = true));
+  }
+}
+$('#btn-tpl-preview').onclick = () => tplPreview($('#tpl-preview').hidden);
 $('#btn-tpl-new').onclick = () => editTemplate('');
 $('#btn-tpl-from-note').onclick = async () => { await saveAsTemplate(); renderTemplates(); };
 $('#btn-tpl-cancel').onclick = () => { tpl.base = $('#tpl-content').value; tpl.editing && ($('#tpl-name').value = templateName(tpl.editing)); closeTemplateEditor(); };
@@ -3199,12 +3537,17 @@ $('#btn-tpl-save').onclick = async () => {
 };
 setDlg.addEventListener('cancel', (e) => { if (!closeTemplateEditor()) e.preventDefault(); });
 setDlg.addEventListener('close', () => { $('#tpl-edit').hidden = true; tpl.editing = null; });
-function fillTemplate(text) {
+/** {{date}}, {{time}}, {{datetime}} and {{title}}, as they'd be filled in now (in a template itself, the title is a placeholder). */
+function templateVars() {
   const now = new Date();
-  const vars = {
-    date: localDate(now), time: now.toTimeString().slice(0, 5), title: basename(S.path || ''),
+  return {
+    date: localDate(now), time: now.toTimeString().slice(0, 5),
+    title: S.path && !isTemplate(S.path) ? basename(S.path) : 'Note title',
     datetime: `${localDate(now)} ${now.toTimeString().slice(0, 5)}`,
   };
+}
+function fillTemplate(text) {
+  const vars = { ...templateVars(), title: basename(S.path || '') };
   return text.replace(/\{\{\s*(date|time|datetime|title)\s*\}\}/gi, (_, k) => vars[k.toLowerCase()]);
 }
 /** ⋯ → Apply template…: the menu item opens into a search box and the matching templates, in the menu itself. */
@@ -3793,6 +4136,146 @@ for (const [view, v] of Object.entries(DEL_VIEWS)) {
 // ---------------------------------------------------------------- trash (the sidebar's Trash button)
 const trashDlg = $('#dlg-trash');
 function openTrash() { loadTrash(); if (!trashDlg.open) trashDlg.showModal(); }
+
+// ---- Calendar: every dated checklist item in the vault on a month grid. Click a task to open it in its
+// note, drag it to another day to change its due date (a time of day stays), click a day for its list.
+const calDlg = $('#dlg-calendar');
+const cal = { tasks: [], month: null, sel: null, drag: null };
+const ymd = (d) => localDate(d);
+function calWeekStart() {
+  try { const l = new Intl.Locale(navigator.language); return ((l.getWeekInfo?.() || l.weekInfo)?.firstDay ?? 1) % 7; } catch { return 1; }
+}
+async function loadCalendar() {
+  try { cal.tasks = await api('GET', '/api/tasks/all'); } catch (e) { $('#cal-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; return; }
+  renderCalendar();
+}
+function openCalendar() {
+  const now = new Date();
+  cal.month = cal.month || new Date(now.getFullYear(), now.getMonth(), 1);
+  cal.sel = cal.sel || ymd(now);
+  $('#cal-show-done').checked = !!store.get('calShowDone', false);
+  if (mobile.matches) el.app.classList.remove('sidebar-open');
+  if (!calDlg.open) calDlg.showModal();
+  loadCalendar();
+}
+function calShown() {
+  const done = $('#cal-show-done').checked;
+  return cal.tasks.filter((t) => t.due && (done || t.state === 'todo' || t.state === 'doing'));
+}
+function calChip(t, today) {
+  const day = t.due.slice(0, 10), time = t.due.slice(11, 16);
+  const overdue = day < today && (t.state === 'todo' || t.state === 'doing');
+  return `<button type="button" class="cal-task ${t.state}${overdue ? ' overdue' : ''}" draggable="true" data-path="${esc(t.path)}" data-line="${t.line}" data-due="${esc(t.due)}"` +
+    ` title="${esc(`${t.title || '(empty)'}\n${basename(t.path)} · ${AT_LABEL[t.state]}${time ? ' · ' + time : ''}`)}">` +
+    `<span class="at-st">${AT_ICON[t.state]}</span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(t.title || '(empty)')}</span></button>`;
+}
+function renderCalendar() {
+  const m = cal.month, today = ymd(new Date());
+  $('#cal-title').textContent = m.toLocaleDateString(undefined, { month: mobile.matches ? 'short' : 'long', year: 'numeric' });
+  const byDay = new Map();
+  for (const t of calShown()) { const d = t.due.slice(0, 10); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(t); }
+  for (const list of byDay.values()) list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.priority || 5.5) - (b.priority || 5.5));
+  const ws = calWeekStart();
+  const first = new Date(m.getFullYear(), m.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - ((first.getDay() - ws + 7) % 7));
+  const names = [...Array(7)].map((_, i) => new Date(2026, 1, 1 + ((ws + i) % 7)).toLocaleDateString(undefined, { weekday: 'short' })); // 2026-02-01 is a Sunday
+  let html = names.map((n) => `<div class="cal-wd" role="columnheader">${esc(n)}</div>`).join('');
+  const max = 4;
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    if (i === 35 && d.getMonth() !== m.getMonth()) break; // five weeks are enough this month
+    const key = ymd(d), list = byDay.get(key) || [];
+    const late = list.some((t) => key < today && (t.state === 'todo' || t.state === 'doing'));
+    html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
+      `<span class="cal-num">${d.getDate()}</span>` +
+      `<div class="cal-tasks">${list.slice(0, max).map((t) => calChip(t, today)).join('')}${list.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${list.length - max} more</button>` : ''}</div>` +
+      (list.length ? `<span class="cal-dots" aria-hidden="true">${list.slice(0, 3).map((t) => `<i class="${t.state}${key < today && (t.state === 'todo' || t.state === 'doing') ? ' overdue' : ''}"></i>`).join('')}${list.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
+  }
+  $('#cal-grid').innerHTML = html;
+  renderCalendarDay(byDay, today);
+  updateCalCount(cal.tasks);
+}
+function renderCalendarDay(byDay, today) {
+  const list = byDay.get(cal.sel) || [];
+  const d = new Date(cal.sel + 'T12:00');
+  $('#cal-day').innerHTML = `<h4>${esc(d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}${cal.sel === today ? ' · Today' : ''}</h4>` +
+    (list.length ? `<div class="cal-list">${list.map((t) => calChip(t, today).replace('</span></button>', `</span><span class="cal-in">${esc(basename(t.path))}</span></button>`)).join('')}</div>`
+      : '<p class="note">Nothing due this day. Drag a task here to move it.</p>');
+}
+function updateCalCount(tasks) {
+  const today = ymd(new Date());
+  const n = tasks.filter((t) => t.due && t.due.slice(0, 10) < today && (t.state === 'todo' || t.state === 'doing')).length;
+  $('#cal-count').textContent = n ? n : '';
+  $('#cal-count').title = n ? `${n} overdue` : '';
+}
+/** Set an item's due date (keeping its time of day), in its note; `was` is the date it had, as a check that the line is still that item. */
+function setDueDate(path, line, day, was) {
+  editBoard(path, (text) => {
+    const lines = text.split('\n');
+    const l = lines[line];
+    if (l == null || !/\[[ xX/-]\]/.test(l) || !l.includes(was.slice(0, 10))) { toast('That item changed meanwhile: try again'); loadCalendar(); return text; }
+    const re = /(^|\s)(📅|due:)\s*\d{4}-\d{2}-\d{2}(?=[ T]\d{2}:\d{2}(?:\s|$)|\s|$)/u;
+    lines[line] = re.test(l) ? l.replace(re, (all, pre, mark) => `${pre}${mark}${mark === '📅' ? ' ' : ''}${day}`)
+      : l.replace(/(\s+\^[A-Za-z0-9-]+)?\s*$/, (id) => ` 📅 ${day}${id || ''}`);
+    return lines.join('\n');
+  });
+  setTimeout(loadCalendar, 700);
+}
+$('#btn-calendar').onclick = () => openCalendar();
+$('#cal-prev').onclick = () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() - 1, 1); renderCalendar(); };
+$('#cal-next').onclick = () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + 1, 1); renderCalendar(); };
+$('#cal-today').onclick = () => { const n = new Date(); cal.month = new Date(n.getFullYear(), n.getMonth(), 1); cal.sel = ymd(n); renderCalendar(); };
+$('#cal-show-done').onchange = (e) => { store.set('calShowDone', e.target.checked); renderCalendar(); };
+calDlg.addEventListener('click', (e) => {
+  const task = e.target.closest('.cal-task');
+  if (task) { calDlg.close(); open(task.dataset.path, { line: Number(task.dataset.line) }); return; }
+  const cell = e.target.closest('[data-day]');
+  if (cell) { cal.sel = cell.dataset.day; renderCalendar(); }
+});
+calDlg.addEventListener('keydown', (e) => {
+  if (!cal.sel || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || e.target.closest('input, .cal-task')) return;
+  e.preventDefault();
+  const d = new Date(cal.sel + 'T12:00');
+  d.setDate(d.getDate() + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 })[e.key]);
+  cal.sel = ymd(d);
+  if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) cal.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  renderCalendar();
+});
+calDlg.addEventListener('dragstart', (e) => {
+  const t = e.target.closest?.('.cal-task');
+  if (!t) return;
+  cal.drag = { path: t.dataset.path, line: Number(t.dataset.line), due: t.dataset.due };
+  e.dataTransfer.setData('text/plain', t.textContent);
+  e.dataTransfer.effectAllowed = 'move';
+  t.classList.add('dragging');
+});
+calDlg.addEventListener('dragend', () => { cal.drag = null; calDlg.querySelectorAll('.dragging, .drop').forEach((x) => x.classList.remove('dragging', 'drop')); });
+calDlg.addEventListener('dragover', (e) => {
+  const cell = e.target.closest?.('.cal-cell, .cal-day');
+  if (!cell || !cal.drag) return;
+  e.preventDefault();
+  calDlg.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop'));
+  cell.classList.add('drop');
+});
+calDlg.addEventListener('drop', (e) => {
+  const cell = e.target.closest?.('.cal-cell, .cal-day');
+  if (!cell || !cal.drag) return;
+  e.preventDefault();
+  const day = cell.dataset.day || cal.sel;
+  const { path, line, due } = cal.drag;
+  cal.drag = null;
+  if (due.slice(0, 10) === day) return;
+  // Shown at once; the note is changed (and synced) behind it.
+  const t = cal.tasks.find((x) => x.path === path && x.line === line);
+  if (t) t.due = day + due.slice(10);
+  cal.sel = day;
+  renderCalendar();
+  setDueDate(path, line, day, due);
+});
+// The sidebar's Calendar link counts overdue tasks: at start, then every few minutes.
+const refreshCalCount = () => api('GET', '/api/tasks/all').then(updateCalCount, () => {});
+setTimeout(refreshCalCount, 3000);
+setInterval(refreshCalCount, 5 * 60000);
 $('#btn-trash').onclick = () => openTrash();
 /** How many things are in the trash, beside the sidebar's Trash button. */
 async function updateTrashCount() {
@@ -4188,7 +4671,7 @@ document.addEventListener('keydown', (e) => {
 function applyPrefs(p) {
   if (!p || !Object.keys(p).length) {
     if (!S.config) return;
-    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zen: S.zen, zeroCounts: S.zeroCounts } })
+    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zen: S.zen, zeroCounts: S.zeroCounts, wide: S.wide } })
       .then((c) => { S.config = c; store.set('config', c); }).catch(() => {});
     return;
   }
@@ -4199,6 +4682,7 @@ function applyPrefs(p) {
     if (p.lineNumbers !== undefined && p.lineNumbers !== S.lineNumbers) setLineNumbers(p.lineNumbers);
     if (p.zen !== undefined && p.zen !== S.zen) setZen(p.zen);
     if (p.zeroCounts !== undefined && p.zeroCounts !== S.zeroCounts) setZeroCounts(p.zeroCounts);
+    if (p.wide !== undefined && p.wide !== S.wide) setWide(p.wide);
   } finally { prefsFromServer = false; }
 }
 addEventListener('tickmark-theme', (e) => savePref('theme', e.detail));

@@ -250,6 +250,19 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 /* Sync status in the bottom bar, far right: only on a desktop with the sidebar hidden */
 #word-count #wc-sync { display: none; flex: none; margin-left: auto; padding: 1px 6px; font-size: 12px; }
 @media (min-width: 761px) { #app.no-sidebar #word-count #wc-sync { display: flex; } }
+/* On a phone it's just a dot at the far right: green when up to date, blinking yellow while syncing,
+   red when something's wrong (a sync error or an unreachable server). Tap it to sync now. */
+@media (max-width: 760px) {
+  #word-count #wc-sync:is(.ok, .syncing, .error) { display: flex; padding: 6px; margin: -4px -6px -4px auto; }
+  #word-count #wc-sync .label { display: none; }
+  #word-count #wc-sync.nofit { display: none; }
+  #word-count #wc-sync .dot { width: 10px; height: 10px; }
+  #word-count #wc-sync.ok .dot { background: #22a55b; }
+  #word-count #wc-sync.syncing .dot { background: #e0b100; animation: blink 1s infinite ease-in-out; }
+  #word-count #wc-sync.error .dot { background: var(--danger); box-shadow: none; }
+  #word-count #wc-share + #wc-sync, #word-count #wc-share:not([hidden]) ~ #wc-sync { margin-left: 0; }
+}
+@keyframes blink { 50% { opacity: .2; } }
 #app.zen #word-count #wc-sync { display: none; }
 .view-edit #workspace, .view-read #workspace { grid-template-columns: 1fr; }
 .view-edit #preview-wrap, .view-read #editor { display: none !important; }
@@ -283,6 +296,10 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 /* A note's own HTML can't pin anything over the app: fixed-position elements stay inside the preview. */
 #preview, #doc { contain: layout; }
 #backlinks { padding-top: 0; padding-bottom: 40vh; }
+/* Wide notes (Settings → Editor): the text and preview use the whole pane instead of a centred column */
+#app.wide #preview, #app.wide #backlinks { max-width: none; padding-left: 48px; padding-right: 48px; }
+#app.wide.view-edit #editor { padding-left: 32px; padding-right: 32px; }
+#app.wide.line-numbers.view-edit #editor { padding-left: 64px; }
 #backlinks:empty { display: none; }
 #backlinks h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
 #backlinks a { display: block; padding: 2px 0; color: var(--accent); text-decoration: none; }
@@ -352,6 +369,9 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .task-cb.synced { border-color: var(--accent); }
 .sync-mark { display: inline-block; margin-left: 6px; color: var(--accent); vertical-align: -3px; }
 .sync-mark svg { width: 14px; height: 14px; }
+h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .sync-mark { vertical-align: 0; }
+.sync-scope-note { margin: -4px 0 14px; font-size: 12.5px; color: var(--muted); }
+.sync-scope-note .sync-mark { margin: 0 2px 0 0; vertical-align: -2px; }
 .tag { color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 7px; font-size: .88em; white-space: nowrap; }
 .tag.tag-sync { opacity: .7; }
 .due { font-size: .88em; white-space: nowrap; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
@@ -497,10 +517,12 @@ details.card[open] summary { margin-bottom: 4px; }
 #switcher-input { width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: 14px 16px; background: none; outline: none; font-size: 16px; }
 #switcher-list { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
 #switcher-list li { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+/* a row: the label, its description as subtext under it (wrapping, never cut off), the shortcut on the right */
+#switcher-list li .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 #switcher-list li .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#switcher-list li .dir { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+#switcher-list li .dir { color: var(--muted); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+#switcher-list li.sel .dir { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); }
 #switcher-list li .hint { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
-#switcher-list li .dir + .hint { margin-left: 8px; }
 #switcher-list li.none { color: var(--muted); cursor: default; }
 #switcher-list li.sel { background: var(--accent-soft); color: var(--accent); }
 .menu { position: fixed; z-index: 50; min-width: 170px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
@@ -700,6 +722,10 @@ details.card[open] summary { margin-bottom: 4px; }
 .prop-row textarea { font: 12.5px/1.5 var(--mono); resize: vertical; min-height: 60px; }
 .prop-row input:focus, .prop-row textarea:focus { border-color: var(--accent); }
 .prop-row .prop-key { font-weight: 600; }
+.prop-k { display: grid; gap: 4px; min-width: 0; }
+.prop-row select { width: 100%; min-width: 0; padding: 6px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-weight: 600; outline: none; }
+.prop-row select:focus { border-color: var(--accent); }
+.prop-row .prop-kind:empty { display: none; }
 .prop-row .prop-kind { grid-column: 2; font-size: 11px; color: var(--muted); margin-top: -4px; }
 .props-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .props-foot .note { flex: 1; }
@@ -723,6 +749,9 @@ details.card[open] summary { margin-bottom: 4px; }
 /* Settings → Templates */
 .tpl-edit textarea { width: 100%; font: 13px/1.5 var(--mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); resize: vertical; outline: none; }
 .tpl-edit textarea:focus { border-color: var(--accent); }
+.tpl-preview input.task-cb { width: 16px; height: 16px; padding: 0; margin: 0 8px 0 0; border: 1.5px solid var(--muted); border-radius: 4px; cursor: default; }
+.tpl-preview ul:has(> li > input[type=checkbox]) { list-style: none; padding-left: .4em; }
+.tpl-preview { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; background: var(--bg); min-height: 120px; max-height: 50vh; overflow: auto; }
 #tpl-list li .who { cursor: pointer; }
 
 /* ⋯ → Apply template: search inside the menu */
@@ -914,14 +943,31 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .at-task .at-in { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Kanban boards: ![[Note|kanban]] */
-/* the board breaks out of the 760px reading column to use the whole preview pane (up to
-   1400px), columns keep a usable width and the board scrolls sideways instead of squeezing */
-#preview-wrap { container-type: inline-size; }
-.embed.kanban-embed { display: block; --kb-w: min(calc(100cqi - 48px), 1400px); width: var(--kb-w); max-width: none; margin-left: calc(50% - var(--kb-w) / 2); }
-.embed-body.kanban { display: flex; gap: 10px; overflow-x: auto; padding: 8px 2px 6px; align-items: stretch; }
-.embed-body.kanban > .kb-col { flex: 1 1 220px; min-width: 210px; }
+/* the board stays in the note's column (Settings → Editor → Wide notes gives it the whole pane);
+   columns keep a usable width and the board scrolls sideways instead of squeezing */
+.embed.kanban-embed { display: block; }
+.kanban .kb-board { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; align-items: stretch; }
+.kb-board > .kb-col { flex: 1 1 200px; min-width: 150px; position: relative; }
+.kb-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding-top: 6px; }
+.kb-bar:empty { display: none; }
+.kb-bar button, .kb-add { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.kb-bar button:hover, .kb-add:hover { color: var(--text); border-color: var(--accent); }
+.kb-bar button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.kb-add { border-style: dashed; border-radius: 8px; padding: 6px 10px; text-align: left; background: transparent; }
+.kb-add-box textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); outline: none; }
+.kb-resize { position: absolute; top: 6px; bottom: 6px; right: -7px; width: 8px; cursor: col-resize; touch-action: none; border-radius: 4px; z-index: 1; }
+.kb-resize:hover, .kb-resizing .kb-resize:active { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.kb-resizing { user-select: none; cursor: col-resize; }
+.kb-board > .kb-col:last-child .kb-resize { right: -2px; width: 6px; }
+.kb-col[data-ch="archived"] { opacity: .8; }
+.kb-col[data-ch="archived"] .kb-title { color: var(--muted); }
+.tplvar { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 .3em; border-bottom: 1px dashed currentColor; cursor: help; }
+.kb-title code { font: .9em var(--mono); background: var(--code-bg); padding: 0 .3em; border-radius: 4px; }
+/* a note shown as a board (frontmatter `kanban: true`) */
+.board-note { display: block; }
+.board-note .kb-board { min-height: 220px; }
 /* empty columns shrink to a strip (still a drop target) and give their room to the others */
-.embed-body.kanban > .kb-col:not(:has(.kb-card)) { flex: 0 1 140px; min-width: 120px; }
+.kb-board > .kb-col:not(:has(.kb-card)):not([style]) { flex: 0 1 140px; min-width: 120px; }
 .kb-col { background: color-mix(in srgb, var(--text) 4%, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 90px; transition: background .12s, border-color .12s; }
 .kb-col h6 { margin: 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; }
 .kb-col h6 b { font-weight: 600; }
@@ -948,7 +994,7 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-subs li { display: flex; gap: 6px; align-items: flex-start; }
 .kb-subs li.done span, .kb-subs li.cancelled span { color: var(--muted); text-decoration: line-through; }
 .kb-subs input { margin: 2px 0 0; accent-color: var(--accent); }
-@media (max-width: 760px) { .embed-body.kanban { scroll-snap-type: x mandatory; } .embed-body.kanban > .kb-col { flex: 0 0 78vw; min-width: 0; scroll-snap-align: start; } .embed-body.kanban > .kb-col:not(:has(.kb-card)) { flex: 0 0 45vw; } }
+@media (max-width: 760px) { .kanban .kb-board { scroll-snap-type: x mandatory; } .kb-board > .kb-col, .kb-board > .kb-col[style] { flex: 0 0 78vw !important; min-width: 0; scroll-snap-align: start; } .kb-board > .kb-col:not(:has(.kb-card)) { flex: 0 0 45vw !important; } .kb-resize { display: none; } }
 .api-tokens { padding-left: 0; list-style: none; }
 .api-new input, .api-new select { height: 34px; box-sizing: border-box; }
 .att-list { padding-left: 0; list-style: none; display: grid; gap: 8px; }
@@ -965,3 +1011,63 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #preview.f-cancelled li[data-st="cancelled"], #preview.f-cancelled li[data-st]:has(li[data-st="cancelled"]) { display: list-item; }
 .filter-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--radius); padding: 6px 12px; margin-bottom: 1em; }
 .filter-banner .link-btn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-weight: 600; }
+
+/* Calendar (sidebar → Calendar): tasks by due date, across all notes */
+.dlg.cal-dlg { width: min(1100px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 32px)); max-height: none; overflow: hidden; }
+.cal-dlg[open] { display: flex; flex-direction: column; }
+.cal-head { gap: 10px; flex-wrap: wrap; }
+.cal-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.cal-nav h3 { min-width: 9.5em; text-align: center; margin: 0 4px; white-space: nowrap; }
+.cal-nav .btn { margin-left: 8px; padding: 4px 12px; }
+.cal-done { font-size: 13px; color: var(--muted); }
+.cal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; overflow: hidden; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; gap: 1px; background: var(--line); border-right: 1px solid var(--line); overflow: auto; min-height: 0; }
+.cal-wd { background: var(--panel); color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 8px; position: sticky; top: 0; z-index: 1; }
+.cal-cell { background: var(--surface); padding: 4px 4px 6px; min-height: 92px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; outline: none; }
+.cal-cell.other { background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.cal-cell.other .cal-num { opacity: .45; }
+.cal-cell:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.cal-cell.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-cell.drop, .cal-day.drop { background: var(--accent-soft); }
+.cal-num { font-size: 12px; font-weight: 600; color: var(--muted); padding: 1px 5px; align-self: flex-start; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.cal-cell.today .cal-num { background: var(--accent); color: var(--bg); }
+.cal-tasks { display: grid; gap: 2px; min-width: 0; }
+.cal-task { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; border: 0; border-left: 3px solid var(--muted); background: color-mix(in srgb, var(--text) 5%, var(--surface)); color: var(--text); border-radius: 4px; padding: 2px 5px; font: inherit; font-size: 12px; text-align: left; cursor: grab; }
+.cal-task:hover { background: var(--accent-soft); }
+.cal-task .at-st svg { width: 12px; height: 12px; display: block; }
+.cal-task .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-task .cal-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
+.cal-task.todo { border-left-color: var(--accent); }
+.cal-task.doing { border-left-color: var(--warn); }
+.cal-task.done .t, .cal-task.cancelled .t { color: var(--muted); text-decoration: line-through; }
+.cal-task.overdue { border-left-color: var(--danger); }
+.cal-task.overdue .t { color: var(--danger); }
+.cal-task.dragging { opacity: .4; }
+.cal-more { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; text-align: left; padding: 0 5px; cursor: pointer; }
+.cal-more:hover { color: var(--accent); }
+.cal-dots { display: none; }
+.cal-day { overflow: auto; padding: 14px 14px 20px; min-height: 0; }
+.cal-day h4 { margin: 0 0 10px; font-size: 14px; }
+.cal-list { display: grid; gap: 4px; }
+.cal-list .cal-task { font-size: 13px; padding: 5px 8px; flex-wrap: wrap; }
+.cal-list .cal-task .t { white-space: normal; }
+.cal-in { flex-basis: 100%; padding-left: 16px; font-size: 11.5px; color: var(--muted); }
+@media (max-width: 760px) {
+  .dlg.cal-dlg { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; border: 0; }
+  .cal-nav h3 { min-width: 5.5em; font-size: 15px; }
+  .cal-nav .btn { margin-left: 4px; }
+  .cal-head { gap: 4px; padding-left: 8px; }
+  .cal-done { font-size: 12px; }
+  .cal-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .cal-grid { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .cal-cell { min-height: 46px; align-items: center; padding: 3px 1px; }
+  .cal-num { align-self: center; }
+  .cal-tasks { display: none; }
+  .cal-dots { display: flex; gap: 2px; align-items: center; }
+  .cal-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .cal-dots i.doing { background: var(--warn); }
+  .cal-dots i.done, .cal-dots i.cancelled { background: var(--muted); }
+  .cal-dots i.overdue { background: var(--danger); }
+  .cal-dots b { font-size: 9px; color: var(--muted); line-height: 1; }
+  .cal-task { cursor: pointer; }
+}
