@@ -153,6 +153,15 @@ export class Config {
         // An empty password field from the UI means "unchanged".
         if (!p.password) a.password = old?.password || '';
         for (const k of ['url', 'username', 'calendarUrl', 'calendarName', 'eventsUrl', 'eventsName']) a[k] = String(a[k] || '').trim();
+        // A kept password only ever goes to the servers it was saved for: pointing the account, its task
+        // list or its events calendar at another server needs the password typed again (else a stolen
+        // session could have the next sync send it anywhere).
+        if (!p.password && a.password && old) {
+          const origin = (u) => { try { return new URL(u).origin; } catch { return null; } };
+          const known = new Set([old.url, old.calendarUrl, old.eventsUrl].filter(Boolean).map(origin));
+          const away = [a.url, a.calendarUrl, a.eventsUrl].filter(Boolean).map(origin).find((o) => !known.has(o));
+          if (away !== undefined) throw Object.assign(new Error(`“${a.name || old.name}” now points at ${away || 'a different server'}: enter its password again to use it there`), { status: 400 });
+        }
         a.name = String(a.name || '').trim() || a.calendarName || `Account ${i + 1}`;
         a.itemTags = tagList(a.itemTags);
         a.sectionTags = tagList(a.sectionTags);

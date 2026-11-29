@@ -1225,6 +1225,20 @@ test('hardening: password-change lockout, forwarded host, private data, paths, s
     assert.equal((await c.call('GET', '/api/file?path=out/outside.md')).status, 400);
     assert.equal((await c.call('PUT', '/api/file?path=link.md', { content: 'x' })).status, 400);
     assert.equal(fs.readFileSync(path.join(dir, 'outside.md'), 'utf8'), 'secret');
+    // A saved CalDAV password never follows the account (or its task list or events calendar) to another server.
+    const acct = (extra) => ({ accounts: [{ name: 'Home', url: 'https://dav.example.com/u/', username: 'u', calendarUrl: 'https://dav.example.com/u/tasks/', itemTags: 'task', ...extra }] });
+    assert.equal((await c.call('PUT', '/api/config', acct({ password: 'pw' }))).status, 200);
+    const id = (await c.call('GET', '/api/config')).data.accounts[0].id;
+    assert.equal((await c.call('PUT', '/api/config', acct({ id, url: 'https://evil.example/u/' }))).status, 400);
+    assert.equal((await c.call('PUT', '/api/config', acct({ id, eventsUrl: 'https://evil.example/ev/' }))).status, 400);
+    assert.equal((await c.call('PUT', '/api/config', acct({ id, eventsUrl: 'https://dav.example.com/u/events/' }))).status, 200, 'same server is fine');
+    // Event hrefs stay inside the events calendar, encoded tricks included.
+    for (const href of ['/u/events/..%2ftasks/x.ics', '/u/events/%2e%2e/x.ics', '//evil.example/x.ics', '/u/tasks/x.ics']) {
+      const r = await c.call('DELETE', `/api/calendar/events?account=${id}&href=${encodeURIComponent(href)}`);
+      assert.equal(r.status, 400, href);
+      assert.match(r.data.error, /Not an event/, href);
+    }
+    assert.equal((await c.call('PUT', '/api/config', acct({ id, url: 'https://new.example/u/', calendarUrl: 'https://new.example/u/t/', password: 'typed again' }))).status, 200);
     // The raw share page isn't served outside /s/<token>; runtime details are for admins.
     assert.equal((await c.call('GET', '/share.html')).status, 404);
     assert.ok((await c.call('GET', '/api/about')).data.node, 'admin sees the runtime');

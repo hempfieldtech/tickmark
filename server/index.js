@@ -266,7 +266,11 @@ function eventUrl(a, href) {
   const base = new URL(a.eventsUrl.replace(/\/?$/, '/'));
   let url;
   try { url = new URL(String(href || ''), base); } catch { url = null; }
-  if (!url || url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || !/\.ics$/i.test(url.pathname)) throw Object.assign(new Error('Not an event in that calendar'), { status: 400 });
+  // Encoded slashes or dot segments could mean another place to a server that decodes them: refused.
+  let dec = '';
+  try { dec = decodeURIComponent(url?.pathname || ''); } catch { url = null; }
+  if (!url || url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || !/\.ics$/i.test(url.pathname) ||
+    /%2f|%5c/i.test(url.pathname) || dec.split('/').some((s) => s === '..' || s === '.')) throw Object.assign(new Error('Not an event in that calendar'), { status: 400 });
   return url.href;
 }
 /** `from './x.js'` and `import('./x.js')` → `…/x.js?v=<build>`. */
