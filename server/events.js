@@ -143,3 +143,127 @@ export function changeEvent(ics, { start, end, allDay, title }) {
   set('SEQUENCE', `SEQUENCE:${(parseInt(seq?.value, 10) || 0) + 1}`);
   return serializeICS(root);
 }
+
+// ---- Stored events. Each account's events calendar is copied into the index database, so the
+// Calendar shows every event straight away and without waiting on the server: a refresh pulls a
+// window of events (a year back, two ahead; the server expands repeating ones), and adding, moving or
+// deleting one updates the copy too. Like tasks, "Only show new events" (eventsNewOnly) leaves the
+// events already there when it was turned on out of view. Months outside the window are read live.
+
+const DAY = 86400000;
+const BACK_DAYS = 366, AHEAD_DAYS = 2 * 366;
+/** An event start/end ("2026-11-29", ISO instant, or floating) as ms, for range checks (a day's slack covers zones). */
+const toMs = (v) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T00:00:00Z' : /Z$/.test(v) ? v : v + ':00Z');
+
+export class EventStore {
+  /** `index`: the user's Index (its sqlite db + meta); `client(account)`: a CalDAV client for it. */
+  constructor({ index, client, onChange = () => {}, log = () => {}, staleMs = 5 * 60000 }) {
+    Object.assign(this, { index, client, onChange, log, staleMs });
+    this.db = index.db;
+    this.db.exec(`CREATE TABLE IF NOT EXISTS events (account TEXT, href TEXT, uid TEXT, s INTEGER, e INTEGER, data TEXT);
+      CREATE INDEX IF NOT EXISTS events_account ON events(account, s)`);
+    this.running = new Map(); // account id → refresh promise
+  }
+
+  meta(a) { try { return JSON.parse(this.index.getMeta('events:' + a.id) || 'null'); } catch { return null; } }
+  /** The stored copy is of this account's current events calendar. */
+  fresh(a) { const m = this.meta(a); return !!m && m.url === a.eventsUrl; }
+
+  /** Pull the account's events into the store (one refresh at a time per account). */
+  refresh(a) {
+    if (this.running.has(a.id)) return this.running.get(a.id);
+    const p = this._refresh(a).finally(() => this.running.delete(a.id));
+    this.running.set(a.id, p);
+    return p;
+  }
+  async _refresh(a) {
+    const now = Date.now(), from = new Date(now - BACK_DAYS * DAY), to = new Date(now + AHEAD_DAYS * DAY);
+    const before = this.meta(a);
+    let objs;
+    try { objs = await this.client(a).listEvents(a.eventsUrl, from, to); }
+    catch (e) {
+      if (before) this.index.setMeta('events:' + a.id, JSON.stringify({ ...before, error: e.message, tried: new Date(now).toISOString() }));
+      throw e;
+    }
+    const rows = objs.flatMap((o) => eventsFromICS(o.ics, { href: o.href, etag: o.etag, account: a.id }));
+    // "Only show new events": remember the events there when it was turned on (or the calendar changed).
+    const key = 'evnewonly:' + a.id;
+    if (!a.eventsNewOnly) this.index.deleteMeta(key);
+    else {
+      let snap = null;
+      try { snap = JSON.parse(this.index.getMeta(key) || 'null'); } catch {}
+      if (!snap || snap.url !== a.eventsUrl) snap = { url: a.eventsUrl, since: new Date(now).toISOString(), uids: [...new Set(rows.map((r) => r.uid))] };
+      this.index.setMeta(key, JSON.stringify(snap));
+    }
+    const sig = (r) => `${r.href}|${r.etag}|${r.start}|${r.end}|${r.title}`;
+    const old = this.db.prepare('SELECT data FROM events WHERE account = ?').all(a.id).map((x) => sig(JSON.parse(x.data)));
+    const changed = !before || before.url !== a.eventsUrl || old.length !== rows.length || old.sort().join('\n') !== rows.map(sig).sort().join('\n');
+    this.index.tx(() => {
+      this.db.prepare('DELETE FROM events WHERE account = ?').run(a.id);
+      const ins = this.db.prepare('INSERT INTO events (account, href, uid, s, e, data) VALUES (?,?,?,?,?,?)');
+      for (const r of rows) ins.run(a.id, r.href, r.uid, toMs(r.start), toMs(r.end), JSON.stringify(r));
+      this.index.setMeta('events:' + a.id, JSON.stringify({ url: a.eventsUrl, from: from.toISOString(), to: to.toISOString(), at: new Date(now).toISOString(), count: rows.length }));
+    });
+    if (changed) this.onChange(a.id);
+    return { count: rows.length, changed };
+  }
+
+  /** Refresh every events calendar whose copy is older than `staleMs` (or all, with force). */
+  refreshAll(accounts, { force = false } = {}) {
+    return Promise.all(accounts.filter((a) => a.url && a.eventsUrl).map((a) => {
+      const m = this.fresh(a) && this.meta(a);
+      if (!force && m && Date.now() - Date.parse(m.tried && m.tried > m.at ? m.tried : m.at) < this.staleMs) return null;
+      return this.refresh(a).catch((e) => this.log(`events refresh (${a.name}): ${e.message}`));
+    }));
+  }
+
+  hidden(a) {
+    if (!a.eventsNewOnly) return null;
+    try { return new Set(JSON.parse(this.index.getMeta('evnewonly:' + a.id) || 'null')?.uids || []); } catch { return null; }
+  }
+
+  /**
+   * Events of `accounts` between `from` and `to` (Dates): from the store when the range is inside its
+   * window, else live from the server. The first look at a calendar fills the store.
+   */
+  async list(accounts, from, to) {
+    const events = [], errors = [];
+    await Promise.all(accounts.filter((a) => a.url && a.eventsUrl).map(async (a) => {
+      try {
+        if (!this.fresh(a)) await this.refresh(a);
+        const m = this.meta(a), hide = this.hidden(a);
+        const keep = (r) => !hide || !hide.has(r.uid);
+        if (+from >= Date.parse(m.from) && +to <= Date.parse(m.to)) {
+          const rows = this.db.prepare('SELECT data FROM events WHERE account = ? AND s < ? AND e > ?').all(a.id, +to + DAY, +from - DAY);
+          events.push(...rows.map((x) => JSON.parse(x.data)).filter(keep));
+          if (m.error) errors.push({ account: a.id, name: a.name, error: `Showing saved events: ${m.error}`, stale: true });
+        } else {
+          for (const o of await this.client(a).listEvents(a.eventsUrl, from, to)) events.push(...eventsFromICS(o.ics, { href: o.href, etag: o.etag, account: a.id }).filter(keep));
+        }
+      } catch (e) { errors.push({ account: a.id, name: a.name, error: e.message }); }
+    }));
+    return { events, errors };
+  }
+
+  /** After adding or changing an event here: store its new version. */
+  put(a, href, rows) {
+    if (!this.fresh(a)) return;
+    this.index.tx(() => {
+      this.db.prepare('DELETE FROM events WHERE account = ? AND href = ?').run(a.id, href);
+      const ins = this.db.prepare('INSERT INTO events (account, href, uid, s, e, data) VALUES (?,?,?,?,?,?)');
+      for (const r of rows) ins.run(a.id, href, r.uid, toMs(r.start), toMs(r.end), JSON.stringify(r));
+    });
+  }
+  remove(a, href) { this.db.prepare('DELETE FROM events WHERE account = ? AND href = ?').run(a.id, href); }
+
+  /** Drop the copies of accounts (or events calendars) that are gone. */
+  prune(accounts) {
+    const live = new Set(accounts.filter((a) => a.url && a.eventsUrl).map((a) => a.id));
+    for (const { account } of this.db.prepare('SELECT DISTINCT account FROM events').all()) {
+      if (!live.has(account)) this.db.prepare('DELETE FROM events WHERE account = ?').run(account);
+    }
+    for (const { key } of this.db.prepare("SELECT key FROM meta WHERE key LIKE 'events:%' OR key LIKE 'evnewonly:%'").all()) {
+      if (!live.has(key.slice(key.indexOf(':') + 1))) this.index.deleteMeta(key);
+    }
+  }
+}

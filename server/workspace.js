@@ -7,6 +7,8 @@ import { Vault } from './vault.js';
 import { Index } from './db.js';
 import { Config } from './config.js';
 import { SyncEngine } from './sync.js';
+import { EventStore } from './events.js';
+import { CalDAV } from './caldav.js';
 import { movedNotes, rewriteLinks } from './links.js';
 import { History } from './history.js';
 import { Attachments } from './attachments.js';
@@ -65,6 +67,13 @@ export class Workspace {
       getConfig: () => this.config.get(),
       owner: name,
       onStatus: (s) => this.broadcast('sync', s),
+      log: (...a) => console.log(name ? `[${name}]` : '', ...a),
+    });
+    // A copy of each account's events calendar, for the Calendar (server/events.js).
+    this.events = new EventStore({
+      index: this.index,
+      client: (a) => new CalDAV({ ...a, owner: name }),
+      onChange: () => this.broadcast('events', {}),
       log: (...a) => console.log(name ? `[${name}]` : '', ...a),
     });
     this.serverTimer = null;
@@ -167,8 +176,12 @@ export class Workspace {
   scheduleServerSync() {
     clearInterval(this.serverTimer);
     const mins = this.config.get().serverSyncMinutes;
-    const ready = this.config.get().accounts.some((a) => a.url && a.calendarUrl);
-    if (mins > 0 && ready) this.serverTimer = setInterval(() => this.sync.run().catch(() => {}), mins * 60000);
+    const accounts = () => this.config.get().accounts;
+    const ready = accounts().some((a) => a.url && (a.calendarUrl || a.eventsUrl));
+    if (mins > 0 && ready) this.serverTimer = setInterval(() => {
+      if (accounts().some((a) => a.url && a.calendarUrl)) this.sync.run().catch(() => {});
+      this.events.refreshAll(accounts());
+    }, mins * 60000);
   }
 
   /**
@@ -207,6 +220,11 @@ export class Workspace {
       this.broadcast('tree', {});
     }
     this.scheduleServerSync();
+    // Events calendars: drop removed ones, and pull a new (or changed) one in now, so the Calendar
+    // has every event when it's next opened ("Only show new events" takes its snapshot here too).
+    const accts = this.config.get().accounts;
+    this.events.prune(accts);
+    this.events.refreshAll(accts, { force: true }).then(() => this.broadcast('events', {}));
     return this.config.public();
   }
 

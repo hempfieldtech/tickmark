@@ -2513,6 +2513,7 @@ function addAccountBox(a = {}) {
   field(box, 'inboxFile').value = a.inboxFile || (first ? 'Inbox.md' : '');
   field(box, 'inboxFile').placeholder = first ? 'Inbox.md' : 'Inbox (name).md';
   field(box, 'newOnly').checked = !!a.newOnly;
+  field(box, 'eventsNewOnly').checked = !!a.eventsNewOnly;
   box.querySelector('[data-act="discover"]').onclick = () => discover(box);
   const hist = box.querySelector('[data-act="history"]');
   hist.hidden = !a.id;
@@ -4088,7 +4089,7 @@ form.addEventListener('submit', async (e) => {
       url: field(box, 'url').value.trim(), username: field(box, 'username').value.trim(), password: field(box, 'password').value,
       calendarUrl: sel.value === NEW_LIST ? '' : sel.value, calendarName: sel.value && sel.value !== NEW_LIST ? sel.selectedOptions[0]?.textContent || '' : '',
       itemTags: field(box, 'itemTags').value, sectionTags: field(box, 'sectionTags').value, inboxFile: field(box, 'inboxFile').value,
-      newOnly: field(box, 'newOnly').checked,
+      newOnly: field(box, 'newOnly').checked, eventsNewOnly: field(box, 'eventsNewOnly').checked,
       eventsUrl: field(box, 'eventsUrl').value, eventsName: field(box, 'eventsUrl').value ? field(box, 'eventsUrl').selectedOptions[0]?.textContent || '' : '',
     };
   // An untouched blank account box is not an account.
@@ -5023,6 +5024,8 @@ function connectEvents() {
   });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
   es.addEventListener('tree', () => scheduleTree());
+  // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
+  es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
   es.addEventListener('prefs', (e) => { const p = JSON.parse(e.data); if (S.config) S.config.prefs = p; applyPrefs(p); });
   es.addEventListener('sync', (e) => {
     S.sync = JSON.parse(e.data);

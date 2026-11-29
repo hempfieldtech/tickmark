@@ -11,6 +11,8 @@ const ACCOUNT_DEFAULTS = {
   itemTags: ['task'], sectionTags: ['sync'], inboxFile: 'Inbox.md',
   // Leave the tasks already on the server alone: only todos created after this was turned on come in.
   newOnly: false,
+  // The same for the events calendar: the events already there stay out of the Calendar.
+  eventsNewOnly: false,
 };
 
 const DEFAULTS = {
@@ -166,6 +168,7 @@ export class Config {
         a.itemTags = tagList(a.itemTags);
         a.sectionTags = tagList(a.sectionTags);
         a.newOnly = !!a.newOnly;
+        a.eventsNewOnly = !!a.eventsNewOnly;
         if (!a.itemTags.length && !a.sectionTags.length) throw Object.assign(new Error(`“${a.name}” needs at least one tag, or nothing would sync to it`), { status: 400 });
         for (const t of [...a.itemTags, ...a.sectionTags]) {
           if (owner.has(t) && owner.get(t) !== i) {

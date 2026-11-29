@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { eventsFromICS, buildEvent, changeEvent, cleanTimes, icalTime } from '../server/events.js';
+import { eventsFromICS, buildEvent, changeEvent, cleanTimes, icalTime, EventStore } from '../server/events.js';
+import { Index } from '../server/db.js';
 import { kanbanCards, cardBits, staticBoardHTML, sectionRange } from '../public/shared/kanban.js';
 import { fillDemoDates } from '../server/demo.js';
 
@@ -59,4 +60,53 @@ test('demo: {{today±n}} in the sample notes become dates', () => {
     fillDemoDates(dir, new Date(2026, 10, 29, 12));
     assert.equal(fs.readFileSync(path.join(dir, 'sub', 'a.md'), 'utf8'), '- [ ] x 📅 2026-11-29 y 📅 2026-12-01 z 2026-11-28 {{date}}');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('events: stored copy of the events calendar, refreshed, written through, and "only show new"', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-ev-'));
+  const index = new Index(path.join(dir, 'index.sqlite'));
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+  const obj = (uid, n) => ({ href: `/cal/${uid}.ics`, etag: '"1"', ics: wrap(`DTSTART;VALUE=DATE:${day(n)}\r\nSUMMARY:${uid}\r\n`).replace('UID:u1', `UID:${uid}`) });
+  let server = [obj('old', -200), obj('soon', 3)], calls = 0, ranges = [];
+  const changes = [];
+  const store = new EventStore({ index, client: () => ({ listEvents: async (u, from, to) => { calls++; ranges.push([from, to]); return server; } }), onChange: (id) => changes.push(id), staleMs: 0 });
+  const a = { id: 'a1', name: 'A', url: 'https://dav.example/', eventsUrl: 'https://dav.example/cal/' };
+  const month = (n) => [new Date(Date.now() + (n - 20) * 86400000), new Date(Date.now() + (n + 20) * 86400000)];
+
+  let r = await store.list([a], ...month(0));
+  assert.deepEqual(r.events.map((e) => e.title), ['soon'], 'first look fills the store');
+  assert.equal(calls, 1);
+  assert.ok(ranges[0][1] - ranges[0][0] > 900 * 86400000, 'pulls a wide window, not just the month');
+  r = await store.list([a], ...month(-200));
+  assert.deepEqual(r.events.map((e) => e.title), ['old'], 'past events are in the copy too');
+  assert.equal(calls, 1, 'months inside the window come from the store');
+  await store.list([a], ...month(5000));
+  assert.equal(calls, 2, 'far months are read live');
+
+  server = [...server, obj('later', 4)];
+  await store.refreshAll([a]);
+  assert.deepEqual(changes, ['a1', 'a1'], 'a refresh that changes something says so');
+  assert.deepEqual((await store.list([a], ...month(0))).events.map((e) => e.title).sort(), ['later', 'soon']);
+
+  const [added] = eventsFromICS(obj('mine', 2).ics, { href: '/cal/mine.ics', etag: 'x', account: 'a1' });
+  store.put(a, '/cal/mine.ics', [added]);
+  store.remove(a, '/cal/soon.ics');
+  assert.deepEqual((await store.list([a], ...month(0))).events.map((e) => e.title).sort(), ['later', 'mine'], 'writes go to the copy straight away');
+
+  const b = { ...a, eventsNewOnly: true };
+  await store.refresh(b);
+  assert.deepEqual((await store.list([b], ...month(0))).events, [], 'only new: what was there stays hidden');
+  server = [...server, obj('fresh', 1)];
+  await store.refresh(b);
+  assert.deepEqual((await store.list([b], ...month(0))).events.map((e) => e.title), ['fresh']);
+  assert.deepEqual((await store.list([a], ...month(0))).events.map((e) => e.title).sort(), ['fresh', 'later', 'soon'], 'turned off, everything shows again');
+
+  calls = 0;
+  const moved = { ...a, eventsUrl: 'https://dav.example/other/' };
+  await store.list([moved], ...month(0));
+  assert.equal(calls, 1, 'another events calendar is pulled in afresh');
+  store.prune([]);
+  assert.equal(index.db.prepare('SELECT COUNT(*) n FROM events').get().n, 0, 'removed calendars are dropped');
+  index.db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

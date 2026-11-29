@@ -637,12 +637,10 @@ const routes = {
     const from = new Date(q.get('from') || ''), to = new Date(q.get('to') || '');
     if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || to - from > 100 * 86400000) throw Object.assign(new Error('Bad date range'), { status: 400 });
     const accounts = ws.config.get().accounts.filter((a) => a.url && a.eventsUrl);
-    const events = [], errors = [];
-    await Promise.all(accounts.map(async (a) => {
-      try {
-        for (const o of await new CalDAV({ ...a, owner: user?.name ?? null }).listEvents(a.eventsUrl, from, to)) events.push(...eventsFromICS(o.ics, { href: o.href, etag: o.etag, account: a.id }));
-      } catch (e) { errors.push({ account: a.id, name: a.name, error: e.message }); }
-    }));
+    // From the stored copy (filled on first look); a copy older than a few minutes is refreshed in the
+    // background, and open Calendars reload when it changed (the 'events' stream event).
+    const { events, errors } = await ws.events.list(accounts, from, to);
+    ws.events.refreshAll(accounts);
     return { events, errors, calendars: accounts.map((a) => ({ account: a.id, name: a.name, calendar: a.eventsName || a.name })) };
   },
   'POST /api/calendar/events': async ({ ws, user }, q, body) => {
@@ -650,7 +648,9 @@ const routes = {
     const { uid, ics } = buildEvent(body);
     const url = new URL(encodeURIComponent(uid) + '.ics', a.eventsUrl.replace(/\/?$/, '/')).href;
     const { etag } = await new CalDAV({ ...a, owner: user?.name ?? null }).put(url, ics, { create: true });
-    return eventsFromICS(ics, { href: new URL(url).pathname, etag, account: a.id })[0];
+    const rows = eventsFromICS(ics, { href: new URL(url).pathname, etag, account: a.id });
+    ws.events.put(a, rows[0].href, rows);
+    return rows[0];
   },
   'PUT /api/calendar/events': async ({ ws, user }, q, body) => {
     const a = eventsAccount(ws, body.account);
@@ -659,11 +659,14 @@ const routes = {
     const cur = await client.get(url);
     const ics = changeEvent(cur.ics, body);
     const { etag } = await client.put(url, ics, { etag: cur.etag || undefined });
-    return eventsFromICS(ics, { href: body.href, etag, account: a.id })[0];
+    const rows = eventsFromICS(ics, { href: body.href, etag, account: a.id });
+    ws.events.put(a, body.href, rows);
+    return rows[0];
   },
   'DELETE /api/calendar/events': async ({ ws, user }, q) => {
     const a = eventsAccount(ws, q.get('account'));
     await new CalDAV({ ...a, owner: user?.name ?? null }).delete(eventUrl(a, q.get('href')));
+    ws.events.remove(a, q.get('href'));
     return { ok: true };
   },
   // ---- recently deleted synced tasks (kept 30 days)
