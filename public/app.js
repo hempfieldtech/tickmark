@@ -107,7 +107,7 @@ function toast(msg, action) {
 /** A menu of { label, run, danger } items. Destructive (danger) items always go last, after a divider.
  *  An item with `expand(button)` grows inside the menu instead of closing it. */
 function showMenu(anchor, items) {
-  items = items.filter((it) => !(it.demoOff && S.me?.demo)); // e.g. Share…: public links are off in the demo
+  items = items.filter((it) => !(it.demoOff && S.me?.demo) && (!it.feature || feat(it.feature))); // e.g. Share…: off in the demo, or with Public links switched off
   el.menu.innerHTML = '';
   el.menu.anchor = anchor;
   const safe = items.filter((it) => !it.danger), danger = items.filter((it) => it.danger);
@@ -298,7 +298,7 @@ function renderPreview() {
   }
   cbIndex = 0;
   // `kanban: true` in the frontmatter: the preview is the note's checklist as a board.
-  if (fm && isBoardNote(text)) {
+  if (fm && isBoardNote(text) && feat('kanban')) {
     el.preview.innerHTML = head + '<div class="board-note"></div>';
     renderKanban(el.preview.querySelector('.board-note'), S.path, text, null, S.path + '#');
     return;
@@ -410,7 +410,7 @@ async function fillEmbeds(root, chain) {
     body.dataset.scope = ++embedSeq; // its own CSS styles only this embed (see shared/html.js)
     if (!f) { box.classList.add('missing'); body.textContent = 'No such note yet.'; continue; }
     if (chain.includes(f.path) || chain.length > 3) { body.textContent = chain.includes(f.path) ? 'Embeds itself, so it isn\'t shown here.' : 'Nested too deep to show.'; continue; }
-    if (box.dataset.view === 'kanban') {
+    if (box.dataset.view === 'kanban' && feat('kanban')) {
       box.classList.add('kanban-embed');
       try {
         const full = await embedText(f.path);
@@ -1777,7 +1777,7 @@ el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[da
 addEventListener('popstate', () => routeFromHash());
 function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h === ':calendar') openCalendar({ push: false });
+  if (h === ':calendar') { if (feat('calendar')) openCalendar({ push: false }); }
   else if (h) open(h, { push: false });
   else if (S.mode === 'calendar') closeNote({ push: false }); // Back out of the Calendar
 }
@@ -1972,7 +1972,7 @@ function treeMenu(row, anchor) {
   }
   items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
   items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
-  items.push({ label: 'Share…', demoOff: true, run: () => openShare(path, folder != null) });
+  items.push({ label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(path, folder != null) });
   items.push({ label: 'Move to trash', danger: true, run: () => trashPath(path, folder != null) });
   showMenu(anchor, items);
 }
@@ -2213,12 +2213,12 @@ $('#btn-more').onclick = (e) => {
     { label: 'Apply template…', expand: (b) => expandTemplatePicker(b) },
     { label: 'Attach file…', run: () => pickAttachment() },
     { label: 'Attachments…', run: () => openAttachments() },
-    { label: 'Calendar…', run: () => openCalendar({ note: S.path }) },
+    { label: 'Calendar…', feature: 'calendar', run: () => openCalendar({ note: S.path }) },
     { label: 'Deleted tasks…', run: () => openDeleted({ path: S.path }) },
     { label: 'History…', run: () => openHistory() },
     { label: 'Properties…', run: () => openProps() },
-    { label: 'Share…', demoOff: true, run: () => openShare(S.path, false) },
-    isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', run: () => setBoardNote(true) },
+    { label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
+    isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },
     { label: 'Sort tasks…', run: () => setTimeout(openSortPicker) },
     { label: 'Move to trash', danger: true, run: () => trashPath(S.path, false) },
   ]);
@@ -2331,7 +2331,7 @@ function commands() {
       { id: 'note-attach', label: 'Note: Attach file…', run: () => pickAttachment() },
       ...Object.entries(SORT_KEYS).map(([k, name]) => ({ id: 'note-sort-' + k, label: `Note: Sort tasks by ${name.toLowerCase()}`, run: () => sortNote([k]) })),
       { id: 'note-history', label: 'Note: History…', run: () => openHistory() },
-      { id: 'note-share', label: 'Note: Share…', demoOff: true, run: () => openShare(S.path, false) },
+      { id: 'note-share', label: 'Note: Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
       { id: 'note-deleted', label: 'Note: Deleted tasks…', run: () => openDeleted({ path: S.path }) },
       { id: 'note-link', label: 'Note: Copy link to this note', run: () => copyText(`[[${basename(S.path)}]]`, 'Link copied') },
       { id: 'note-reveal', label: 'Note: Show in the sidebar', run: () => revealInTree(S.path) },
@@ -2344,7 +2344,7 @@ function commands() {
     { id: 'view-sidebar', label: 'View: Show or hide the sidebar', hint: 'Ctrl+\\', run: () => toggleSidebar() },
     { id: 'view-collapse', label: 'View: Collapse all folders', run: () => toggleAllFolders(false) },
     { id: 'view-expand', label: 'View: Expand all folders', run: () => toggleAllFolders(true) },
-    { id: 'editor-vim', label: `Editor: ${S.vim ? 'Turn off' : 'Turn on'} Vim mode`, run: () => { setVim(!S.vim); toast(`Vim mode ${S.vim ? 'on' : 'off'}`); } },
+    { id: 'editor-vim', feature: 'vim', label: `Editor: ${S.vim ? 'Turn off' : 'Turn on'} Vim mode`, run: () => { setVim(!S.vim); toast(`Vim mode ${S.vim ? 'on' : 'off'}`); } },
     { id: 'editor-wide', label: `Editor: ${S.wide ? 'Centred' : 'Wide'} notes`, run: () => setWide(!S.wide) },
     { id: 'editor-lines', label: `Editor: ${S.lineNumbers ? 'Hide' : 'Show'} line numbers`, run: () => setLineNumbers(!S.lineNumbers) },
     ...(note ? [
@@ -2356,7 +2356,7 @@ function commands() {
     { id: 'sync-now', label: 'Sync: Sync now', run: () => runSync({ manual: true }) },
     ...(S.config?.accounts || []).filter((a) => a.id).map((a) => ({ id: 'sync-log-' + a.id, label: `Sync: History of ${a.name}…`, run: () => openSyncLog(a.id, a.name) })),
     { id: 'trash', label: 'Trash…', run: () => openTrash() },
-    { id: 'calendar', label: 'Calendar…', detail: 'tasks by due date, across all notes', run: () => openCalendar({ note: null }) },
+    { id: 'calendar', feature: 'calendar', label: 'Calendar…', detail: 'tasks by due date, across all notes', run: () => openCalendar({ note: null }) },
     { id: 'deleted-all', label: 'Deleted tasks (all notes)…', run: () => openSettings('deleted') },
     ...Object.entries(SECTIONS).filter(([k]) => sectionVisible(k)).map(([k, name]) => ({ id: 'set-' + k, label: `Settings: ${name}`, run: () => openSettings(k) })),
     ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
@@ -2365,7 +2365,7 @@ function commands() {
     ...(isMulti() ? [{ id: 'sign-out', label: 'Sign out', run: () => signOut() }] : []),
   ];
   // A–Z, destructive commands last (same rule as the menus)
-  return list.filter((c) => !(c.demoOff && S.me?.demo)).sort((a, b) => (!!a.danger - !!b.danger) || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+  return list.filter((c) => !(c.demoOff && S.me?.demo) && (!c.feature || feat(c.feature))).sort((a, b) => (!!a.danger - !!b.danger) || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
 }
 function commandItems(q) {
   const all = commands().map((c) => ({ ...c, recent: c.id }));
@@ -2599,9 +2599,49 @@ async function discover(box) {
 // the others act immediately (account, users) or have their own Save (single sign-on).
 const SECTIONS = {
   about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
-  shares: 'Public links', sso: 'Single sign-on', templates: 'Templates', users: 'Users',
+  features: 'Features', shares: 'Public links', sso: 'Single sign-on', templates: 'Templates', users: 'Users',
 };
 const setDlg = $('#dlg-settings');
+
+// ---- Settings → Features: Tickmark's core (notes, CalDAV task sync, sign-in) is always there; the
+// add-ons below can each be switched on or off, per person. The server refuses a switched-off
+// add-on's endpoints too (see featureOn in server/index.js).
+/** Is add-on `f` on? (On until the server says otherwise, so nothing flickers away while loading.) */
+function feat(f) { return S.config?.features?.[f] !== false; }
+const FEATURE_INFO = [
+  ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
+  ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
+  ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
+  ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
+  ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
+  ['collab', 'Live collaboration', 'See each other\'s cursors when a note is open in more than one place, and let guests edit through public links.'],
+  ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
+];
+function renderFeatures() {
+  $('#features-list').innerHTML = FEATURE_INFO.map(([id, name, note]) =>
+    `<label class="check"><input type="checkbox" data-feature="${id}"${feat(id) ? ' checked' : ''}><span><span class="check-title">${esc(name)}</span>` +
+    `<span class="note">${esc(note)}</span></span></label>`).join('');
+}
+$('#features-list').addEventListener('change', async (e) => {
+  const f = e.target.dataset.feature;
+  if (!f) return;
+  try {
+    S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
+    store.set('config', S.config);
+    applyFeatures();
+    toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
+  } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+});
+/** Show or hide what each add-on adds to the app, after loading or changing the switches. */
+function applyFeatures() {
+  $('#btn-calendar').hidden = !feat('calendar');
+  if (!feat('calendar') && S.mode === 'calendar') closeNote();
+  if (!feat('vim') && S.vim) { S.vim = false; vim.disable(); $('#vim-mode').hidden = true; } // the saved choice stays for when it's back
+  else if (feat('vim') && !S.vim && S.config?.prefs?.vim) { S.vim = true; vim.enable(); }
+  $('.css-card').hidden = !feat('themes');
+  if (S.mode === 'note') schedulePreview(); // boards ↔ lists
+  if (setDlg.open) { renderThemes(); setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => (b.hidden = !sectionVisible(b.dataset.sec))); }
+}
 const isMulti = () => S.me?.mode === 'multi' && !!S.me.user;
 const isAdmin = () => isMulti() && !!S.me.user.admin;
 
@@ -2610,6 +2650,8 @@ function sectionVisible(sec) {
   if (S.me?.demo && DEMO_HIDDEN.has(sec)) return false; // the demo server refuses these anyway
   if (sec === 'account') return isMulti() && !!S.me.user.hasPassword; // nothing to manage without a password
   if (sec === 'users' || sec === 'sso') return !isMulti() || isAdmin(); // single-user: offers turning sign-in on
+  if (sec === 'api') return feat('api');
+  if (sec === 'shares') return feat('publicLinks') || isAdmin(); // admins still see everyone's links
   return true;
 }
 
@@ -2636,7 +2678,8 @@ function showSection(sec) {
   if (sec === 'about') { loadAbout(); loadAboutTasks(); }
   if (sec === 'api') loadApi();
   if (sec === 'attachments') loadAttachments();
-  if (sec === 'editor') { $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
+  if (sec === 'features') renderFeatures();
+  if (sec === 'editor') { $('#opt-vim').closest('label').hidden = !feat('vim'); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -3029,8 +3072,8 @@ function renderThemes() {
     `<span class="theme-name">${esc(name)}</span>` +
     (id.startsWith('my-') ? `<span class="te-edit" role="button" tabindex="0" data-edit="${esc(id)}" title="Edit “${esc(name)}”" aria-label="Edit ${esc(name)}">✎</span>` : '') +
     `</button>`).join('') +
-    `<button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
-    `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button>`;
+    (feat('themes') ? `<button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
+    `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button>` : '');
 }
 $('#themes').addEventListener('click', (e) => {
   const edit = e.target.closest('[data-edit]');
@@ -4633,7 +4676,7 @@ async function sendPresence() {
 }
 const slowPresence = debounce(sendPresence, 600), quickPresence = debounce(sendPresence, 150);
 // With someone else in the note, cursors move for them within a moment.
-const reportPresence = () => (othersHere().length ? quickPresence() : slowPresence());
+const reportPresence = () => (!feat('collab') ? null : othersHere().length ? quickPresence() : slowPresence());
 setInterval(() => { if (document.visibilityState === 'visible' && S.mode === 'note') reportPresence(); }, 25000);
 el.editor.addEventListener('keyup', () => reportPresence());
 el.editor.addEventListener('click', () => reportPresence());
@@ -4754,7 +4797,7 @@ async function boot() {
     S.openFolders = new Set(store.get('openFolders', []));
   }
   try { S.config = await api('GET', '/api/config'); store.set('config', S.config); } catch {}
-  if (S.config) { applyCustomCss(); applyCustomThemes(); applyPrefs(S.config.prefs); }
+  if (S.config) { applyCustomCss(); applyCustomThemes(); applyPrefs(S.config.prefs); applyFeatures(); }
   if (S.me?.demo) {
     const d = $('#demo-banner');
     d.hidden = false;

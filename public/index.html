@@ -165,6 +165,7 @@
         <button type="button" data-sec="caldav">CalDAV accounts</button>
         <button type="button" data-sec="deleted">Deleted tasks</button>
         <button type="button" data-sec="editor">Editor</button>
+        <button type="button" data-sec="features">Features</button>
         <button type="button" data-sec="shares">Public links</button>
         <button type="button" data-sec="sso">Single sign-on</button>
         <button type="button" data-sec="templates">Templates</button>
@@ -281,6 +282,11 @@
             <span class="note">(the bar under the note always shows "to do" and "in progress", even at 0, so you can click them to filter; off shows only the states a note has)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-zen"><span><span class="check-title">Zen mode</span>
             <span class="note">(hides the sidebar and both bars so only the text is left; point at the top edge for the bar again. Ctrl+Shift+Enter or Esc leaves it, as does the command palette)</span></span></label>
+        </section>
+
+        <section data-sec="features" class="set-body">
+          <p class="note">Tickmark's core is always on: notes, checklists that sync with your CalDAV task apps, and signing in. These add-ons can each be switched on or off, just for you. Switching one off hides it and the server refuses it too; your notes and settings for it are kept for when it's back.</p>
+          <div id="features-list"></div>
         </section>
 
         <section data-sec="about" class="set-body">

@@ -20,6 +20,7 @@ TICKMARK_VAULT=~/Documents/Notes PORT=8087 node server/index.js
 | `TICKMARK_DATA` | `./data` | settings (`config.json`, holds CalDAV passwords, mode 600, encrypted when SSO is on), `index.sqlite`, users and sessions |
 | `PORT` / `HOST` | `8087` / `127.0.0.1` | |
 | `TICKMARK_USER` / `TICKMARK_PASS` | unset | HTTP Basic auth for single-user mode (the app's static scripts and styles stay public, so public links load). Ignored once you add users. |
+| `TICKMARK_FEATURES` | unset (none) | the add-ons a **new** setup or user starts with: `all`, or names like `calendar,kanban` (see [Features](#features-add-ons)). Existing setups aren't affected. |
 
 Sign-in and SSO settings are under [Users and sign-in](#users-and-sign-in).
 
@@ -127,6 +128,22 @@ Setting the issuer turns on multi-user mode even with no users. **If neither gro
 - A public client (no client secret) means no encryption; Tickmark warns about this at startup.
 
 Tickmark uses the authorization-code flow with PKCE and checks the ID token's signature, issuer, audience, expiry and nonce. Signing out ends the Tickmark session, not your session at the provider.
+
+## Features (add-ons)
+
+Tickmark's core is always on: notes, checklists that sync both ways with your CalDAV task apps, and signing in. Everything else is an add-on that each person switches on or off in **Settings → Features**:
+
+| Add-on | What it adds |
+|---|---|
+| Calendar | the month grid of dated tasks and events (sidebar → Calendar) |
+| Kanban boards | `![[Note\|kanban]]` embeds and `kanban: true` notes; off, they show as ordinary lists |
+| Vim mode | the Vim option in Settings → Editor |
+| Theme editor and custom CSS | your own themes and CSS (Settings → Appearance) |
+| REST API | personal tokens and `/api/v1` |
+| Live collaboration | others' cursors when a note is open in more than one place, and guests editing through public links (off: editable links are read-only) |
+| Public links | sharing notes and folders at a public address (off: every link stops working) |
+
+Switching one off hides it, and the server refuses its endpoints too; what you made with it (themes, tokens, links, board notes) is kept for when it's back on. A new setup starts with every add-on off unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. The demo has them all on.
 
 ## Demo mode
 

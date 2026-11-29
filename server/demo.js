@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Workspace } from './workspace.js';
+import { FEATURES } from './config.js';
 import { localDate } from '../public/shared/tasks.js';
 
 const env = process.env;
@@ -70,6 +71,8 @@ export class DemoSessions {
     fs.mkdirSync(vaultDir, { recursive: true });
     if (fs.existsSync(this.seed)) { fs.cpSync(this.seed, vaultDir, { recursive: true }); fillDemoDates(vaultDir); }
     const ws = new Workspace({ name: `demo-${id.slice(0, 8)}`, dataDir: path.join(dir, 'data'), vaultDir });
+    // A demo shows everything Tickmark can do: every add-on on (the demo server refuses the API and links anyway).
+    ws.config.update({ features: Object.fromEntries(FEATURES.map((f) => [f, true])) });
     const s = { id, ws, dir, seen: Date.now() };
     this.open.set(id, s);
     res.setHeader('Set-Cookie', `${COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.idleMinutes * 60}`);

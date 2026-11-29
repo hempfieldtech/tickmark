@@ -327,6 +327,12 @@ function serveStatic(req, res, pathname) {
 
 const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300, PUBLIC_STREAMS_PER_IP = 4;
 /** End the live pages of a link that was removed or changed, so they reconnect with what it allows now. */
+/** Is add-on `f` (Settings → Features, see config.js FEATURES) switched on for this workspace's owner? */
+const featureOn = (ws, f) => ws.config.get().features?.[f] !== false;
+const OFF_NAMES = { calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+function needFeature(ws, f) {
+  if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
+}
 function closePublic(ws, token) { for (const c of ws.publicClients) if (c.token === token) c.res.end(); }
 
 /** Live updates for a public page: "change" whenever its note (or a note in its folder) changes. */
@@ -336,7 +342,7 @@ function publicEvents(req, res, token, sub) {
     const s = shares.get(token);
     publicShare(token, sub); // validates the token and the path
     ws = workspaceFor(s.owner ?? undefined);
-    entry = { res, token, ip: clientIp(req), kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit };
+    entry = { res, token, ip: clientIp(req), kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit && featureOn(ws, 'collab') };
     if (s.kind === 'folder' && sub) entry.kind = 'note';
     // An editable link's page has an id, so its caret shows to others (see POST …/presence).
     const pid = String(req.url && new URL(req.url, 'http://x').searchParams.get('pid') || '').slice(0, 64);
@@ -519,7 +525,7 @@ const routes = {
     const id = String(body.id || '').slice(0, 64);
     if (!id) throw Object.assign(new Error('Missing id'), { status: 400 });
     const rel = body.path ? String(body.path) : null;
-    if (!rel || !collabAllowed(user, rel)) { ws.dropPresence(id); return { allowed: false }; }
+    if (!rel || !featureOn(ws, 'collab') || !collabAllowed(user, rel)) { ws.dropPresence(id); return { allowed: false }; }
     const int = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
     ws.setPresence({ id, path: rel, line: int(body.line), col: int(body.col), name: user?.name || null, device: deviceName(req.headers['user-agent']) });
     return { allowed: true };
@@ -569,6 +575,7 @@ const routes = {
     return { blocker, shares: blocker ? [] : shares.list(owner(user)).map(shareInfo) };
   },
   'POST /api/shares': ({ ws, user }, q, body) => {
+    needFeature(ws, 'publicLinks');
     const blocker = shareBlocker(oidc.publicUrl);
     if (blocker) throw Object.assign(new Error(blocker), { status: 400 });
     const rel = String(body.path || '').replace(/^\/+|\/+$/g, '');
@@ -578,6 +585,7 @@ const routes = {
     return shareInfo(shares.create(owner(user), rel, st.isDirectory() ? 'folder' : 'note'));
   },
   'PUT /api/shares': ({ ws, user }, q, body) => {
+    needFeature(ws, 'publicLinks');
     const s = shares.setEdit(owner(user), String(body.token || ''), !!body.edit);
     if (!s) throw Object.assign(new Error('That link no longer exists'), { status: 404 });
     closePublic(ws, s.token);
@@ -634,6 +642,7 @@ const routes = {
   },
   // ---- calendar events (VEVENT) in each account's events calendar: see server/events.js
   'GET /api/calendar/events': async ({ ws, user }, q) => {
+    needFeature(ws, 'calendar');
     const from = new Date(q.get('from') || ''), to = new Date(q.get('to') || '');
     if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || to - from > 100 * 86400000) throw Object.assign(new Error('Bad date range'), { status: 400 });
     const accounts = ws.config.get().accounts.filter((a) => a.url && a.eventsUrl);
@@ -644,6 +653,7 @@ const routes = {
     return { events, errors, calendars: accounts.map((a) => ({ account: a.id, name: a.name, calendar: a.eventsName || a.name })) };
   },
   'POST /api/calendar/events': async ({ ws, user }, q, body) => {
+    needFeature(ws, 'calendar');
     const a = eventsAccount(ws, body.account);
     const { uid, ics } = buildEvent(body);
     const url = new URL(encodeURIComponent(uid) + '.ics', a.eventsUrl.replace(/\/?$/, '/')).href;
@@ -653,6 +663,7 @@ const routes = {
     return rows[0];
   },
   'PUT /api/calendar/events': async ({ ws, user }, q, body) => {
+    needFeature(ws, 'calendar');
     const a = eventsAccount(ws, body.account);
     const url = eventUrl(a, body.href);
     const client = new CalDAV({ ...a, owner: user?.name ?? null });
@@ -664,6 +675,7 @@ const routes = {
     return rows[0];
   },
   'DELETE /api/calendar/events': async ({ ws, user }, q) => {
+    needFeature(ws, 'calendar');
     const a = eventsAccount(ws, q.get('account'));
     await new CalDAV({ ...a, owner: user?.name ?? null }).delete(eventUrl(a, q.get('href')));
     ws.events.remove(a, q.get('href'));
@@ -835,9 +847,10 @@ function publicShare(token, sub) {
   if (!s || shareBlocker(oidc.publicUrl)) gone();
   if (MULTI ? !s.owner || !users.get(s.owner) : s.owner !== null) gone();
   const ws = workspaceFor(s.owner ?? undefined);
+  if (!featureOn(ws, 'publicLinks')) gone(); // the owner switched public links off: every link stops
   const read = (rel) => { try { return ws.vault.read(rel).content; } catch { return gone(); } };
   const name = (rel) => rel.split('/').pop().replace(/\.md$/i, '');
-  const edit = !!s.edit;
+  const edit = !!s.edit && featureOn(ws, 'collab'); // guests editing is live collaboration: read-only without it
   if (s.kind === 'note') return { kind: 'note', name: name(s.path), content: read(s.path), edit, rel: s.path, ws };
   const files = ws.vault.list().files.map((f) => f.path).filter((p) => p.startsWith(s.path + '/'))
     .map((p) => p.slice(s.path.length + 1)).sort((a, b) => a.localeCompare(b));
@@ -962,6 +975,7 @@ async function handleApi(req, res, url) {
     const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req, 6 * 1024 * 1024) : {};
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw Object.assign(new Error('Send a JSON object'), { status: 400 });
     const ws = workspaceFor(user?.name);
+    if (!featureOn(ws, 'api')) return json(res, 404, { error: 'The API is switched off (Settings → Features)' });
     const onTrash = (p) => shares.removed(owner(user), ws.vault.rel(ws.vault.resolve(p)));
     json(res, 200, await ep.run({ ws, user, who, onTrash }, url.searchParams, body));
   } catch (e) {

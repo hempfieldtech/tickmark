@@ -32,6 +32,26 @@ const DEFAULTS = {
   prefs: {},
 };
 
+// Add-ons (Settings → Features): built-in features outside Tickmark's core (notes, CalDAV task sync,
+// sign-in) that each person can switch on or off. A new setup starts with all of them off; a setup
+// saved before add-ons existed keeps all of them on, so an upgrade takes nothing away.
+export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
+const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
+/** What a new setup starts with: none, or TICKMARK_FEATURES ("all", or names like "calendar,kanban"). */
+function newSetupFeatures(env = process.env) {
+  const v = String(env.TICKMARK_FEATURES || '').trim().toLowerCase();
+  if (v === 'all') return allFeatures(true);
+  const want = new Set(v.split(/[\s,]+/).filter(Boolean));
+  return Object.fromEntries(FEATURES.map((f) => [f, want.has(f.toLowerCase())]));
+}
+/** Merge a features patch into the saved switches; unknown names are dropped. */
+export function cleanFeatures(prev, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Object.assign(new Error('Features must be an object'), { status: 400 });
+  const out = { ...allFeatures(false), ...(prev || {}) };
+  for (const f of FEATURES) if (patch[f] !== undefined) out[f] = patch[f] === true;
+  return out;
+}
+
 const PREF_BOOLS = ['vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide'];
 /** Merge a prefs patch into the saved prefs; unknown keys and odd values are dropped. */
 export function cleanPrefs(prev, patch) {
@@ -115,8 +135,10 @@ export class Config {
     } else if (cipher.enabled && (saved.accounts?.length || saved.caldav)) {
       rewrite = true; // SSO was just turned on: encrypt what's there
     }
+    const existed = Object.keys(saved).length > 0;
     const m = migrate(saved);
     this.data = { ...DEFAULTS, ...m, accounts: (m.accounts || []).map((a) => ({ ...ACCOUNT_DEFAULTS, ...a })) };
+    this.data.features = cleanFeatures(existed ? allFeatures(true) : newSetupFeatures(), m.features || {});
     for (const k of ['serverSyncMinutes', 'clientSyncMinutes']) this.data[k] = syncMinutes(this.data[k]); // older saves had no floor
     if (m !== saved || rewrite) this.write();
   }
@@ -201,6 +223,7 @@ export class Config {
     }
     if (patch.customThemes !== undefined) next.customThemes = cleanThemes(patch.customThemes);
     if (patch.prefs !== undefined) next.prefs = cleanPrefs(this.data.prefs, patch.prefs);
+    if (patch.features !== undefined) next.features = cleanFeatures(this.data.features, patch.features);
     if (patch.moveCompleted !== undefined) next.moveCompleted = patch.moveCompleted === true || patch.moveCompleted === 'true';
     this.data = next;
     this.write();

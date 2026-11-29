@@ -15,7 +15,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function startServer(env) {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', ...env } });
+  // Test setups start with every add-on on (Settings → Features), unless a test says otherwise.
+  const proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, TICKMARK_FEATURES: 'all', PORT: String(port), HOST: '127.0.0.1', ...env } });
   let out = '';
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('server did not start:\n' + out)), 8000);
@@ -1245,4 +1246,43 @@ test('hardening: password-change lockout, forwarded host, private data, paths, s
     const about = (await bob.call('GET', '/api/about')).data;
     assert.equal(about.version !== undefined && about.node === undefined && about.os === undefined, true);
   } finally { await srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('add-ons (Settings → Features): off on a new setup, on for an older one, and refused by the server when off', async () => {
+  const data = tmp(), vault = tmp();
+  let srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_FEATURES: '' });
+  try {
+    const c = client(srv.base);
+    const cfg = (await c.call('GET', '/api/config')).data;
+    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false }, 'a new setup starts with every add-on off');
+    const range = `from=${encodeURIComponent('2026-11-01T00:00:00Z')}&to=${encodeURIComponent('2026-12-01T00:00:00Z')}`;
+    assert.equal((await c.call('GET', `/api/calendar/events?${range}`)).status, 404);
+    assert.match((await c.call('GET', `/api/calendar/events?${range}`)).data.error, /switched off/);
+    assert.equal((await c.call('GET', '/api/v1')).status, 404);
+    assert.equal((await c.call('POST', '/api/shares', { path: 'x.md' })).status, 404);
+    assert.equal((await c.call('POST', '/api/presence', { id: 'tab1', path: 'x.md' })).data.allowed, false);
+    // Switched on: the server answers again; unknown names are ignored.
+    const on = await c.call('PUT', '/api/config', { features: { calendar: true, api: true, bogus: true } });
+    assert.equal(on.data.features.calendar, true);
+    assert.equal(on.data.features.bogus, undefined);
+    assert.equal(on.data.features.kanban, false, 'the others are left as they were');
+    assert.equal((await c.call('GET', `/api/calendar/events?${range}`)).status, 200);
+    assert.equal((await c.call('GET', '/api/v1')).status, 200);
+    assert.equal((await c.call('PUT', '/api/config', { features: 'all' })).status, 400);
+  } finally { await srv.stop(); }
+
+  // A setup saved before add-ons existed (no features in its config) keeps them all on.
+  const old = tmp();
+  fs.writeFileSync(path.join(old, 'config.json'), JSON.stringify({ accounts: [], prefs: { vim: true } }));
+  srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: '' });
+  try {
+    const f = (await client(srv.base).call('GET', '/api/config')).data.features;
+    assert.ok(Object.values(f).every(Boolean), 'an upgrade takes nothing away');
+  } finally { await srv.stop(); }
+  // TICKMARK_FEATURES picks what a new setup starts with.
+  srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'calendar, Kanban' });
+  try {
+    const f = (await client(srv.base).call('GET', '/api/config')).data.features;
+    assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['calendar', 'kanban']);
+  } finally { await srv.stop(); }
 });
