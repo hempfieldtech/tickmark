@@ -8,6 +8,8 @@ const ACCOUNT_DEFAULTS = {
   name: '', url: '', username: '', password: '', calendarUrl: '', calendarName: '',
   // Optional: a calendar for events (VEVENT), shown and added to in the Calendar view.
   eventsUrl: '', eventsName: '',
+  // Its events' colour on the Calendar (#rrggbb), or '' for the theme's.
+  eventsColor: '',
   itemTags: ['task'], sectionTags: ['sync'], inboxFile: 'Inbox.md',
   // Leave the tasks already on the server alone: only todos created after this was turned on come in.
   newOnly: false,
@@ -169,6 +171,7 @@ export class Config {
         a.sectionTags = tagList(a.sectionTags);
         a.newOnly = !!a.newOnly;
         a.eventsNewOnly = !!a.eventsNewOnly;
+        a.eventsColor = /^#[0-9a-f]{6}$/i.test(String(a.eventsColor || '')) ? String(a.eventsColor).toLowerCase() : '';
         if (!a.itemTags.length && !a.sectionTags.length) throw Object.assign(new Error(`“${a.name}” needs at least one tag, or nothing would sync to it`), { status: 400 });
         for (const t of [...a.itemTags, ...a.sectionTags]) {
           if (owner.has(t) && owner.get(t) !== i) {

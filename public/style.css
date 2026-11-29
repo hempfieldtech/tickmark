@@ -1034,11 +1034,11 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-filter.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 #cal-new { padding: 4px 12px; }
 .cal-banner { margin: 0; padding: 6px 14px; font-size: 12.5px; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--bg)); border-bottom: 1px solid var(--line); }
-.cal-event { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; border: 0; background: color-mix(in srgb, var(--hl-fn, var(--accent)) 16%, var(--surface)); color: var(--text); border-radius: 4px; padding: 2px 5px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.cal-event { --evc: var(--ev, var(--hl-fn, var(--accent))); display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; border: 0; background: color-mix(in srgb, var(--evc) 16%, var(--surface)); color: var(--text); border-radius: 4px; padding: 2px 5px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .cal-event[draggable="true"] { cursor: grab; }
-.cal-event.allday { background: color-mix(in srgb, var(--hl-fn, var(--accent)) 30%, var(--surface)); font-weight: 550; }
+.cal-event.allday { background: color-mix(in srgb, var(--evc) 30%, var(--surface)); font-weight: 550; }
 .cal-event.cancelled .t { text-decoration: line-through; color: var(--muted); }
-.cal-event .ev-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hl-fn, var(--accent)); flex: none; }
+.cal-event .ev-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--evc); flex: none; }
 .cal-event .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-event .cal-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
 .cal-event .ev-rep { font-size: 10px; }
@@ -1049,7 +1049,7 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-list .cal-event .t { white-space: normal; }
 .cal-list + .cal-list { margin-top: 8px; }
 .cal-add { display: block; width: 100%; margin-top: 12px; }
-.cal-dots i.event { background: var(--hl-fn, var(--accent)); }
+.cal-dots i.event { background: var(--ev, var(--hl-fn, var(--accent))); }
 .cal-new-dlg { width: min(460px, calc(100vw - 32px)); }
 .cal-new-dlg .set-head .seg { margin-left: auto; margin-right: 6px; }
 .cal-new-dlg .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

@@ -2515,6 +2515,11 @@ function addAccountBox(a = {}) {
   field(box, 'inboxFile').placeholder = first ? 'Inbox.md' : 'Inbox (name).md';
   field(box, 'newOnly').checked = !!a.newOnly;
   field(box, 'eventsNewOnly').checked = !!a.eventsNewOnly;
+  // Event colour: a colour input always has a value, so "use the theme's" is kept as data-unset.
+  const evc = field(box, 'eventsColor');
+  if (a.eventsColor) evc.value = a.eventsColor; else evc.dataset.unset = '1';
+  evc.addEventListener('input', () => delete evc.dataset.unset);
+  box.querySelector('[data-act="ev-color-reset"]').onclick = () => { evc.dataset.unset = '1'; toast('Its events will use the theme colour once you save'); };
   box.querySelector('[data-act="discover"]').onclick = () => discover(box);
   const hist = box.querySelector('[data-act="history"]');
   hist.hidden = !a.id;
@@ -2602,7 +2607,6 @@ function sectionVisible(sec) {
 function showSection(sec) {
   if (!SECTIONS[sec] || !sectionVisible(sec)) sec = S.me?.demo ? 'appearance' : 'caldav';
   S.settingsSection = sec;
-  store.set('settingsSection', sec);
   $('#set-title').textContent = SECTIONS[sec];
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
     b.hidden = !sectionVisible(b.dataset.sec);
@@ -2985,7 +2989,9 @@ function openSettings(sec) {
   form.moveCompleted.checked = c.moveCompleted !== false;
   form.serverSyncMinutes.value = c.serverSyncMinutes ?? 0;
   renderMe();
-  showSection(typeof sec === 'string' ? sec : store.get('settingsSection', 'caldav'));
+  // Settings opens on the first section in its list (About), unless a caller asks for a particular one.
+  const first = [...setDlg.querySelectorAll('.set-nav [data-sec]')].map((b) => b.dataset.sec).find((x) => SECTIONS[x] && sectionVisible(x));
+  showSection(typeof sec === 'string' ? sec : first);
   if (!setDlg.open) setDlg.showModal();
   setDlg.querySelector('.set-nav .active')?.focus({ focusVisible: false });
 }
@@ -4091,6 +4097,7 @@ form.addEventListener('submit', async (e) => {
       calendarUrl: sel.value === NEW_LIST ? '' : sel.value, calendarName: sel.value && sel.value !== NEW_LIST ? sel.selectedOptions[0]?.textContent || '' : '',
       itemTags: field(box, 'itemTags').value, sectionTags: field(box, 'sectionTags').value, inboxFile: field(box, 'inboxFile').value,
       newOnly: field(box, 'newOnly').checked, eventsNewOnly: field(box, 'eventsNewOnly').checked,
+      eventsColor: field(box, 'eventsColor').dataset.unset ? '' : field(box, 'eventsColor').value,
       eventsUrl: field(box, 'eventsUrl').value, eventsName: field(box, 'eventsUrl').value ? field(box, 'eventsUrl').selectedOptions[0]?.textContent || '' : '',
     };
   // An untouched blank account box is not an account.

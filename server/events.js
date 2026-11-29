@@ -78,6 +78,7 @@ export function eventsFromICS(ics, { href, etag, account }) {
       recurring: !!(getProp(ev, 'RRULE') || getProp(ev, 'RECURRENCE-ID')),
       title: unescapeText(getProp(ev, 'SUMMARY')?.value || ''),
       location: unescapeText(getProp(ev, 'LOCATION')?.value || ''),
+      description: unescapeText(getProp(ev, 'DESCRIPTION')?.value || ''),
       start: start.value, end: end.value, allDay: start.allDay,
       cancelled: status === 'CANCELLED',
     });

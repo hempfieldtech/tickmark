@@ -491,6 +491,11 @@
       </div>
       <label>Events calendar <span class="note">(optional: its events show in the Calendar, which can add them too)</span>
         <select data-f="eventsUrl"><option value="">None</option></select></label>
+      <div class="row ev-color-row">
+        <label class="check">Event colour <input data-f="eventsColor" type="color" value="#4f8fd8"></label>
+        <button type="button" class="btn" data-act="ev-color-reset">Theme colour</button>
+        <span class="note">Its events on the Calendar, so calendars can be told apart.</span>
+      </div>
       <label class="check"><input data-f="eventsNewOnly" type="checkbox"><span><span class="check-title">Only show new events</span>
         <span class="note">Events already in this calendar when you turn this on stay out of the Calendar; ones added after that show as usual. Off, every event comes in, past and future.</span></span></label>
       <p class="note" data-f="msg"></p>
@@ -565,6 +570,7 @@
         <datalist id="cal-notes"></datalist>
         <label class="task-only">Sync with <select id="cal-new-sync"></select></label>
         <label class="ev-only">Calendar <select id="cal-new-cal"></select></label>
+        <label class="ev-only">Description <span class="note">(optional)</span> <textarea id="cal-new-desc" rows="3" spellcheck="true"></textarea></label>
         <p class="note err" id="cal-new-msg"></p>
       </div>
       <footer class="props-foot">

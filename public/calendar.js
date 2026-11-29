@@ -54,6 +54,8 @@ export function initCalendar(ctx) {
     cal.month = cal.month || new Date(now.getFullYear(), now.getMonth(), 1);
     cal.sel = cal.sel || ymd(now);
     if (note !== undefined) cal.note = note;
+    // Remember the note it was opened from: the sidebar link goes back to it when it closes the Calendar.
+    if (S.mode === 'note') S.calFrom = S.path; else if (S.mode !== 'calendar') S.calFrom = null;
     S.path = null; S.mode = 'calendar';
     el.title.value = 'Calendar'; el.title.disabled = true; el.crumbs.textContent = '';
     sizeTitle();
@@ -118,11 +120,17 @@ export function initCalendar(ctx) {
       `<span class="at-st">${AT_ICON[t.state]}</span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(t.title || '(empty)')}</span>` +
       `${t.linked ? `<span class="sync-mark" aria-label="Syncs">${SYNC_ICON}</span>` : ''}</button>`;
   }
+  /** An event's colour, from its connection (Settings → CalDAV accounts → Event colour), as a style attribute. */
+  function evColor(e) {
+    const c = (S.config?.accounts || []).find((a) => a.id === e.account)?.eventsColor || '';
+    return /^#[0-9a-f]{6}$/i.test(c) ? ` style="--ev: ${c}"` : '';
+  }
   function evChip(e, day) {
     const time = !e.allDay && evDay(e.start) === day ? evTime(e.start) : '';
     const acct = (S.config?.accounts || []).find((a) => a.id === e.account);
-    return `<button type="button" class="cal-event${e.allDay ? ' allday' : ''}${e.cancelled ? ' cancelled' : ''}" draggable="${!e.recurring}" data-ev="${esc(evKey(e))}"` +
-      ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}`)}">` +
+    const color = evColor(e);
+    return `<button type="button" class="cal-event${e.allDay ? ' allday' : ''}${e.cancelled ? ' cancelled' : ''}" draggable="${!e.recurring}" data-ev="${esc(evKey(e))}"${color}` +
+      ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}${e.description ? '\n\n' + e.description : ''}`)}">` +
       `<span class="ev-dot"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(e.title || '(no title)')}</span>${e.recurring ? '<span class="ev-rep" aria-label="Repeats">🔁</span>' : ''}</button>`;
   }
   function renderCalendar() {
@@ -148,7 +156,7 @@ export function initCalendar(ctx) {
       html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
         `<span class="cal-num">${d.getDate()}</span>` +
         `<div class="cal-tasks">${chips.slice(0, max).join('')}${chips.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${chips.length - max} more</button>` : ''}</div>` +
-        (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map(() => '<i class="event"></i>'), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
+        (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map((e) => `<i class="event"${evColor(e)}></i>`), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
     }
     $('#cal-grid').innerHTML = html;
     renderCalendarDay(byDay, evByDay, today);
@@ -284,7 +292,7 @@ export function initCalendar(ctx) {
     $('#cal-new-kind').hidden = !evs.length;
     $('#cal-new-name').value = '';
     $('#cal-new-date').value = day || ymd(new Date());
-    $('#cal-new-time').value = ''; $('#cal-new-end').value = '';
+    $('#cal-new-time').value = ''; $('#cal-new-end').value = ''; $('#cal-new-desc').value = '';
     $('#cal-new-allday').checked = true;
     $('#cal-notes').innerHTML = S.files.filter((f) => !isTemplate(f.path)).map((f) => `<option value="${esc(f.path.replace(/\.md$/i, ''))}">`).join('');
     const accts = (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl && (a.itemTags || []).length);
@@ -324,7 +332,7 @@ export function initCalendar(ctx) {
           end = endT ? new Date(`${day}T${endT}`).toISOString() : new Date(new Date(`${day}T${time}`).getTime() + 3600000).toISOString();
           if (end <= start) end = new Date(new Date(end).getTime() + 86400000).toISOString(); // ends after midnight
         }
-        const ev = await api('POST', '/api/calendar/events', { account, title, start, end, allDay });
+        const ev = await api('POST', '/api/calendar/events', { account, title, start, end, allDay, description: $('#cal-new-desc').value });
         store.set('calNewCal', account);
         if (ev) cal.events.push(ev);
         toast(`Added “${title}” to ${eventAccounts().find((a) => a.id === account)?.eventsName || 'your calendar'}`);
@@ -352,7 +360,12 @@ export function initCalendar(ctx) {
   });
 
   // The sidebar link toggles: a second click leaves the Calendar with no note open.
-  $('#btn-calendar').onclick = () => (S.mode === 'calendar' ? closeNote() : openCalendar({ note: null }));
+  $('#btn-calendar').onclick = () => (S.mode === 'calendar' ? leaveCalendar() : openCalendar({ note: null }));
+  /** Back to the note the Calendar was opened from (if it's still there), else to no note open. */
+  function leaveCalendar() {
+    const back = S.calFrom && S.files.some((f) => f.path === S.calFrom) ? S.calFrom : null;
+    return back ? open(back) : closeNote();
+  }
   const calMonth = (n) => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + n, 1); renderCalendar(); loadEvents(); };
   $('#cal-prev').onclick = () => calMonth(-1);
   $('#cal-next').onclick = () => calMonth(1);
