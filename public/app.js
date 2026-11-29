@@ -1718,14 +1718,13 @@ function revealText(q) {
   }
 }
 
-/** No note open (Vim's :q). */
-async function closeNote() {
-  if (S.mode !== 'note') return;
-  if (!closeProps()) return;
-  await flushSave();
+/** No note open (Vim's :q), also how the Calendar is left. */
+async function closeNote({ push = true } = {}) {
+  if (S.mode === 'note') { if (!closeProps()) return; await flushSave(); }
+  else if (S.mode !== 'calendar') return;
   S.path = null; S.mode = 'empty';
   el.title.value = ''; el.crumbs.textContent = '';
-  history.pushState(null, '', location.pathname + location.search);
+  if (push) history.pushState(null, '', location.pathname + location.search);
   document.title = S.brand?.name || 'Tickmark';
   applyView(); updateSaveState(); renderTree(); reportPresence();
 }
@@ -1770,6 +1769,7 @@ function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === ':calendar') openCalendar({ push: false });
   else if (h) open(h, { push: false });
+  else if (S.mode === 'calendar') closeNote({ push: false }); // Back out of the Calendar
 }
 
 // ---------------------------------------------------------------- views
@@ -1786,6 +1786,7 @@ function applyView() {
   $('#cal-view').hidden = S.mode !== 'calendar';
   el.app.classList.toggle('mode-calendar', S.mode === 'calendar');
   $('#btn-calendar').classList.toggle('active', S.mode === 'calendar');
+  $('#btn-calendar').setAttribute('aria-pressed', S.mode === 'calendar');
   $('#btn-more').hidden = !note; // its menu is only about the open note
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
   document.querySelectorAll('#topbar .seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
@@ -4599,7 +4600,8 @@ $('#cal-new-form').addEventListener('submit', async (e) => {
   finally { $('#cal-new-ok').disabled = false; }
 });
 
-$('#btn-calendar').onclick = () => openCalendar({ note: null });
+// The sidebar link toggles: a second click leaves the Calendar with no note open.
+$('#btn-calendar').onclick = () => (S.mode === 'calendar' ? closeNote() : openCalendar({ note: null }));
 const calMonth = (n) => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + n, 1); renderCalendar(); loadEvents(); };
 $('#cal-prev').onclick = () => calMonth(-1);
 $('#cal-next').onclick = () => calMonth(1);
