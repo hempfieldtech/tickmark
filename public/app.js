@@ -3823,7 +3823,7 @@ function renderShareBadge() {
   if (!sh) return;
   const folder = sh.kind === 'folder';
   b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>` +
-    `Public link${sh.edit ? ' · anyone can edit' : ''}${folder ? ` · via folder ${esc(sh.path.split('/').pop())}` : ''}`;
+    `Public link${sh.edit && feat('collab') ? ' · anyone can edit' : ''}${folder ? ` · via folder ${esc(sh.path.split('/').pop())}` : ''}`;
   b.title = `${folder ? `The folder “${sh.path}” is` : 'This note is'} shared: ${sh.url}`;
   b.onclick = () => openShare(sh.path, folder);
 }
@@ -3844,7 +3844,7 @@ async function openShare(path, folder) {
   renderShare();
 }
 function shareWhat() {
-  const edit = !!shareState.share?.edit, folder = shareState.folder;
+  const edit = !!shareState.share?.edit && feat('collab'), folder = shareState.folder; // read-only without live collaboration
   $('#share-what').textContent = folder
     ? `Anyone with the link can read${edit ? ' and edit' : ''} every note in this folder, including notes added later. ${edit ? 'They can\'t create, rename or delete notes, or' : 'They can\'t change anything or'} see your other notes.`
     : `Anyone with the link can read${edit ? ' and edit' : ''} this note. ${edit ? 'Their edits merge with yours as they type. They can\'t' : 'They can\'t change it or'} see your other notes.`;
@@ -3854,6 +3854,10 @@ function renderShare() {
   $('#share-off').hidden = !!sh;
   $('#share-on').hidden = !sh;
   if (sh) { $('#share-url').value = sh.url; $('#share-open').href = sh.url; $('#share-edit').checked = !!sh.edit; }
+  // Guests editing is live collaboration: without it the server serves every link read-only, so the box goes.
+  const collab = feat('collab');
+  $('#share-edit').closest('label').hidden = !collab;
+  $('#share-edit-off').hidden = collab;
   shareWhat();
 }
 $('#share-edit').onchange = async (e) => {
@@ -3887,7 +3891,7 @@ $('#btn-share-stop').onclick = async () => {
 function shareRow(sh, onStop) {
   const li = document.createElement('li');
   const label = sh.kind === 'folder' ? `📁 ${sh.path}` : basename(sh.path) + (dirname(sh.path) ? ` (${dirname(sh.path)})` : '');
-  li.innerHTML = `<span class="who"><b>${esc(label)}</b>${sh.edit ? '<span class="badge">can edit</span>' : ''}<span class="shares-list-url">${esc(sh.url)}</span></span>` +
+  li.innerHTML = `<span class="who"><b>${esc(label)}</b>${sh.edit && feat('collab') ? '<span class="badge">can edit</span>' : ''}<span class="shares-list-url">${esc(sh.url)}</span></span>` +
     `<button type="button" class="btn" data-act="copy">Copy</button><button type="button" class="btn danger" data-act="stop">Stop</button>`;
   li.querySelector('[data-act="copy"]').onclick = async () => { try { await navigator.clipboard.writeText(sh.url); toast('Link copied'); } catch { toast(sh.url); } };
   li.querySelector('[data-act="stop"]').onclick = async () => {
