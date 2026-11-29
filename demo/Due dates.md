@@ -1,7 +1,7 @@
 ---
 due-headers: overdue, today, tomorrow, week
 ---
-# Today
+# Due dates
 
 Open tasks here sort themselves under these headings by due date, and move along as the days pass. Change the headings in ⋯ → Properties (`due-headers`), or try ⋯ → Sort tasks….
 
