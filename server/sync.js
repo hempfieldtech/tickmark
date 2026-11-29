@@ -421,8 +421,12 @@ export class SyncEngine {
           }
           let etag = R.etag;
           const moved = R.fromNote && R.fromNote !== L.path; // the note was renamed or moved
-          if (!modelsEqual(m, R.model) || R.tickmarkId !== bid || moved) {
-            const ics = buildTodo({ existing: R.ics, uid: R.uid, model: m, tickmarkId: bid, doneDate: L.task.doneDate, fromNote: moved ? L.path : null });
+          // X-TICKMARK-ID only helps re-link a todo after the sync state is lost, so a linked todo gets
+          // one only if it has none. Rewriting it whenever it differs made two Tickmarks on one list
+          // overwrite each other's id on every sync, forever (new etags each time, and clashes for task apps).
+          const stampId = !R.tickmarkId;
+          if (!modelsEqual(m, R.model) || stampId || moved) {
+            const ics = buildTodo({ existing: R.ics, uid: R.uid, model: m, tickmarkId: stampId ? bid : null, doneDate: L.task.doneDate, fromNote: moved ? L.path : null });
             etag = (await client.put(R.url, ics, { etag: R.etag })).etag;
             if (!modelsEqual(m, R.model)) {
               result.pushed++;

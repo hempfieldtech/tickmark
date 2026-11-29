@@ -183,6 +183,24 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.ok((await byTitle('From phone')).tickmarkId);
   });
 
+  await t.test('a linked todo whose X-TICKMARK-ID another Tickmark changed is not rewritten on every sync', async () => {
+    write('Shared.md', '# Shared\n- [ ] Shared list item #task\n');
+    await engine.run();
+    let r = await byTitle('Shared list item');
+    // Another Tickmark on the same list imported it under its own id.
+    const other = buildTodo({ existing: r.ics, uid: r.uid, model: r.model, tickmarkId: 'tother01' });
+    await client.put(r.url, other, { etag: r.etag });
+    const before = (await byTitle('Shared list item')).etag;
+    await engine.run(); await engine.run();
+    r = await byTitle('Shared list item');
+    assert.equal(r.etag, before, 'left alone: no rewrite, so no new etag for task apps to trip over');
+    assert.equal(r.tickmarkId, 'tother01');
+    // A real change still goes out.
+    write('Shared.md', read('Shared.md').replace('- [ ] Shared', '- [x] Shared'));
+    assert.equal((await engine.run()).pushed, 1);
+    assert.equal((await byTitle('Shared list item')).model.done, true);
+  });
+
   await t.test('notes under an item sync as its description, both ways', async () => {
     write('Notes.md', '# Notes\n- [ ] With notes #task\n    - Why: it reads better\n- [ ] Plain #task\n');
     await engine.run();
