@@ -183,6 +183,29 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.ok((await byTitle('From phone')).tickmarkId);
   });
 
+  await t.test('a note with conflict markers waits: no new ids, no deletes, until resolved', async () => {
+    write('Clash.md', '# Clash\n- [ ] Clash one #task\n- [ ] Clash two #task\n');
+    await engine.run();
+    const synced = read('Clash.md');
+    const [one, two] = synced.split('\n').slice(1, 3);
+    assert.match(one, /\^t/);
+    // A merge conflict: both items twice, one copy edited.
+    const marked = `# Clash\n<<<<<<< this device\n${one.replace('Clash one', 'Clash one edited')}\n=======\n${one}\n>>>>>>> on disk\n`;
+    write('Clash.md', marked);
+    const r = await engine.run();
+    assert.equal(read('Clash.md'), marked, 'the note is left alone');
+    assert.equal(r.created, 0, 'no new todos for the second copies');
+    assert.equal(r.deletedRemote, 0, 'the item missing from both sides is not deleted on the server');
+    assert.ok(r.errors.some((e) => /Clash\.md has merge conflict markers/.test(e)));
+    assert.ok(await byTitle('Clash two'), 'still on the server');
+    // Resolved: the edit goes out, the removed item is deleted as usual.
+    write('Clash.md', `# Clash\n${one.replace('Clash one', 'Clash one edited')}\n`);
+    const r2 = await engine.run();
+    assert.equal(r2.pushed, 1);
+    assert.equal(r2.deletedRemote, 1);
+    assert.ok(await byTitle('Clash one edited'));
+  });
+
   await t.test('only sync new tasks leaves the existing server tasks alone', async () => {
     const put = (title) => { const uid = 'old-' + title.replace(/\W/g, '') + Date.now(); return client.put(calUrl + uid + '.ics', buildTodo({ uid, model: { title, done: false, due: null, priority: 0 } }), { create: true }); };
     await put('Already there');

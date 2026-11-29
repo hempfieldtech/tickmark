@@ -14,6 +14,7 @@
 import { parseTasks, taskModel, modelsEqual, buildTaskLine, newBlockId, localDate, normTag, advanceRecurring, insertInSection, fileCompleted, appendLines, openSubtasks, endCancelledSeries, cancelSubtasks, autoSort } from '../public/shared/tasks.js';
 import { buildTodo, parseICS, findTodo, todoModel, occurrenceCompleted } from './ical.js';
 import { CalDAV, CalDAVError } from './caldav.js';
+import { hasConflictMarkers } from './merge.js';
 import { fingerprint } from './secrets.js';
 
 const FIELDS = ['title', 'done', 'status', 'due', 'priority', 'recur'];
@@ -157,7 +158,12 @@ export class SyncEngine {
     //         date, then give every synced item a unique block id.
     this.index.scan(this.vault);
     // Notes in the Templates folder are blueprints: their checklist items never sync.
-    const paths = this.index.pathsWithSyncedTasks().filter((p) => !isTemplate(p) && this.vault.exists(p)).sort();
+    const all = this.index.pathsWithSyncedTasks().filter((p) => !isTemplate(p) && this.vault.exists(p)).sort();
+    // A note with unresolved merge conflict markers holds each clashing item twice. Syncing it would
+    // give the copies new ids (new todos on the server) or read a half-resolved edit as deletions, so
+    // its tasks wait, unchanged on both sides, until the markers are gone.
+    const held = new Set(all.filter((p) => { try { return hasConflictMarkers(this.vault.read(p).content); } catch { return false; } }));
+    const paths = all.filter((p) => !held.has(p));
     const seen = new Set();
     const today = localDate(new Date());
     for (const p of paths) {
@@ -206,7 +212,7 @@ export class SyncEngine {
       const r = emptyResult();
       const entry = { id: a.id, name: a.name };
       try {
-        await this.syncAccount(a, local.get(a.id), { force, tagOpts, result: r, present: seen });
+        await this.syncAccount(a, local.get(a.id), { force, tagOpts, result: r, present: seen, held });
       } catch (e) {
         entry.error = e.message;
         if (e.needsForce) entry.needsForce = true;
@@ -221,6 +227,7 @@ export class SyncEngine {
       total.importedNotes = [...new Set([...total.importedNotes, ...r.importedNotes])];
       total.errors.push(...r.errors.map((x) => (accounts.length > 1 ? `${a.name}: ${x}` : x)));
     }
+    for (const p of held) total.errors.push(`${p} has merge conflict markers: its tasks sync again once you resolve them`);
     this.index.pruneDeleted();
     if (total.errors.length) this.log('[sync] errors:', total.errors);
     return total;
@@ -304,7 +311,7 @@ export class SyncEngine {
    * @param present every block id still in the notes, synced or not. A task whose line still exists
    *                (tag removed, moved to another account) isn't recorded as deleted.
    */
-  async syncAccount(acct, local, { force, tagOpts, result, present = new Set() }) {
+  async syncAccount(acct, local, { force, tagOpts, result, present = new Set(), held = new Set() }) {
     const client = new CalDAV({ ...acct, owner: this.owner });
     const calUrl = acct.calendarUrl.endsWith('/') ? acct.calendarUrl : acct.calendarUrl + '/';
     const A = acct.id;
@@ -361,6 +368,10 @@ export class SyncEngine {
       this.index.setMeta(ignoreKey, JSON.stringify({ since: snap.since, uids: [...ignored] }));
       for (let i = newRemote.length - 1; i >= 0; i--) if (ignored.has(newRemote[i].uid)) newRemote.splice(i, 1);
     }
+
+    // Tasks of notes with conflict markers (see _run): leave them as they are on both sides for now.
+    for (const [bid, p] of pairs) if (p.S && held.has(p.S.path)) pairs.delete(bid);
+    for (let i = newRemote.length - 1; i >= 0; i--) if (held.has(newRemote[i].fromNote)) newRemote.splice(i, 1);
 
     // ---- 4. Safety net against mass deletion (wrong calendar, server hiccup, bad file edit)
     if (!force && states.size >= 5) {
@@ -478,6 +489,7 @@ export class SyncEngine {
 
     // ---- 7. Apply local edits (synchronously per file, against the file as it is *now*)
     for (const [path, ops] of localOps) {
+      if (held.has(path)) continue; // conflict markers: try again once they're resolved
       const applied = [];
       this.vault.modify(path, (text) => {
         let lines = text.split('\n');

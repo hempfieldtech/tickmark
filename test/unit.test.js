@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines } from '../public/shared/tasks.js';
 import { buildTodo, parseICS, findTodo, todoModel } from '../server/ical.js';
-import { merge3 } from '../server/merge.js';
+import { merge3, hasConflictMarkers } from '../server/merge.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,6 +61,29 @@ test('ical round trip preserves foreign properties', () => {
   assert.equal(info.tickmarkId, 't1');
   assert.match(next, /X-FOO:bar/);
   assert.match(next, /BEGIN:VALARM/);
+});
+
+test('merge3: edits to the same items merge by block id (state on one side, words on the other)', () => {
+  const lines = (...x) => x.join('\n');
+  const P = '- [x] Earlier #task ✅ 2026-11-29 ^p1';
+  const base = lines('# Inbox', P, '- [/] Toggle #task ^i1', '- [/] Events #task ^i2', '', '## Complete');
+  // Here: the words of one item changed and a new item added. On disk: one item ticked, a note added under the other.
+  const ours = lines('# Inbox', P, '- [/] Toggle #task ^i1', '- [/] Events, stored in a db #task ^i2', '- [ ] New question #task', '', '## Complete');
+  const disk = lines('# Inbox', P, '- [x] Toggle #task ✅ 2026-11-29 ^i1', '- [/] Events #task ^i2', '    - Note: a reply', '', '## Complete');
+  const r = merge3(base, ours, disk);
+  assert.equal(r.conflicts, 0);
+  assert.equal(r.text, lines('# Inbox', P, '- [x] Toggle #task ✅ 2026-11-29 ^i1', '- [/] Events, stored in a db #task ^i2', '    - Note: a reply', '- [ ] New question #task', '', '## Complete'),
+    'the note stays under its item, the new item after it');
+  // The same item's words AND state changed on one side, its state on the other: both sides changed the state.
+  const both = merge3(lines('- [ ] A #task ^a', '- [ ] B #task ^b'), lines('- [x] A2 #task ✅ 2026-11-29 ^a', '- [ ] B #task ^b'), lines('- [-] A #task ❌ 2026-11-29 ^a', '- [x] B #task ^b'));
+  assert.equal(both.conflicts, 1, 'a real clash still gets markers');
+  // Deleted on one side, edited on the other: a clash too.
+  assert.equal(merge3(lines('- [ ] A #task ^a', '- [ ] B #task ^b'), lines('- [ ] B #task ^b'), lines('- [ ] A changed #task ^a', '- [x] B #task ^b')).conflicts, 1);
+  // Moved on one side: no id merging (order would be a guess).
+  assert.equal(merge3(lines('- [ ] A #task ^a', '- [ ] B #task ^b'), lines('- [ ] B2 #task ^b', '- [ ] A #task ^a'), lines('- [x] A #task ^a', '- [x] B #task ^b')).conflicts, 1);
+  assert.ok(hasConflictMarkers(both.text));
+  assert.ok(!hasConflictMarkers(r.text));
+  assert.ok(!hasConflictMarkers('a\n=======\nb'), 'a lone ruler line is not a conflict');
 });
 
 test('merge3 combines non-overlapping edits', () => {
