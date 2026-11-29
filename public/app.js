@@ -2525,10 +2525,7 @@ function addAccountBox(a = {}) {
   field(box, 'newOnly').checked = !!a.newOnly;
   field(box, 'eventsNewOnly').checked = !!a.eventsNewOnly;
   // Event colour: a colour input always has a value, so "use the theme's" is kept as data-unset.
-  const evc = field(box, 'eventsColor');
-  if (a.eventsColor) evc.value = a.eventsColor; else evc.dataset.unset = '1';
-  evc.addEventListener('input', () => delete evc.dataset.unset);
-  box.querySelector('[data-act="ev-color-reset"]').onclick = () => { evc.dataset.unset = '1'; toast('Its events will use the theme colour once you save'); };
+  evSwatches(field(box, 'eventsColor'), a.eventsColor || '');
   box.querySelector('[data-act="discover"]').onclick = () => discover(box);
   const hist = box.querySelector('[data-act="history"]');
   hist.hidden = !a.id;
@@ -2542,6 +2539,27 @@ function addAccountBox(a = {}) {
   };
   accountsEl.append(box);
   return box;
+}
+// Event colour: one click on a swatch picks it (the browser's own colour dialog has no Done button,
+// so it's only behind "Custom…"). The picked one has a ring; the value rides on data-value until Save.
+const EV_COLORS = [['#d83a3a', 'Red'], ['#e07b22', 'Orange'], ['#c9a227', 'Yellow'], ['#3a9d5d', 'Green'], ['#2b9aa0', 'Teal'], ['#3a6fd8', 'Blue'], ['#7a4fd8', 'Purple'], ['#d0458f', 'Pink']];
+function evSwatches(wrap, value) {
+  const custom = value && !EV_COLORS.some(([c]) => c === value);
+  wrap.innerHTML = `<button type="button" class="ev-sw theme" data-c="" role="radio" title="Theme colour" aria-label="Theme colour"></button>` +
+    EV_COLORS.map(([c, n]) => `<button type="button" class="ev-sw" data-c="${c}" role="radio" title="${n}" aria-label="${n}" style="--sw: ${c}"></button>`).join('') +
+    `<label class="ev-sw custom" title="Custom colour…"${custom ? ` style="--sw: ${esc(value)}"` : ''}><input type="color" value="${custom ? esc(value) : '#888888'}" aria-label="Custom colour"><span>${custom ? '' : '+'}</span></label>`;
+  const pick = (c) => {
+    wrap.dataset.value = c;
+    wrap.querySelectorAll('.ev-sw').forEach((b) => {
+      const on = b.classList.contains('custom') ? !!c && !EV_COLORS.some(([x]) => x === c) : b.dataset.c === c;
+      b.classList.toggle('on', on);
+      if (b.getAttribute('role') === 'radio') b.setAttribute('aria-checked', on);
+    });
+  };
+  wrap.onclick = (e) => { const b = e.target.closest('button.ev-sw'); if (b) pick(b.dataset.c); };
+  const input = wrap.querySelector('.custom input');
+  input.addEventListener('input', () => { const l = input.closest('.custom'); l.style.setProperty('--sw', input.value); l.querySelector('span').textContent = ''; pick(input.value); });
+  pick(value);
 }
 $('#btn-add-account').onclick = () => {
   const box = addAccountBox({ name: '' });
@@ -4149,7 +4167,7 @@ form.addEventListener('submit', async (e) => {
       calendarUrl: sel.value === NEW_LIST ? '' : sel.value, calendarName: sel.value && sel.value !== NEW_LIST ? sel.selectedOptions[0]?.textContent || '' : '',
       itemTags: field(box, 'itemTags').value, sectionTags: field(box, 'sectionTags').value, inboxFile: field(box, 'inboxFile').value,
       newOnly: field(box, 'newOnly').checked, eventsNewOnly: field(box, 'eventsNewOnly').checked,
-      eventsColor: field(box, 'eventsColor').dataset.unset ? '' : field(box, 'eventsColor').value,
+      eventsColor: field(box, 'eventsColor').dataset.value || '',
       eventsUrl: field(box, 'eventsUrl').value, eventsName: field(box, 'eventsUrl').value ? field(box, 'eventsUrl').selectedOptions[0]?.textContent || '' : '',
     };
   // An untouched blank account box is not an account.

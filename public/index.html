@@ -497,10 +497,9 @@
       </div>
       <label>Events calendar <span class="note">(optional: its events show in the Calendar, which can add them too)</span>
         <select data-f="eventsUrl"><option value="">None</option></select></label>
-      <div class="row ev-color-row">
-        <label class="check">Event colour <input data-f="eventsColor" type="color" value="#4f8fd8"></label>
-        <button type="button" class="btn" data-act="ev-color-reset">Theme colour</button>
-        <span class="note">Its events on the Calendar, so calendars can be told apart.</span>
+      <div class="ev-color-row">
+        <span class="ev-color-label">Event colour <span class="note">(its events on the Calendar, so calendars can be told apart; saved with Save)</span></span>
+        <div class="ev-swatches" role="radiogroup" aria-label="Event colour" data-f="eventsColor"></div>
       </div>
       <label class="check"><input data-f="eventsNewOnly" type="checkbox"><span><span class="check-title">Only show new events</span>
         <span class="note">Events already in this calendar when you turn this on stay out of the Calendar; ones added after that show as usual. Off, every event comes in, past and future.</span></span></label>
