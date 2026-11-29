@@ -1250,7 +1250,7 @@ test('hardening: password-change lockout, forwarded host, private data, paths, s
 
 test('add-ons (Settings → Features): off on a new setup, on for an older one, and refused by the server when off', async () => {
   const data = tmp(), vault = tmp();
-  let srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_FEATURES: '' });
+  let srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_FEATURES: 'none' });
   try {
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
@@ -1278,10 +1278,16 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   // A setup saved before add-ons existed (no features in its config) keeps them all on.
   const old = tmp();
   fs.writeFileSync(path.join(old, 'config.json'), JSON.stringify({ accounts: [], prefs: { vim: true } }));
-  srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: '' });
+  srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
     assert.ok(Object.values(f).every(Boolean), 'an upgrade takes nothing away');
+  } finally { await srv.stop(); }
+  // Unset, a new setup starts with Calendar and Kanban.
+  srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: undefined });
+  try {
+    const f = (await client(srv.base).call('GET', '/api/config')).data.features;
+    assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['calendar', 'kanban']);
   } finally { await srv.stop(); }
   // TICKMARK_FEATURES picks what a new setup starts with.
   // With a public URL that has a domain, nothing is missing.
@@ -1289,9 +1295,9 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     assert.deepEqual((await client(srv.base).call('GET', '/api/config')).data.featureNeeds, {});
   } finally { await srv.stop(); }
-  srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'calendar, Kanban' });
+  srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'vim, API' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
-    assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['calendar', 'kanban']);
+    assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['vim', 'api']);
   } finally { await srv.stop(); }
 });

@@ -33,13 +33,15 @@ const DEFAULTS = {
 };
 
 // Add-ons (Settings → Features): built-in features outside Tickmark's core (notes, CalDAV task sync,
-// sign-in) that each person can switch on or off. A new setup starts with all of them off; a setup
-// saved before add-ons existed keeps all of them on, so an upgrade takes nothing away.
+// sign-in) that each person can switch on or off. A new setup starts with Calendar and Kanban on and
+// the rest off (TICKMARK_FEATURES changes that); a setup saved before add-ons existed keeps all of
+// them on, so an upgrade takes nothing away.
 export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
 const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
-/** What a new setup starts with: none, or TICKMARK_FEATURES ("all", or names like "calendar,kanban"). */
+const DEFAULT_FEATURES = 'calendar,kanban';
+/** What a new setup starts with: Calendar and Kanban, or TICKMARK_FEATURES ("all", "none", or names like "calendar,api"). */
 function newSetupFeatures(env = process.env) {
-  const v = String(env.TICKMARK_FEATURES || '').trim().toLowerCase();
+  const v = String(env.TICKMARK_FEATURES ?? DEFAULT_FEATURES).trim().toLowerCase();
   if (v === 'all') return allFeatures(true);
   const want = new Set(v.split(/[\s,]+/).filter(Boolean));
   return Object.fromEntries(FEATURES.map((f) => [f, want.has(f.toLowerCase())]));

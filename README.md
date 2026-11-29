@@ -20,7 +20,7 @@ TICKMARK_VAULT=~/Documents/Notes PORT=8087 node server/index.js
 | `TICKMARK_DATA` | `./data` | settings (`config.json`, holds CalDAV passwords, mode 600, encrypted when SSO is on), `index.sqlite`, users and sessions |
 | `PORT` / `HOST` | `8087` / `127.0.0.1` | |
 | `TICKMARK_USER` / `TICKMARK_PASS` | unset | HTTP Basic auth for single-user mode (the app's static scripts and styles stay public, so public links load). Ignored once you add users. |
-| `TICKMARK_FEATURES` | unset (none) | the add-ons a **new** setup or user starts with: `all`, or names like `calendar,kanban` (see [Features](#features-add-ons)). Existing setups aren't affected. |
+| `TICKMARK_FEATURES` | `calendar,kanban` | the add-ons a **new** setup or user starts with: `all`, `none`, or names like `calendar,api` (see [Features](#features-add-ons)). Existing setups aren't affected. |
 
 Sign-in and SSO settings are under [Users and sign-in](#users-and-sign-in).
 
@@ -143,7 +143,7 @@ Tickmark's core is always on: notes, checklists that sync both ways with your Ca
 | Live collaboration | others' cursors when a note is open in more than one place, and guests editing through public links (off: editable links are read-only) |
 | Public links | sharing notes and folders at a public address (off: every link stops working) |
 
-An add-on that can't work on this server yet is greyed out with what it needs (Public links need `TICKMARK_PUBLIC_URL` with a domain; without sign-in, live collaboration needs them too), and becomes selectable once that's set up. Switching one off hides it, and the server refuses its endpoints too; what you made with it (themes, tokens, links, board notes) is kept for when it's back on. A new setup starts with every add-on off unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. The demo has them all on.
+An add-on that can't work on this server yet is greyed out with what it needs (Public links need `TICKMARK_PUBLIC_URL` with a domain; without sign-in, live collaboration needs them too), and becomes selectable once that's set up. Switching one off hides it, and the server refuses its endpoints too; what you made with it (themes, tokens, links, board notes) is kept for when it's back on. A new setup starts with Calendar and Kanban on and the rest off, unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. The demo has them all on.
 
 ## Demo mode
 
