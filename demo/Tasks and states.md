@@ -4,7 +4,7 @@
 A `#sync` heading sends every checklist item under it to your task list (when sync is on).
 
 - [ ] Oat milk
-- [ ] Coffee beans 📅 2030-01-15
+- [ ] Coffee beans 📅 {{today+2}}
 - [x] Bread
 
 ## Checkbox states
@@ -16,8 +16,8 @@ A `#sync` heading sends every checklist item under it to your task list (when sy
 
 ## Single tasks
 
-- [ ] Renew the passport #task ⏫ 📅 2030-03-01
-- [ ] Water the plants #task 🔁 every week
+- [ ] Renew the passport #task ⏫ 📅 {{today+9}}
+- [ ] Water the plants #task 🔁 every week 📅 {{today+1}}
 
 A `#task` tag on one item syncs just that item; ⏫ 🔼 🔽 set priority, 📅 a due date and 🔁 a repeat. Typing `:calendar:` or `:repeat:` inserts them.
 

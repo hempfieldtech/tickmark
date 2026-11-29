@@ -6,6 +6,8 @@ import { SettingsCipher, isSealed } from './secrets.js';
 // One CalDAV account = one server login + one task list + the tags that route items to it.
 const ACCOUNT_DEFAULTS = {
   name: '', url: '', username: '', password: '', calendarUrl: '', calendarName: '',
+  // Optional: a calendar for events (VEVENT), shown and added to in the Calendar view.
+  eventsUrl: '', eventsName: '',
   itemTags: ['task'], sectionTags: ['sync'], inboxFile: 'Inbox.md',
   // Leave the tasks already on the server alone: only todos created after this was turned on come in.
   newOnly: false,
@@ -150,7 +152,7 @@ export class Config {
         const a = { ...defaults, ...(old || {}), ...p, id: old ? old.id : 'a' + crypto.randomBytes(4).toString('hex') };
         // An empty password field from the UI means "unchanged".
         if (!p.password) a.password = old?.password || '';
-        for (const k of ['url', 'username', 'calendarUrl', 'calendarName']) a[k] = String(a[k] || '').trim();
+        for (const k of ['url', 'username', 'calendarUrl', 'calendarName', 'eventsUrl', 'eventsName']) a[k] = String(a[k] || '').trim();
         a.name = String(a.name || '').trim() || a.calendarName || `Account ${i + 1}`;
         a.itemTags = tagList(a.itemTags);
         a.sectionTags = tagList(a.sectionTags);

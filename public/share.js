@@ -6,6 +6,7 @@ import { highlight } from './shared/highlight.js';
 import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
 import { lineCol, cursorsHTML } from './shared/caret.js';
+import { staticBoardHTML, sectionRange } from './shared/kanban.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (s) => document.querySelector(s);
@@ -62,7 +63,9 @@ marked.use({
         if (m) return { type: 'wikilink', raw: m[0], target: m[1].trim(), label: (m[2] || m[1]).trim() };
       },
       renderer(t) {
-        // Embedded notes aren't part of a public page: say so rather than leave a gap.
+        // ![[Note|kanban]]: that note's checklist as a board, when the note is part of this share.
+        if (t.raw.startsWith('!') && /^kanban$/i.test(t.label)) return `<span class="embed kanban-embed" data-board="${esc(t.target)}"><span class="embed-body kanban"></span></span>`;
+        // Other embedded notes aren't part of a public page: say so rather than leave a gap.
         if (t.raw.startsWith('!')) return `<span class="embed-note" title="Embedded notes aren't shown on public pages">Embedded note “${esc(t.label)}” isn't shown here.</span>`;
         const f = resolve(t.target);
         return f ? `<a href="${esc(hrefFor(f))}" class="wikilink" data-file="${esc(f)}">${esc(t.label)}</a>`
@@ -90,10 +93,43 @@ marked.use({
 // ---- the note on show, and editing it (when the link allows that)
 const doc = { content: '', base: '', name: '', sub: '', edit: false, editing: false, saving: null, again: false };
 
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** `kanban: true` in the frontmatter: the note shows as a board. */
+const isBoard = (content) => { const fm = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)/.exec(content); return !!fm && /^kanban\s*:\s*["']?(true|yes|on)["']?\s*$/im.test(fm[1]); };
+/** Fill in the page's ![[…|kanban]] boards: this note's own sections, or another note of the shared folder. */
+async function fillBoards(content) {
+  for (const box of $('#doc').querySelectorAll('[data-board]')) {
+    const [name, heading] = box.dataset.board.split('#');
+    const body = box.firstElementChild;
+    let text = null;
+    const self = !name.trim() || (doc.sub ? resolve(name) === doc.sub : name.trim().toLowerCase() === doc.name.toLowerCase());
+    if (self) text = content;
+    else {
+      const f = resolve(name);
+      if (f) {
+        try {
+          const r = await fetch(`/api/public/${encodeURIComponent(token)}?path=${encodeURIComponent(f)}`);
+          if (r.ok) text = (await r.json()).content;
+        } catch {}
+      }
+    }
+    if (text == null) { body.innerHTML = `<p class="note">The board of “${esc(name)}” isn't part of this share.</p>`; continue; }
+    const range = heading ? sectionRange(text, heading) : null;
+    body.innerHTML = heading && !range ? `<p class="note">No heading “${esc(heading)}”.</p>` : staticBoardHTML(text, range, today());
+  }
+}
+
 function render(content, name) {
   const body = content.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
   // Show the note's name as its title unless it starts with its own heading.
   const head = /^\s*#\s/.test(body) ? '' : `<h1 class="share-title">${esc(name)}</h1>`;
+  if (isBoard(content)) {
+    $('#doc').innerHTML = `<h1 class="share-title">${esc(name)}</h1><div class="board-note kanban">${staticBoardHTML(content, null, today())}</div>`;
+    $('#doc').classList.add('wide-board');
+    $('#doc').classList.toggle('editable', doc.edit);
+    return;
+  }
+  $('#doc').classList.remove('wide-board');
   $('#doc').innerHTML = head + (body.trim() ? cleanHtml(marked.parse(body), '#doc') : '<p class="share-empty">This note is empty.</p>');
   // "[/] …" (in progress) and "[-] …" (cancelled) are checkboxes too, so they line up with the source lines.
   $('#doc').querySelectorAll('li').forEach((li) => {
@@ -114,6 +150,7 @@ function render(content, name) {
     if (cb.checked) cb.closest('li')?.classList.add('done-item');
   });
   $('#doc').classList.toggle('editable', doc.edit);
+  fillBoards(content);
 }
 
 function showNote(content, name, sub) {

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Workspace } from './workspace.js';
+import { localDate } from '../public/shared/tasks.js';
 
 const env = process.env;
 const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, min), max) : d; };
@@ -19,9 +20,22 @@ const COOKIE = 'tm_demo';
 const BLOCKED = [
   /^POST \/api\/caldav\//, /^POST \/api\/sync$/, /^(GET|POST|PUT|DELETE) \/api\/shares/, /^PUT \/api\/branding$/,
   /^\w+ \/api\/admin\//, /^\w+ \/api\/users/, /^\w+ \/api\/account\//, /^POST \/api\/setup\//,
-  /^POST \/api\/auth\/(login|logout)$/, /^\w+ \/api\/tokens$/,
+  /^POST \/api\/auth\/(login|logout)$/, /^\w+ \/api\/tokens$/, /^(POST|PUT|DELETE) \/api\/calendar\/events$/,
 ];
 export const demoBlocked = (key) => BLOCKED.some((r) => r.test(key));
+
+/** The sample notes' dates are relative, so the Calendar and due-date headings show something now:
+ * `{{today}}`, `{{today+3}}`, `{{today-2}}` become dates when a sandbox is made. */
+export function fillDemoDates(dir, now = new Date()) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) { fillDemoDates(abs, now); continue; }
+    if (!e.name.endsWith('.md')) continue;
+    const src = fs.readFileSync(abs, 'utf8');
+    const out = src.replace(/\{\{today([+-]\d{1,3})?\}\}/g, (_, n) => { const d = new Date(now); d.setDate(d.getDate() + (+n || 0)); return localDate(d); });
+    if (out !== src) fs.writeFileSync(abs, out);
+  }
+}
 
 export class DemoSessions {
   constructor({ dataRoot, seedDir }) {
@@ -54,7 +68,7 @@ export class DemoSessions {
     const dir = path.join(this.root, id);
     const vaultDir = path.join(dir, 'vault');
     fs.mkdirSync(vaultDir, { recursive: true });
-    if (fs.existsSync(this.seed)) fs.cpSync(this.seed, vaultDir, { recursive: true });
+    if (fs.existsSync(this.seed)) { fs.cpSync(this.seed, vaultDir, { recursive: true }); fillDemoDates(vaultDir); }
     const ws = new Workspace({ name: `demo-${id.slice(0, 8)}`, dataDir: path.join(dir, 'data'), vaultDir });
     const s = { id, ws, dir, seen: Date.now() };
     this.open.set(id, s);

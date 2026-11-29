@@ -1,5 +1,5 @@
 import { marked } from './vendor/marked.esm.js';
-import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName } from './shared/tasks.js';
+import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
@@ -8,6 +8,7 @@ import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
 import { Vim } from './vim.js';
 import { installFolds } from './editor-folds.js';
+import { KANBAN_COLS, KB_ITEM, SYNC_ICON, kanbanCards, cardBits, cardHTML } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 
 // ---------------------------------------------------------------- utilities
@@ -79,7 +80,7 @@ const S = {
   path: null, base: '', hash: null,
   saving: null, saveAgain: false,
   view: store.get('view', 'split'),
-  mode: 'empty', // empty | note
+  mode: 'empty', // empty | note | calendar
   openFolders: new Set(store.get('openFolders', [])),
   sync: { state: 'idle' },
   lastSyncAt: 0,
@@ -120,13 +121,42 @@ function showMenu(anchor, items) {
   el.menu.hidden = false;
   placeMenu();
 }
+/** A menu anchor at the pointer (a right-click), so the menu opens where you clicked. */
+const atPointer = (e) => ({ point: true, getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
 function placeMenu() {
   const r = el.menu.anchor.getBoundingClientRect();
   const mw = el.menu.offsetWidth, mh = el.menu.offsetHeight;
-  el.menu.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + 'px';
+  el.menu.style.left = Math.max(8, Math.min(el.menu.anchor.point ? r.left : r.right - mw, innerWidth - mw - 8)) + 'px';
   el.menu.style.top = Math.max(8, r.bottom + mh + 8 > innerHeight ? Math.min(r.top - mh - 4, innerHeight - mh - 8) : r.bottom + 4) + 'px';
 }
 const hideMenu = () => { el.menu.hidden = true; };
+/** A menu with a search box over its options: items(q) gives [{ label, sub, disabled, run }]. */
+function searchMenu(anchor, placeholder, items) {
+  el.menu.innerHTML = `<div class="menu-pick"><input type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false"><div class="menu-pick-list" role="listbox"></div></div>`;
+  el.menu.anchor = anchor;
+  const input = el.menu.querySelector('input'), out = el.menu.querySelector('.menu-pick-list');
+  let shown = [], sel = 0;
+  const step = (d) => { const ok = shown.map((x, i) => (x.disabled ? -1 : i)).filter((i) => i >= 0); if (!ok.length) return; sel = ok[(ok.indexOf(sel) + d + ok.length) % ok.length]; };
+  const render = () => {
+    shown = items(input.value.trim());
+    if (shown[sel]?.disabled || sel >= shown.length) { sel = -1; step(1); }
+    out.innerHTML = shown.length ? shown.map((x, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === sel}"${x.disabled ? ' disabled' : ''}>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('')
+      : '<p class="note">No match</p>';
+    out.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    placeMenu();
+  };
+  const pick = (i) => { const x = shown[i]; if (x && !x.disabled) { hideMenu(); x.run(); } };
+  input.addEventListener('input', () => { sel = 0; render(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); render(); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideMenu(); anchor.focus?.(); }
+  });
+  out.addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) pick(+b.dataset.i); });
+  el.menu.hidden = false;
+  render();
+  input.focus();
+}
 document.addEventListener('pointerdown', (e) => { if (!el.menu.hidden && !el.menu.contains(e.target)) hideMenu(); });
 
 function ask(label, value = '') {
@@ -184,26 +214,14 @@ marked.use({
       start(src) { const i = src.search(/!?\[\[/); return i < 0 ? undefined : i; },
       tokenizer(src) {
         const m = /^!?\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]/.exec(src);
-        if (m) return { type: 'wikilink', raw: m[0], target: m[1].trim(), label: (m[2] || m[1]).trim() };
+        // A template variable in the target stands for its value: [[{{date}}]] links to today's note.
+        if (m) { const target = linkVars(m[1].trim()); return { type: 'wikilink', raw: m[0], target, label: m[2] ? m[2].trim() : target }; }
       },
       renderer(t) {
         // ![[Note]] (or ![[Note#Heading]]) shows that note inside this one; filled in after rendering.
         // ![[Note|kanban]] shows its checklist as a board instead.
         if (t.raw.startsWith('!')) return `<span class="embed" data-target="${esc(t.target)}"${/^kanban$/i.test(t.label) ? ' data-view="kanban"' : ''}></span>`;
         return `<a href="#" class="wikilink" data-target="${esc(t.target)}">${esc(t.label)}</a>`;
-      },
-    },
-    {
-      // Template variables show what they'd be filled in with (see fillTemplate), in any note's preview.
-      name: 'tplvar', level: 'inline',
-      start(src) { const i = src.search(/\{\{\s*(?:date|time|datetime|title)\s*\}\}/i); return i < 0 ? undefined : i; },
-      tokenizer(src) {
-        const m = /^\{\{\s*(date|time|datetime|title)\s*\}\}/i.exec(src);
-        if (m) return { type: 'tplvar', raw: m[0], name: m[1].toLowerCase() };
-      },
-      renderer(t) {
-        const v = templateVars()[t.name];
-        return `<span class="tplvar" title="Template variable {{${t.name}}}: filled in when a template is applied">${esc(v)}</span>`;
       },
     },
     {
@@ -267,7 +285,6 @@ function drawStates(root) {
 /** Markdown to clean HTML for a container matching `scope`. */
 const md = (text, scope) => cleanHtml(marked.parse(text), scope);
 
-const SYNC_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>';
 
 function renderPreview() {
   if (S.mode !== 'note') return;
@@ -322,7 +339,7 @@ function renderPreview() {
       else li?.insertBefore(mark, li.querySelector(':scope > ul, :scope > ol'));
     }
   });
-  el.preview.querySelectorAll('a.wikilink').forEach((a) => { if (!resolveLink(a.dataset.target)) a.classList.add('missing'); });
+  el.preview.querySelectorAll('a.wikilink').forEach((a) => { if (!a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)) a.classList.add('missing'); });
   applyFolds(true);
   applyTaskFilter();
   fillEmbeds(el.preview, [S.path]);
@@ -330,13 +347,18 @@ function renderPreview() {
 
 /** The preview's sync scopes: a 📅 on each heading with a section tag (#sync), and a line under the
  * frontmatter when the note's own tags include one (then every checklist item in it syncs). */
+/** The name of the CalDAV connection a section tag routes to (Settings → CalDAV), or a generic one. */
+function accountNameFor(tag) {
+  const a = (S.config?.accounts || []).find((x) => (x.sectionTags || []).map(normTag).includes(normTag(tag)));
+  return a?.name?.trim() || 'your CalDAV task list';
+}
 function markSyncScopes(text) {
   const sect = new Set(tagOpts().sectionTags.map(normTag));
   const mark = (title) => { const m = document.createElement('span'); m.className = 'sync-mark'; m.title = title; m.innerHTML = SYNC_ICON; return m; };
   el.preview.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
     if (h.closest('.embed')) return;
     const t = [...h.querySelectorAll('.tag')].find((x) => sect.has(normTag(x.textContent)));
-    if (t) h.append(mark(`Every checklist item under this heading syncs with your CalDAV task list (${t.textContent})`));
+    if (t) h.append(mark(`Every checklist item under this heading syncs with ${accountNameFor(t.textContent)} (${t.textContent})`));
   });
   const fm = parseFrontmatter(text);
   const tags = fm.entries.filter((e) => e.key?.toLowerCase() === 'tags').flatMap((e) => (Array.isArray(e.value) ? e.value : String(e.value).split(/[,\s]+/)));
@@ -344,7 +366,8 @@ function markSyncScopes(text) {
   if (hit) {
     const note = document.createElement('p');
     note.className = 'sync-scope-note';
-    note.append(mark(''), ` Every checklist item in this note syncs with your CalDAV task list (#${hit} in its tags).`);
+    note.append(mark(''), ` Every checklist item in this note syncs with ${accountNameFor(hit)}.`);
+    note.title = `#${hit} in the note's tags`;
     const fmBox = el.preview.querySelector(':scope > .frontmatter');
     if (fmBox) fmBox.after(note); else el.preview.prepend(note);
   }
@@ -427,7 +450,7 @@ async function fillEmbeds(root, chain) {
       });
       body.dataset.foldKey = `fold:${S.path}>${box.dataset.target}`;
       applyFolds(true, body);
-      body.querySelectorAll('a.wikilink').forEach((a) => { if (!resolveLink(a.dataset.target)) a.classList.add('missing'); });
+      body.querySelectorAll('a.wikilink').forEach((a) => { if (!a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)) a.classList.add('missing'); });
       await fillEmbeds(body, [...chain, f.path]);
     } catch (e) { body.textContent = `Couldn't load it: ${e.message}`; }
   }
@@ -441,59 +464,10 @@ async function fillEmbeds(root, chain) {
 // on their card and can be ticked there. "+ Add" writes a new item after the board's open items;
 // finished cards can be archived (moved under an "Archive" heading, see archiveItem) to keep the board
 // clean, and the Archived button shows them again. Columns can be resized by dragging their edge.
-const KANBAN_COLS = [[' ', 'To do'], ['/', 'In progress'], ['x', 'Done'], ['-', 'Cancelled']];
-const KB_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX/-])\](?:\s+(.*))?$/;
+/** Lines of a note whose items are linked to a CalDAV task (synced, with their ^id): they get the calendar mark. */
+const syncedLines = (path, text) => (isTemplate(path) ? new Set() : new Set(parseTasks(text, tagOpts()).filter((t) => t.synced && t.blockId).map((t) => t.line)));
 const kbShowArchived = new Set(); // boards showing their Archived column (this visit)
 let kbAdding = null; // { key, ch } while an "Add" box is open, so it survives the board re-rendering
-/** Cards from a note's lines (within `range`): top-level checklist items with their sub-items. */
-function kanbanCards(text, range) {
-  const lines = text.split('\n');
-  const from = range?.from ?? 0, to = range?.to ?? lines.length;
-  const cards = [];
-  let fence = false, fmEnd = -1, head = null;
-  if (lines[0]?.trim() === '---') fmEnd = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l));
-  for (let i = Math.max(from, fmEnd + 1); i < to; i++) {
-    if (/^\s*(`{3,}|~{3,})/.test(lines[i])) { fence = !fence; continue; }
-    if (fence) continue;
-    const h = lines[i].match(/^#{1,6}\s+(.*)$/);
-    if (h) { head = sectionName(h[1]); continue; }
-    const m = lines[i].match(KB_ITEM);
-    if (!m) continue;
-    const ind = m[1].length;
-    const c = { line: i, ch: m[2] === 'X' ? 'x' : m[2], body: m[3] || '', indent: ind, subs: [], end: i,
-      archived: !!head && isArchiveHeading(head), filed: !!head && isFinishedHeading(head) };
-    // Its block runs over the more-indented lines under it.
-    let j = i + 1;
-    while (j < to && lines[j].trim() && lines[j].match(/^\s*/)[0].length > ind) {
-      const sm = lines[j].match(KB_ITEM);
-      if (sm) c.subs.push({ line: j, ch: sm[2], text: sm[3] || '' });
-      j++;
-    }
-    c.end = j - 1;
-    cards.push(c);
-    i = j - 1;
-  }
-  return cards;
-}
-/** Inline `code` in a card is just text: its contents never count as a due date, priority or rule. */
-function cardBits(body) {
-  const codes = [];
-  const plain = body.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (all) => `\u0000${codes.push(all) - 1}\u0000`);
-  const due = plain.match(/(?:📅|due:)\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/u)?.[1] || null;
-  const prio = plain.match(/(🔺|⏫|🔼|🔽|⏬)/u)?.[1] || '';
-  const recur = /🔁/u.test(plain);
-  const title = plain.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').replace(/(?:📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/gu, '')
-    .replace(/✅\s*\d{4}-\d{2}-\d{2}/gu, '').replace(/🔁\s*.+?(?=\s+(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#)|$)/u, '').replace(/[🔺⏫🔼🔽⏬]/gu, '').replace(/\s+/g, ' ').trim()
-    .replace(/\u0000(\d+)\u0000/g, (_, n) => codes[n]);
-  return { due, prio, recur, title };
-}
-/** A card's title as HTML: #tags coloured, `code` as code. */
-function kbInline(s) {
-  return s.split(/(`+[^`][\s\S]*?`+)/).map((part, i) => {
-    if (i % 2) return `<code>${esc(part.replace(/^`+\s?|\s?`+$/g, ''))}</code>`;
-    return esc(part).replace(/(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu, '$1<span class="kb-tag">#$2</span>');
-  }).join('');
-}
 const kbWidthKey = (key) => 'kbw:' + key;
 function renderKanban(body, path, text, range, key = path + '#') {
   const all = kanbanCards(text, range);
@@ -506,18 +480,8 @@ function renderKanban(body, path, text, range, key = path + '#') {
   body.dataset.path = path;
   body.dataset.key = key;
   if (range) { body.dataset.from = range.from; body.dataset.to = range.to; } else { delete body.dataset.from; delete body.dataset.to; }
-  const card = (c, col) => {
-    const b = cardBits(c.body);
-    const doneSubs = c.subs.filter((x) => 'xX-'.includes(x.ch)).length;
-    const overdue = b.due && b.due.slice(0, 10) < today && (c.ch === ' ' || c.ch === '/');
-    return `<article class="kb-card" draggable="true" data-line="${c.line}" data-st="${c.ch === ' ' ? 'todo' : c.ch}"${c.archived ? ' data-archived' : ''} tabindex="0">` +
-      `<div class="kb-top"><span class="kb-title">${kbInline(b.title || '(empty)')}</span>` +
-      `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button></div>` +
-      ((b.due || b.prio || b.recur || c.subs.length || col === 'archived') ? `<div class="kb-meta">${col === 'archived' ? `<span>${c.ch === '-' ? 'Cancelled' : 'Done'}</span>` : ''}${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
-        `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
-      (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span></li>`).join('')}</ul>` : '') +
-      '</article>';
-  };
+  const linked = syncedLines(path, text);
+  const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line) });
   const column = (id, name, list, { add = false } = {}) => {
     const w = widths[id];
     return `<section class="kb-col" data-ch="${id}" aria-label="${esc(name)}"${w ? ` style="flex: 0 0 ${Math.round(w)}px"` : ''}><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
@@ -544,7 +508,7 @@ function editBoard(path, fn) {
     if (next !== el.editor.value) applyEdit(next);
     return;
   }
-  editEmbedded(path, fn);
+  return editEmbedded(path, fn);
 }
 /** Where a new item goes: after the board's last open (not filed) item, else above its Complete /
  * Cancelled / Archive headings, else at the end of its section or note. */
@@ -700,21 +664,45 @@ el.preview.addEventListener('click', (e) => {
   const card = e.target.closest('.kb-card');
   if (!card) return;
   const line = +card.dataset.line, path = board.dataset.path;
-  if (more) {
-    e.preventDefault();
-    const cur = card.closest('.kb-col').dataset.ch;
-    const st = card.dataset.st;
-    const archived = card.hasAttribute('data-archived');
-    showMenu(more, [
-      ...KANBAN_COLS.filter(([ch]) => (ch === ' ' ? 'todo' : ch) !== cur).map(([ch, name]) => ({ label: `Move to ${name}`, run: () => kanbanMove(path, line, ch) })),
-      ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
-        : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
-      { label: 'Open in its note', run: () => open(path, { line }) },
-    ]);
-    return;
-  }
+  if (more) { e.preventDefault(); cardMenu(card, more); return; }
   if (e.target.closest('.kb-title') && !e.target.closest('.kb-tag')) open(path, { line });
 }, true);
+/** A card's menu (its ⋯ button, or a right-click): move, archive, remove, open. */
+function cardMenu(card, anchor) {
+  const board = card.closest('.kanban'), path = board.dataset.path, line = +card.dataset.line;
+  const cur = card.closest('.kb-col').dataset.ch, st = card.dataset.st;
+  const archived = card.hasAttribute('data-archived');
+  showMenu(anchor, [
+    ...KANBAN_COLS.filter(([ch]) => (ch === ' ' ? 'todo' : ch) !== cur).map(([ch, name]) => ({ label: `Move to ${name}`, run: () => kanbanMove(path, line, ch) })),
+    ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
+      : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
+    { label: 'Open in its note', run: () => open(path, { line }) },
+    { label: 'Remove', danger: true, run: () => removeTask(path, line) },
+  ]);
+}
+el.preview.addEventListener('contextmenu', (e) => {
+  const card = e.target.closest?.('.kb-card');
+  if (!card || e.target.closest('.kb-sub')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  cardMenu(card, atPointer(e));
+});
+/** Take a checklist item (and its sub-items) out of its note, with Undo. A synced one is deleted
+ * from the task list at the next sync, and can be brought back from Deleted tasks. */
+async function removeTask(path, line) {
+  let removed = null, title = '';
+  await editBoard(path, (text) => {
+    const c = kanbanCards(text).find((x) => x.line === line);
+    if (!c) { toast('That item has moved: try again'); return text; }
+    const lines = text.split('\n');
+    removed = lines.splice(c.line, c.end - c.line + 1);
+    title = cardBits(c.body).title || 'item';
+    return lines.join('\n');
+  });
+  if (!removed) return;
+  const back = removed;
+  toast(`Removed “${title}”`, { label: 'Undo', run: () => editBoard(path, (text) => { const l = text.split('\n'); l.splice(Math.min(line, l.length), 0, ...back); return l.join('\n'); }) });
+}
 // Resizing a column: drag its right edge; widths are remembered per board on this device.
 el.preview.addEventListener('pointerdown', (e) => {
   const grip = e.target.closest?.('.kb-resize');
@@ -823,17 +811,7 @@ function renderWordCount() {
   tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? `Showing ${name} items: click to show all` : `Show only ${name} items (click more to add them)`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
   tasks.title = 'Checklist items in this note: click a state to filter';
   renderShareBadge();
-  fitSyncDot();
 }
-/** On a phone the bar's sync dot shows only when it fits on the bar's last line (never on a line of its own). */
-function fitSyncDot() {
-  const dot = $('#wc-sync');
-  dot.classList.remove('nofit');
-  if (!mobile.matches || dot.offsetParent === null) return;
-  const prev = [...dot.parentElement.children].filter((x) => x !== dot && x.offsetParent !== null && x.id !== 'vim-prompt').at(-1);
-  if (prev && dot.offsetTop > prev.offsetTop + prev.offsetHeight / 2) dot.classList.add('nofit');
-}
-addEventListener('resize', debounce(fitSyncDot, 150));
 // ---- filter the note's checklist by state: click the counts in the bar under the note
 // (S.taskFilter holds 'todo' / 'progress' / 'done' / 'cancelled'; empty shows everything). The
 // preview hides the other items; a parent stays when one of its sub-items matches.
@@ -867,10 +845,42 @@ function resolveLink(target) {
     S.files.find((f) => basename(f.path).toLowerCase() === t.split('/').pop()) || null;
 }
 
+/** The headings of a note's text, outside code blocks, by name (tags left out, as [[Note#Heading]] uses them). */
+function headingsIn(text) {
+  const out = [];
+  let fence = false;
+  for (const ln of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(ln)) { fence = !fence; continue; }
+    const h = !fence && /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(ln);
+    const name = h && h[2].replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').trim();
+    if (name) out.push({ level: h[1].length, name });
+  }
+  return out;
+}
+/** Go to a heading in the open note: the caret to its line, the preview scrolled to it. */
+function goHeading(name) {
+  const sec = sectionOf(el.editor.value, name);
+  if (!sec) return toast(`No heading “${name}” in ${basename(S.path)}`);
+  const v = el.editor.value;
+  let pos = 0;
+  for (let i = 0; i < sec.start; i++) pos = v.indexOf('\n', pos) + 1;
+  el.editor.setSelectionRange(pos, pos);
+  el.editor.scrollTop = Math.max(0, caretXY(el.editor, pos).top - el.editor.clientHeight / 3);
+  const want = name.trim().toLowerCase();
+  const h = [...el.preview.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((x) => {
+    if (x.closest('.embed')) return false;
+    const c = x.cloneNode(true);
+    c.querySelectorAll('.tag, .sync-mark, button').forEach((n) => n.remove());
+    return c.textContent.replace(/\s+/g, ' ').trim().toLowerCase() === want;
+  });
+  setTimeout(() => h?.scrollIntoView({ block: 'start' }), 80); // after the split view's scroll-sync
+}
 async function openLink(target) {
   const f = resolveLink(target);
-  if (f) return open(f.path);
+  const heading = /#([^#^]+)/.exec(target)?.[1]?.trim();
+  if (f) { if (f.path !== S.path) await open(f.path); if (heading && S.path === f.path) goHeading(heading); return; }
   const name = target.replace(/[#^].*$/, '').trim();
+  if (!name && heading && S.mode === 'note') return goHeading(heading); // [[#Heading]]: in this note
   if (!name) return;
   const file = (/\.md$/i.test(name) ? name : name + '.md');
   // [[Name]] makes the note next to the one linking to it; [[Folder/Name]] and [[/Name]] are from the vault's root.
@@ -1102,6 +1112,24 @@ function updateSuggest() {
     renderSuggestBox(hits.map((x) => `${x.emoji} ${esc(x.label)} <span class="dir">:${x.code}:</span>`));
     return;
   }
+  // [[Note#…: that note's headings ([[#… for this note's own).
+  const hm = /\[\[([^\]|#^\n]*)#([^\]|#^\n]*)$/.exec(before);
+  if (hm) {
+    const f = hm[1].trim() ? resolveLink(hm[1]) : { path: S.path };
+    const list = !f ? [] : f.path === S.path ? headingsIn(ed.value) : headingCache.get(f.path);
+    if (!list) { loadHeadings(f.path); return closeSuggest(); }
+    const q = hm[2].trim().toLowerCase();
+    const seen = new Set();
+    const hits = list.filter((h) => h.name.toLowerCase().includes(q) && !seen.has(h.name.toLowerCase()) && seen.add(h.name.toLowerCase()))
+      .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))).slice(0, 10);
+    if (!hits.length) return closeSuggest();
+    suggest.mode = 'heading';
+    suggest.items = hits.map((h) => h.name);
+    suggest.start = pos - hm[2].length;
+    suggest.i = Math.min(suggest.i, hits.length - 1);
+    renderSuggestBox(hits.map((h) => `<span class="dir">${'#'.repeat(h.level)}</span> ${esc(h.name)}`));
+    return;
+  }
   const m = /\[\[([^\]|#^\n]*)$/.exec(before);
   if (!m) return closeSuggest();
   const q = m[1].trim().toLowerCase();
@@ -1116,6 +1144,19 @@ function updateSuggest() {
   suggest.start = pos - m[1].length;
   suggest.i = Math.min(suggest.i, suggest.items.length - 1);
   renderSuggestBox(suggest.items.map((p) => `${esc(basename(p))}${dirname(p) ? ` <span class="dir">${esc(dirname(p))}</span>` : ''}`));
+}
+// Other notes' headings, fetched on the first [[Note# and kept a little while.
+const headingCache = new Map();
+async function loadHeadings(path) {
+  if (headingCache.has(path) || loadHeadings.busy === path) return;
+  loadHeadings.busy = path;
+  try {
+    const f = await api('GET', `/api/file?path=${enc(path)}`);
+    headingCache.set(path, headingsIn(f.content));
+    setTimeout(() => headingCache.delete(path), 60_000);
+  } catch { headingCache.set(path, []); setTimeout(() => headingCache.delete(path), 60_000); }
+  finally { loadHeadings.busy = null; }
+  if (document.activeElement === el.editor) updateSuggest();
 }
 function renderSuggestBox(rows) {
   const ed = el.editor;
@@ -1138,6 +1179,16 @@ function pickSuggest(i) {
   if (suggest.mode === 'code') {
     const sc = suggest.items[i];
     if (sc) { const end = el.editor.selectionStart; closeSuggest(); insertShortcode(sc, suggest.start, end); }
+    return;
+  }
+  if (suggest.mode === 'heading') {
+    const name = suggest.items[i];
+    if (!name) return;
+    const ed = el.editor, end = ed.selectionStart;
+    const closing = ed.value.slice(end, end + 2) === ']]' ? '' : ']]';
+    replaceRange(suggest.start, end, name + closing);
+    if (!closing) ed.setSelectionRange(suggest.start + name.length + 2, suggest.start + name.length + 2);
+    closeSuggest();
     return;
   }
   const path = suggest.items[i];
@@ -1459,9 +1510,21 @@ const liveSave = debounce(() => save(), 800); // someone else has the note open:
 const scheduleSave = () => (othersHere().length ? liveSave() : slowSave());
 const saveSoon = debounce(() => save(), 300);
 
+/** What keeps a note's tasks in order (sort-tasks: and due-headers: in its frontmatter), to notice a change. */
+const sortSpecOf = (text) => { const k = sortKeysFrom(text).join(), d = JSON.stringify(dueHeadersFrom(text)); return k || d !== '{}' ? `${k}|${d}` : ''; };
+/** Changed sort-tasks: or due-headers: (typed, or via Properties) re-sorts / re-files the note when it's saved. */
+function applySortSpec() {
+  const spec = sortSpecOf(el.editor.value);
+  if (spec === S.sortSpec) return;
+  S.sortSpec = spec;
+  if (!spec) return;
+  const next = autoSort(el.editor.value, today());
+  if (next !== el.editor.value) { setEditorText(next); schedulePreview(); }
+}
 async function save() {
   if (S.mode !== 'note' || !S.path) return;
   if (S.saving) { S.saveAgain = true; return S.saving; }
+  applySortSpec();
   const path = S.path, content = el.editor.value, baseContent = S.base;
   if (content === baseContent) return updateSaveState();
   S.saving = (async () => {
@@ -1582,6 +1645,7 @@ async function open(path, { line = null, push = true, find = null } = {}) {
   if (S.path !== path) S.taskFilter.clear();
   S.path = path;
   S.base = file.content;
+  S.sortSpec = sortSpecOf(file.content);
   S.hash = file.hash;
   S.savedAt = file.mtime || null;
   S.mode = 'note';
@@ -1683,6 +1747,7 @@ async function reloadIfClean() {
     const f = await api('GET', `/api/file?path=${enc(S.path)}`);
     if (el.editor.value !== S.base || f.path !== S.path) return;
     S.base = f.content;
+    S.sortSpec = sortSpecOf(f.content);
     S.hash = f.hash;
     S.savedAt = f.mtime || S.savedAt;
     setEditorText(f.content);
@@ -1703,7 +1768,8 @@ el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[da
 addEventListener('popstate', () => routeFromHash());
 function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h) open(h, { push: false });
+  if (h === ':calendar') openCalendar({ push: false });
+  else if (h) open(h, { push: false });
 }
 
 // ---------------------------------------------------------------- views
@@ -1717,12 +1783,15 @@ function applyView() {
   el.previewWrap.hidden = !note;
   el.wordCount.hidden = !note;
   el.empty.hidden = S.mode !== 'empty';
+  $('#cal-view').hidden = S.mode !== 'calendar';
+  el.app.classList.toggle('mode-calendar', S.mode === 'calendar');
+  $('#btn-calendar').classList.toggle('active', S.mode === 'calendar');
   $('#btn-more').hidden = !note; // its menu is only about the open note
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
-  document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
+  document.querySelectorAll('#topbar .seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
   if (note && effectiveView() !== 'edit') schedulePreview();
 }
-document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => { S.view = b.dataset.view; store.set('view', S.view); applyView(); }));
+document.querySelectorAll('#topbar .seg button').forEach((b) => (b.onclick = () => { S.view = b.dataset.view; store.set('view', S.view); applyView(); }));
 mobile.addEventListener('change', applyView);
 
 function cycleView() {
@@ -1847,18 +1916,44 @@ el.tree.addEventListener('click', (e) => {
     renderTree();
   } else open(row.dataset.path);
 });
+// Right-click in the file tree: a row's menu, or (on empty space) new note / folder and folding.
 el.tree.addEventListener('contextmenu', (e) => {
-  const row = e.target.closest('.t-row');
-  if (!row) return;
   e.preventDefault();
-  treeMenu(row, row);
+  const row = e.target.closest('.t-row');
+  if (row) return treeMenu(row, atPointer(e));
+  const anyOpen = S.openFolders.size > 0;
+  showMenu(atPointer(e), [
+    { label: 'New note', run: () => newNote('') },
+    { label: 'New folder', run: () => newFolder('') },
+    ...(allFolders().length ? [{ label: anyOpen ? 'Collapse all folders' : 'Expand all folders', run: () => toggleAllFolders(!anyOpen) }] : []),
+    ...(S.sel.size ? [{ label: 'Clear selection', run: clearSel }] : [{ label: 'Select…', run: () => { S.selecting = true; renderTree(); } }]),
+  ]);
 });
+/** A copy of a note next to it ("Name copy"). */
+async function duplicateNote(path) {
+  try {
+    await flushSave();
+    const f = await api('GET', `/api/file?path=${enc(path)}`);
+    const base = path.replace(/\.md$/i, '');
+    let to = `${base} copy.md`;
+    for (let i = 2; S.files.some((x) => x.path.toLowerCase() === to.toLowerCase()); i++) to = `${base} copy ${i}.md`;
+    await api('POST', '/api/file', { path: to, content: f.content });
+    await loadTree();
+    open(to);
+  } catch (e) { toast(e.message); }
+}
+const linkTo = (path) => (S.files.filter((f) => basename(f.path).toLowerCase() === basename(path).toLowerCase()).length > 1 ? path.replace(/\.md$/i, '') : basename(path));
 
 function treeMenu(row, anchor) {
   if (S.sel.size > 1 && S.sel.has(rowKey(row))) return showMenu(anchor, selMenuItems());
   const folder = row.dataset.folder;
   const path = folder ?? row.dataset.path;
   const items = [];
+  if (folder == null) {
+    items.push({ label: 'Open', run: () => open(path) });
+    items.push({ label: 'Copy link', run: () => copyText(`[[${linkTo(path)}]]`, 'Link copied') });
+    items.push({ label: 'Duplicate', run: () => duplicateNote(path) });
+  }
   items.push({ label: 'Move to folder…', run: () => moveToFolder(path) });
   if (folder != null) {
     items.push({ label: 'New folder here', run: () => newFolder(folder) });
@@ -2107,6 +2202,7 @@ $('#btn-more').onclick = (e) => {
     { label: 'Apply template…', expand: (b) => expandTemplatePicker(b) },
     { label: 'Attach file…', run: () => pickAttachment() },
     { label: 'Attachments…', run: () => openAttachments() },
+    { label: 'Calendar…', run: () => openCalendar({ note: S.path }) },
     { label: 'Deleted tasks…', run: () => openDeleted({ path: S.path }) },
     { label: 'History…', run: () => openHistory() },
     { label: 'Properties…', run: () => openProps() },
@@ -2249,7 +2345,7 @@ function commands() {
     { id: 'sync-now', label: 'Sync: Sync now', run: () => runSync({ manual: true }) },
     ...(S.config?.accounts || []).filter((a) => a.id).map((a) => ({ id: 'sync-log-' + a.id, label: `Sync: History of ${a.name}…`, run: () => openSyncLog(a.id, a.name) })),
     { id: 'trash', label: 'Trash…', run: () => openTrash() },
-    { id: 'calendar', label: 'Calendar…', detail: 'tasks by due date, across all notes', run: () => openCalendar() },
+    { id: 'calendar', label: 'Calendar…', detail: 'tasks by due date, across all notes', run: () => openCalendar({ note: null }) },
     { id: 'deleted-all', label: 'Deleted tasks (all notes)…', run: () => openSettings('deleted') },
     ...Object.entries(SECTIONS).filter(([k]) => sectionVisible(k)).map(([k, name]) => ({ id: 'set-' + k, label: `Settings: ${name}`, run: () => openSettings(k) })),
     ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
@@ -2304,7 +2400,6 @@ function renderSync() {
   mini.className = el.sync.className;
   mini.querySelector('.label').textContent = el.sync.querySelector('.label').textContent;
   mini.title = el.sync.title;
-  fitSyncDot();
 }
 function renderSyncButton() {
   const b = el.sync, st = S.sync;
@@ -2410,6 +2505,7 @@ function addAccountBox(a = {}) {
   field(box, 'calendarUrl').innerHTML = a.calendarUrl
     ? `<option value="${esc(a.calendarUrl)}">${esc(a.calendarName || a.calendarUrl)}</option>`
     : '<option value="">— find calendars first —</option>';
+  field(box, 'eventsUrl').innerHTML = '<option value="">None</option>' + (a.eventsUrl ? `<option value="${esc(a.eventsUrl)}" selected>${esc(a.eventsName || a.eventsUrl)}</option>` : '');
   // New accounts after the first get no default tags, so they never steal #task from the first one.
   field(box, 'itemTags').value = (a.itemTags || (first ? ['task'] : [])).join(', ');
   field(box, 'sectionTags').value = (a.sectionTags || (first ? ['sync'] : [])).join(', ');
@@ -2464,10 +2560,13 @@ async function discover(box) {
   msg.className = 'note';
   msg.textContent = 'Looking for task lists…';
   try {
-    const { calendars } = await api('POST', '/api/caldav/discover', {
+    const who = {
       accountId: box.dataset.id || undefined,
       url: field(box, 'url').value.trim(), username: field(box, 'username').value.trim(), password: field(box, 'password').value,
-    });
+    };
+    const [{ calendars }, evs] = await Promise.all([api('POST', '/api/caldav/discover', who), api('POST', '/api/caldav/discover', { ...who, kind: 'VEVENT' }).catch(() => ({ calendars: [] }))]);
+    const es = field(box, 'eventsUrl'), ecur = es.value;
+    es.innerHTML = '<option value="">None</option>' + evs.calendars.map((c) => `<option value="${esc(c.url)}"${c.url === ecur ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
     if (!calendars.length) { msg.textContent = 'No calendars that support tasks (VTODO) were found at that URL.'; msg.className = 'note err'; return; }
     const sel = field(box, 'calendarUrl');
     const cur = sel.value;
@@ -3316,15 +3415,18 @@ function propRow(e = { key: '', kind: 'text', value: '' }) {
     : `<input class="prop-val" aria-label="Value" value="${esc(Array.isArray(e.value) ? e.value.join(', ') : e.value)}" spellcheck="false"${b ? ` placeholder="${esc(b.example)}"` : ''}>`;
   // The name: picked from Tickmark's own properties, or "Your own…" to type one.
   const custom = !!e.key && !b;
-  const pick = `<select class="prop-pick" aria-label="Property">${e.key ? '' : '<option value="" selected disabled>Choose a property…</option>'}` +
-    BUILTIN_PROPS.map((x) => `<option value="${x.key}"${b?.key === x.key ? ' selected' : ''}>${x.key}</option>`).join('') +
-    `<option value="*"${custom ? ' selected' : ''}>Your own…</option></select>`;
+  row.dataset.pick = b ? b.key : custom ? '*' : '';
+  const pick = `<button type="button" class="prop-pick" aria-label="Property" aria-haspopup="listbox"><span></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>`;
   row.innerHTML = `<div class="prop-k">${pick}<input class="prop-key" aria-label="Property name" placeholder="name" value="${esc(e.key)}" spellcheck="false"${custom ? '' : ' hidden'}></div>${val}` +
     `<button type="button" class="icon-btn" data-act="del" aria-label="Remove property" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
     `<span class="prop-kind">${b ? esc(b.hint) : KIND_HINT[e.kind] || ''}</span>`;
   const sel = row.querySelector('.prop-pick'), key = row.querySelector('.prop-key'), v = row.querySelector('.prop-val');
-  sel.onchange = () => {
-    const nb = builtinProp(sel.value);
+  const label = () => { sel.firstChild.textContent = row.dataset.pick === '*' ? 'Your own…' : row.dataset.pick || 'none'; sel.classList.toggle('empty', !row.dataset.pick); };
+  label();
+  const choose = (value, typed = '') => {
+    const nb = builtinProp(value);
+    row.dataset.pick = nb ? nb.key : '*';
+    label();
     key.hidden = !!nb;
     if (nb) {
       key.value = nb.key;
@@ -3333,13 +3435,26 @@ function propRow(e = { key: '', kind: 'text', value: '' }) {
       if (!v.value.trim()) v.value = nb.example;
       v.focus(); v.select?.();
     } else {
-      if (builtinProp(key.value)) key.value = '';
+      if (typed || builtinProp(key.value)) key.value = typed;
       v.placeholder = '';
-      key.focus();
+      (typed ? v : key).focus();
     }
     row.querySelector('.prop-kind').textContent = nb ? nb.hint : KIND_HINT[row.dataset.kind] || '';
     propsState();
   };
+  // The name list: Tickmark's own properties (searchable by name or hint), then your own name.
+  sel.onclick = () => searchMenu(sel, 'Search properties', (q) => {
+    const lq = q.toLowerCase();
+    const used = usedPropKeys(row);
+    // Names that match come before hints that do.
+    const rank = (x) => (!lq ? 0 : x.key.startsWith(lq) ? 0 : x.key.includes(lq) ? 1 : x.hint.toLowerCase().includes(lq) ? 2 : -1);
+    const list = BUILTIN_PROPS.filter((x) => rank(x) >= 0).sort((a, b) => rank(a) - rank(b))
+      .map((x) => ({ label: x.key, sub: used.has(x.key) ? 'already in this note' : x.hint, disabled: used.has(x.key), run: () => choose(x.key) }));
+    const typed = q && !builtinProp(q) && !/[:#]/.test(q) && !/^-/.test(q) ? q : '';
+    list.push(typed ? { label: `Your own: “${typed}”`, sub: 'a property of your own with this name', run: () => choose('*', typed) }
+      : { label: 'Your own…', sub: 'type a name of your own', run: () => choose('*') });
+    return list;
+  });
   row.querySelector('[data-act="del"]').onclick = () => { row.remove(); propsState(); };
   // An untouched list keeps its items exactly (an item may contain a comma).
   row.orig = { shown: row.querySelector('.prop-val').value, value: e.value };
@@ -3361,12 +3476,10 @@ function propEntries() {
   return out;
 }
 const propsSnapshot = () => JSON.stringify(propEntries());
+/** Names other rows already use (a built-in property can't be picked twice). */
+const usedPropKeys = (except) => new Set([...props.rows.children].filter((r) => r !== except).map((r) => r.querySelector('.prop-key').value.trim().toLowerCase()).filter(Boolean));
 function propsState(msg) {
   const keys = [...props.rows.querySelectorAll('.prop-key')].map((i) => i.value.trim()).filter(Boolean);
-  // A built-in property another row already has can't be picked twice.
-  props.rows.querySelectorAll('.prop-pick').forEach((sel) => {
-    for (const o of sel.options) if (builtinProp(o.value)) o.disabled = o.value !== sel.value && keys.some((k) => k.toLowerCase() === o.value);
-  });
   const dupe = keys.find((k, i) => keys.indexOf(k) !== i);
   const bad = keys.find((k) => /[:#]/.test(k) || /^-/.test(k));
   $('#props-state').textContent = msg || (dupe ? `“${dupe}” is there twice` : bad ? `“${bad}” can't be a name` : propsSnapshot() !== props.start ? 'Not saved yet' : '');
@@ -3392,7 +3505,7 @@ function closeProps(force = false) {
 }
 props.rows.addEventListener('input', () => propsState());
 props.rows.addEventListener('change', () => propsState());
-$('#btn-props-add').onclick = () => { const r = propRow(); props.rows.append(r); propsState(); r.querySelector('.prop-pick').focus(); };
+$('#btn-props-add').onclick = () => { const r = propRow(); props.rows.append(r); propsState(); r.querySelector('.prop-pick').click(); };
 $('#btn-props-close').onclick = () => closeProps();
 $('#btn-props-cancel').onclick = () => closeProps(true);
 $('#btn-props-save').onclick = () => {
@@ -3510,7 +3623,8 @@ function tplPreview(on) {
   box.hidden = !on; ta.closest('label').hidden = on;
   b.setAttribute('aria-pressed', on); b.textContent = on ? 'Edit' : 'Preview';
   if (on) {
-    const text = ta.value.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
+    const vars = templateVars();
+    const text = ta.value.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '').replace(TPL_VARS, (_, k) => vars[k.toLowerCase()]);
     box.innerHTML = md(text, '#tpl-preview') || '<p class="note">Nothing in it yet.</p>';
     box.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.disabled = true));
   }
@@ -3547,6 +3661,9 @@ function templateVars() {
     datetime: `${localDate(now)} ${now.toTimeString().slice(0, 5)}`,
   };
 }
+const TPL_VARS = /\{\{\s*(date|time|datetime|title)\s*\}\}/gi;
+/** A wikilink's target with {{date}} and friends filled in (in a template they stay as typed until it's applied). */
+const linkVars = (target) => (isTemplate(S.path) ? target : target.replace(TPL_VARS, (_, k) => templateVars()[k.toLowerCase()]));
 function fillTemplate(text) {
   const vars = { ...templateVars(), title: basename(S.path || '') };
   return text.replace(/\{\{\s*(date|time|datetime|title)\s*\}\}/gi, (_, k) => vars[k.toLowerCase()]);
@@ -3971,6 +4088,7 @@ form.addEventListener('submit', async (e) => {
       calendarUrl: sel.value === NEW_LIST ? '' : sel.value, calendarName: sel.value && sel.value !== NEW_LIST ? sel.selectedOptions[0]?.textContent || '' : '',
       itemTags: field(box, 'itemTags').value, sectionTags: field(box, 'sectionTags').value, inboxFile: field(box, 'inboxFile').value,
       newOnly: field(box, 'newOnly').checked,
+      eventsUrl: field(box, 'eventsUrl').value, eventsName: field(box, 'eventsUrl').value ? field(box, 'eventsUrl').selectedOptions[0]?.textContent || '' : '',
     };
   // An untouched blank account box is not an account.
   }).filter((a) => a.id || a.url || a.calendarUrl);
@@ -4139,133 +4257,429 @@ for (const [view, v] of Object.entries(DEL_VIEWS)) {
 const trashDlg = $('#dlg-trash');
 function openTrash() { loadTrash(); if (!trashDlg.open) trashDlg.showModal(); }
 
-// ---- Calendar: every dated checklist item in the vault on a month grid. Click a task to open it in its
-// note, drag it to another day to change its due date (a time of day stays), click a day for its list.
-const calDlg = $('#dlg-calendar');
-const cal = { tasks: [], month: null, sel: null, drag: null };
+// ---- Calendar: dated checklist items from every note (or one note), and events from the CalDAV accounts'
+// events calendars, on a month grid in the editor area. Like a board, it's a way to manage tasks: click a
+// task to open it in its note, drag it to another day to change its due date (a time of day stays),
+// right-click it to change its state or date or remove it, and + New adds a task or an event.
+const calView = $('#cal-view');
+const cal = { tasks: [], events: [], evErrors: [], evCalendars: [], evRange: '', month: null, sel: null, drag: null, note: null, account: '' };
 const ymd = (d) => localDate(d);
+const OPEN_STATES = new Set(['todo', 'doing']);
 function calWeekStart() {
   try { const l = new Intl.Locale(navigator.language); return ((l.getWeekInfo?.() || l.weekInfo)?.firstDay ?? 1) % 7; } catch { return 1; }
 }
-async function loadCalendar() {
+/** The grid's first day (the week holding the 1st) and the day after its last. */
+function calRange() {
+  const m = cal.month, ws = calWeekStart();
+  const first = new Date(m.getFullYear(), m.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - ((first.getDay() - ws + 7) % 7));
+  const end = new Date(start); end.setDate(start.getDate() + 42);
+  return { start, end };
+}
+const eventAccounts = () => (S.config?.accounts || []).filter((a) => a.url && a.eventsUrl);
+async function loadCalendar({ events = true } = {}) {
   try { cal.tasks = await api('GET', '/api/tasks/all'); } catch (e) { $('#cal-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; return; }
   renderCalendar();
+  if (events) loadEvents();
 }
-function openCalendar() {
+async function loadEvents(force = false) {
+  if (!eventAccounts().length) { cal.events = []; cal.evErrors = []; return; }
+  const { start, end } = calRange();
+  const key = `${ymd(start)}|${ymd(end)}`;
+  if (!force && key === cal.evRange) return;
+  cal.evRange = key;
+  try {
+    const r = await api('GET', `/api/calendar/events?from=${enc(start.toISOString())}&to=${enc(end.toISOString())}`);
+    if (cal.evRange !== key) return; // moved to another month meanwhile
+    Object.assign(cal, { events: r.events || [], evErrors: r.errors || [], evCalendars: r.calendars || [] });
+  } catch (e) { cal.events = []; cal.evErrors = [{ name: 'Events', error: e.message }]; }
+  if (S.mode === 'calendar') renderCalendar();
+}
+/** The Calendar in the editor area; `note` shows only that note's tasks. */
+async function openCalendar({ note = undefined, push = true } = {}) {
+  if (S.mode === 'note') { if (!closeProps()) return; await flushSave(); }
   const now = new Date();
   cal.month = cal.month || new Date(now.getFullYear(), now.getMonth(), 1);
   cal.sel = cal.sel || ymd(now);
+  if (note !== undefined) cal.note = note;
+  S.path = null; S.mode = 'calendar';
+  el.title.value = 'Calendar'; el.title.disabled = true; el.crumbs.textContent = '';
+  sizeTitle();
+  document.title = `Calendar · ${S.brand?.name || 'Tickmark'}`;
+  if (push && location.hash !== '#:calendar') history.pushState(null, '', '#:calendar');
   $('#cal-show-done').checked = !!store.get('calShowDone', false);
+  $('#cal-show-events').checked = store.get('calShowEvents', true) !== false;
   if (mobile.matches) el.app.classList.remove('sidebar-open');
-  if (!calDlg.open) calDlg.showModal();
+  applyView(); updateSaveState(); renderTree(); reportPresence(); renderPresence();
+  renderCalFilters();
   loadCalendar();
+}
+function renderCalFilters() {
+  const nb = $('#cal-note');
+  nb.firstElementChild.textContent = cal.note ? basename(cal.note) : 'All notes';
+  nb.classList.toggle('on', !!cal.note);
+  const accts = (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl);
+  const sel = $('#cal-account');
+  sel.hidden = !accts.length;
+  sel.innerHTML = `<option value="">All tasks</option>` + accts.map((a) => `<option value="${esc(a.id)}">${esc(a.name || 'CalDAV')}</option>`).join('') + `<option value="-">Not syncing</option>`;
+  if (cal.account && ![...sel.options].some((o) => o.value === cal.account)) cal.account = '';
+  sel.value = cal.account;
+  sel.classList.toggle('on', !!cal.account);
+  $('#cal-events-wrap').hidden = !eventAccounts().length;
+}
+/** Which CalDAV account an item syncs with: the one it's linked to, else the one its item tag routes to. */
+function taskAccount(t) {
+  if (!t.synced) return null;
+  if (t.account) return t.account;
+  const a = (S.config?.accounts || []).find((x) => (x.itemTags || []).some((g) => t.tags?.includes(normTag(g))));
+  return a?.id || (S.config?.accounts || [])[0]?.id || null;
 }
 function calShown() {
   const done = $('#cal-show-done').checked;
-  return cal.tasks.filter((t) => t.due && (done || t.state === 'todo' || t.state === 'doing'));
+  return cal.tasks.filter((t) => t.due && (done || OPEN_STATES.has(t.state)) && (!cal.note || t.path === cal.note) &&
+    (!cal.account || (cal.account === '-' ? !t.synced : taskAccount(t) === cal.account)));
 }
+function calEventsShown() {
+  if (!$('#cal-show-events').checked || cal.note || cal.account === '-') return [];
+  return cal.events.filter((e) => !cal.account || e.account === cal.account);
+}
+const evDay = (v) => (v.length === 10 ? v : ymd(new Date(v)));
+const evTime = (v) => (v.length === 10 ? '' : new Date(v).toTimeString().slice(0, 5));
+/** The days an event covers (an all-day event's end is the day after its last). */
+function eventDays(e) {
+  const a = evDay(e.start);
+  const before = (day) => { const d = new Date(day + 'T12:00'); d.setDate(d.getDate() - 1); return ymd(d); };
+  let b = e.end ? evDay(e.end) : a;
+  // An all-day end is exclusive; a timed event ending at midnight doesn't show on the next day.
+  if (b > a && (e.allDay || evTime(e.end) === '00:00')) b = before(b);
+  if (b < a) b = a;
+  const out = [];
+  for (let d = new Date(a + 'T12:00'), i = 0; ymd(d) <= b && i < 62; d.setDate(d.getDate() + 1), i++) out.push(ymd(d));
+  return out.length ? out : [a];
+}
+const evKey = (e) => `${e.account}|${e.href}|${e.recurrenceId || ''}`;
 function calChip(t, today) {
   const day = t.due.slice(0, 10), time = t.due.slice(11, 16);
-  const overdue = day < today && (t.state === 'todo' || t.state === 'doing');
+  const overdue = day < today && OPEN_STATES.has(t.state);
   return `<button type="button" class="cal-task ${t.state}${overdue ? ' overdue' : ''}" draggable="true" data-path="${esc(t.path)}" data-line="${t.line}" data-due="${esc(t.due)}"` +
-    ` title="${esc(`${t.title || '(empty)'}\n${basename(t.path)} · ${AT_LABEL[t.state]}${time ? ' · ' + time : ''}`)}">` +
-    `<span class="at-st">${AT_ICON[t.state]}</span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(t.title || '(empty)')}</span></button>`;
+    ` title="${esc(`${t.title || '(empty)'}\n${basename(t.path)} · ${AT_LABEL[t.state]}${time ? ' · ' + time : ''}${t.linked ? ' · syncs' : ''}`)}">` +
+    `<span class="at-st">${AT_ICON[t.state]}</span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(t.title || '(empty)')}</span>` +
+    `${t.linked ? `<span class="sync-mark" aria-label="Syncs">${SYNC_ICON}</span>` : ''}</button>`;
+}
+function evChip(e, day) {
+  const time = !e.allDay && evDay(e.start) === day ? evTime(e.start) : '';
+  const acct = (S.config?.accounts || []).find((a) => a.id === e.account);
+  return `<button type="button" class="cal-event${e.allDay ? ' allday' : ''}${e.cancelled ? ' cancelled' : ''}" draggable="${!e.recurring}" data-ev="${esc(evKey(e))}"` +
+    ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}`)}">` +
+    `<span class="ev-dot"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(e.title || '(no title)')}</span>${e.recurring ? '<span class="ev-rep" aria-label="Repeats">🔁</span>' : ''}</button>`;
 }
 function renderCalendar() {
+  if (!cal.month) return;
   const m = cal.month, today = ymd(new Date());
   $('#cal-title').textContent = m.toLocaleDateString(undefined, { month: mobile.matches ? 'short' : 'long', year: 'numeric' });
-  const byDay = new Map();
-  for (const t of calShown()) { const d = t.due.slice(0, 10); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(t); }
+  const byDay = new Map(), evByDay = new Map();
+  const push = (map, d, x) => { if (!map.has(d)) map.set(d, []); map.get(d).push(x); };
+  for (const t of calShown()) push(byDay, t.due.slice(0, 10), t);
   for (const list of byDay.values()) list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.priority || 5.5) - (b.priority || 5.5));
-  const ws = calWeekStart();
-  const first = new Date(m.getFullYear(), m.getMonth(), 1);
-  const start = new Date(first); start.setDate(1 - ((first.getDay() - ws + 7) % 7));
+  for (const e of calEventsShown()) for (const d of eventDays(e)) push(evByDay, d, e);
+  for (const list of evByDay.values()) list.sort((a, b) => (b.allDay - a.allDay) || (a.start < b.start ? -1 : 1));
+  const ws = calWeekStart(), { start } = calRange();
   const names = [...Array(7)].map((_, i) => new Date(2026, 1, 1 + ((ws + i) % 7)).toLocaleDateString(undefined, { weekday: 'short' })); // 2026-02-01 is a Sunday
   let html = names.map((n) => `<div class="cal-wd" role="columnheader">${esc(n)}</div>`).join('');
   const max = 4;
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     if (i === 35 && d.getMonth() !== m.getMonth()) break; // five weeks are enough this month
-    const key = ymd(d), list = byDay.get(key) || [];
-    const late = list.some((t) => key < today && (t.state === 'todo' || t.state === 'doing'));
+    const key = ymd(d), list = byDay.get(key) || [], evs = evByDay.get(key) || [];
+    const late = list.some((t) => key < today && OPEN_STATES.has(t.state));
+    const chips = [...evs.map((e) => evChip(e, key)), ...list.map((t) => calChip(t, today))];
     html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
       `<span class="cal-num">${d.getDate()}</span>` +
-      `<div class="cal-tasks">${list.slice(0, max).map((t) => calChip(t, today)).join('')}${list.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${list.length - max} more</button>` : ''}</div>` +
-      (list.length ? `<span class="cal-dots" aria-hidden="true">${list.slice(0, 3).map((t) => `<i class="${t.state}${key < today && (t.state === 'todo' || t.state === 'doing') ? ' overdue' : ''}"></i>`).join('')}${list.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
+      `<div class="cal-tasks">${chips.slice(0, max).join('')}${chips.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${chips.length - max} more</button>` : ''}</div>` +
+      (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map(() => '<i class="event"></i>'), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
   }
   $('#cal-grid').innerHTML = html;
-  renderCalendarDay(byDay, today);
+  renderCalendarDay(byDay, evByDay, today);
+  const errs = cal.evErrors.filter(Boolean);
+  $('#cal-banner').hidden = !errs.length || !$('#cal-show-events').checked;
+  $('#cal-banner').textContent = errs.map((x) => `Couldn't load events from ${x.name}: ${x.error}`).join(' · ');
   updateCalCount(cal.tasks);
 }
-function renderCalendarDay(byDay, today) {
-  const list = byDay.get(cal.sel) || [];
+function renderCalendarDay(byDay, evByDay, today) {
+  const list = byDay.get(cal.sel) || [], evs = evByDay.get(cal.sel) || [];
   const d = new Date(cal.sel + 'T12:00');
+  const scope = cal.note ? ` in ${basename(cal.note)}` : '';
   $('#cal-day').innerHTML = `<h4>${esc(d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}${cal.sel === today ? ' · Today' : ''}</h4>` +
-    (list.length ? `<div class="cal-list">${list.map((t) => calChip(t, today).replace('</span></button>', `</span><span class="cal-in">${esc(basename(t.path))}</span></button>`)).join('')}</div>`
-      : '<p class="note">Nothing due this day. Drag a task here to move it.</p>');
+    (evs.length ? `<div class="cal-list">${evs.map((e) => evChip(e, cal.sel).replace(/<\/button>$/, `<span class="cal-in">${esc(e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`)}${e.location ? ' · ' + esc(e.location) : ''}</span></button>`)).join('')}</div>` : '') +
+    (list.length ? `<div class="cal-list">${list.map((t) => calChip(t, today).replace(/<\/button>$/, `<span class="cal-in">${esc(basename(t.path))}</span></button>`)).join('')}</div>`
+      : evs.length ? '' : `<p class="note">Nothing due this day${esc(scope)}. Drag a task here to move it.</p>`) +
+    `<button type="button" class="kb-add cal-add" data-day="${cal.sel}">+ New on this day</button>`;
 }
 function updateCalCount(tasks) {
   const today = ymd(new Date());
-  const n = tasks.filter((t) => t.due && t.due.slice(0, 10) < today && (t.state === 'todo' || t.state === 'doing')).length;
+  const n = tasks.filter((t) => t.due && t.due.slice(0, 10) < today && OPEN_STATES.has(t.state)).length;
   $('#cal-count').textContent = n ? n : '';
   $('#cal-count').title = n ? `${n} overdue` : '';
 }
-/** Set an item's due date (keeping its time of day), in its note; `was` is the date it had, as a check that the line is still that item. */
+/** Is line `line` of `text` still the calendar's item `t`? (The note may have changed since the calendar loaded.) */
+function sameItem(text, line, t) {
+  const l = text.split('\n')[line];
+  if (l == null || !/\[[ xX/-]\]/.test(l)) return false;
+  const words = (t?.title || '').split(/\s+/).filter((w) => w.length > 2).slice(0, 3);
+  return words.every((w) => l.includes(w));
+}
+/** Change one line of a calendar item's note, after checking it's still that item. */
+function editCalItem(t, fn) {
+  editBoard(t.path, (text) => {
+    if (!sameItem(text, t.line, t)) { toast('That item changed meanwhile: try again'); loadCalendar({ events: false }); return text; }
+    return fn(text);
+  });
+  setTimeout(() => loadCalendar({ events: false }), 700);
+}
+const DUE_RE = /(^|\s)(📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?(?=\s|$)/u;
+/** Set (or with day null, clear) an item's due date, keeping its time of day. */
 function setDueDate(path, line, day, was) {
   editBoard(path, (text) => {
     const lines = text.split('\n');
     const l = lines[line];
-    if (l == null || !/\[[ xX/-]\]/.test(l) || !l.includes(was.slice(0, 10))) { toast('That item changed meanwhile: try again'); loadCalendar(); return text; }
+    if (l == null || !/\[[ xX/-]\]/.test(l) || (was && !l.includes(was.slice(0, 10)))) { toast('That item changed meanwhile: try again'); loadCalendar({ events: false }); return text; }
     const re = /(^|\s)(📅|due:)\s*\d{4}-\d{2}-\d{2}(?=[ T]\d{2}:\d{2}(?:\s|$)|\s|$)/u;
-    lines[line] = re.test(l) ? l.replace(re, (all, pre, mark) => `${pre}${mark}${mark === '📅' ? ' ' : ''}${day}`)
+    if (!day) lines[line] = l.replace(DUE_RE, '').replace(/\s{2,}/g, ' ');
+    else lines[line] = re.test(l) ? l.replace(re, (all, pre, mark) => `${pre}${mark}${mark === '📅' ? ' ' : ''}${day}`)
       : l.replace(/(\s+\^[A-Za-z0-9-]+)?\s*$/, (id) => ` 📅 ${day}${id || ''}`);
     return lines.join('\n');
   });
-  setTimeout(loadCalendar, 700);
+  setTimeout(() => loadCalendar({ events: false }), 700);
 }
-$('#btn-calendar').onclick = () => openCalendar();
-$('#cal-prev').onclick = () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() - 1, 1); renderCalendar(); };
-$('#cal-next').onclick = () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + 1, 1); renderCalendar(); };
-$('#cal-today').onclick = () => { const n = new Date(); cal.month = new Date(n.getFullYear(), n.getMonth(), 1); cal.sel = ymd(n); renderCalendar(); };
-$('#cal-show-done').onchange = (e) => { store.set('calShowDone', e.target.checked); renderCalendar(); };
-calDlg.addEventListener('click', (e) => {
-  const task = e.target.closest('.cal-task');
-  if (task) { calDlg.close(); open(task.dataset.path, { line: Number(task.dataset.line) }); return; }
-  const cell = e.target.closest('[data-day]');
-  if (cell) { cal.sel = cell.dataset.day; renderCalendar(); }
+const calTask = (b) => cal.tasks.find((x) => x.path === b.dataset.path && x.line === Number(b.dataset.line));
+const calEvent = (b) => cal.events.find((e) => evKey(e) === b.dataset.ev);
+const dayPlus = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return ymd(d); };
+async function askDate(label, value) {
+  const v = await ask(`${label} (YYYY-MM-DD)`, value || ymd(new Date()));
+  if (v == null) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) { toast('Use a date like 2026-12-24'); return null; }
+  return v;
+}
+/** A task's menu in the calendar: the same things a board card offers (state, open, remove), plus its date. */
+function calTaskMenu(t, anchor) {
+  const states = [[' ', 'todo', 'To do'], ['/', 'doing', 'In progress'], ['x', 'done', 'Done'], ['-', 'cancelled', 'Cancelled']];
+  const due = t.due?.slice(0, 10);
+  showMenu(anchor, [
+    ...states.filter(([, s]) => s !== t.state).map(([ch, , name]) => ({ label: `Mark ${name.toLowerCase()}`, run: () => { t.state = states.find((x) => x[0] === ch)[1]; renderCalendar(); editCalItem(t, (text) => setTaskStateFiled(text, t.line, ch)); } })),
+    ...[['Due today', dayPlus(0)], ['Due tomorrow', dayPlus(1)], ['Due next week', dayPlus(7)]].filter(([, d]) => d !== due)
+      .map(([label, d]) => ({ label, run: () => setDueDate(t.path, t.line, d, t.due) })),
+    { label: 'Due on…', run: async () => { const d = await askDate('Due on', due); if (d) setDueDate(t.path, t.line, d, t.due); } },
+    { label: 'No due date', run: () => setDueDate(t.path, t.line, null, t.due) },
+    { label: 'Open in its note', run: () => open(t.path, { line: t.line }) },
+    { label: 'Remove', danger: true, run: async () => { await removeTask(t.path, t.line); setTimeout(() => loadCalendar({ events: false }), 700); } },
+  ]);
+}
+function calEventMenu(e, anchor) {
+  const day = evDay(e.start);
+  const move = (d) => moveEvent(e, d);
+  showMenu(anchor, [
+    ...(e.recurring ? [] : [...[['Move to today', dayPlus(0)], ['Move to tomorrow', dayPlus(1)]].filter(([, d]) => d !== day).map(([label, d]) => ({ label, run: () => move(d) })),
+      { label: 'Move to…', run: async () => { const d = await askDate('Move to', day); if (d) move(d); } },
+      { label: 'Rename…', run: async () => { const n = await ask('Event name', e.title); if (n) changeEventOn(e, { title: n }); } }]),
+    { label: 'Delete', danger: true, run: () => deleteEvent(e) },
+  ]);
+  if (e.recurring) toast('A repeating event: change it in your calendar app (Delete removes every occurrence)');
+}
+/** Shift an event to another day, keeping its times and length. */
+function moveEvent(e, day) {
+  if (e.recurring) return toast('Change repeating events in your calendar app');
+  const delta = Math.round((new Date(day + 'T12:00') - new Date(evDay(e.start) + 'T12:00')) / 86400000);
+  if (!delta) return;
+  const shift = (v) => (v.length === 10 ? dayPlus(delta, new Date(v + 'T12:00')) : new Date(new Date(v).getTime() + delta * 86400000).toISOString());
+  changeEventOn(e, { start: shift(e.start), end: shift(e.end), allDay: e.allDay });
+}
+async function changeEventOn(e, patch) {
+  const was = { ...e };
+  Object.assign(e, patch);
+  renderCalendar();
+  try {
+    const r = await api('PUT', '/api/calendar/events', { account: e.account, href: e.href, ...patch });
+    if (r) Object.assign(e, { etag: r.etag, start: r.start, end: r.end, title: r.title });
+  } catch (err) { Object.assign(e, was); toast(err.message); }
+  renderCalendar();
+}
+async function deleteEvent(e) {
+  if (!confirm(`Delete “${e.title || 'this event'}”${e.recurring ? ' and every time it repeats' : ''} from your calendar?`)) return;
+  try {
+    await api('DELETE', `/api/calendar/events?account=${enc(e.account)}&href=${enc(e.href)}`);
+    cal.events = cal.events.filter((x) => x.href !== e.href || x.account !== e.account);
+    renderCalendar();
+    toast('Event deleted');
+  } catch (err) { toast(err.message); }
+}
+
+// ---- + New: a task (a checklist item with a due date, in a note) or an event (in an events calendar)
+const calNew = { dlg: $('#dlg-cal-new'), kind: 'task' };
+function setNewKind(kind) {
+  calNew.kind = kind;
+  calNew.dlg.dataset.kind = kind;
+  calNew.dlg.querySelectorAll('#cal-new-kind button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
+  $('#cal-new-title').textContent = kind === 'event' ? 'New event' : 'New task';
+  $('#cal-new-ok').textContent = kind === 'event' ? 'Add event' : 'Add task';
+  const allDay = $('#cal-new-allday').checked;
+  $('#cal-new-time').disabled = kind === 'event' && allDay;
+  $('#cal-new-end').disabled = allDay;
+  $('#cal-new-msg').textContent = '';
+}
+function openCalNew(day = cal.sel, kind = store.get('calNewKind', 'task')) {
+  const evs = eventAccounts();
+  if (!evs.length) kind = 'task';
+  $('#cal-new-kind').hidden = !evs.length;
+  $('#cal-new-name').value = '';
+  $('#cal-new-date').value = day || ymd(new Date());
+  $('#cal-new-time').value = ''; $('#cal-new-end').value = '';
+  $('#cal-new-allday').checked = true;
+  $('#cal-notes').innerHTML = S.files.filter((f) => !isTemplate(f.path)).map((f) => `<option value="${esc(f.path.replace(/\.md$/i, ''))}">`).join('');
+  const accts = (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl && (a.itemTags || []).length);
+  const defNote = cal.note || store.get('calNewNote', '') || (S.config?.accounts?.[0]?.inboxFile) || 'Inbox.md';
+  $('#cal-new-note').value = defNote.replace(/\.md$/i, '');
+  const sync = $('#cal-new-sync');
+  sync.closest('label').hidden = !accts.length;
+  sync.innerHTML = `<option value="">Don't sync</option>` + accts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} (#${esc(a.itemTags[0])})</option>`).join('');
+  sync.value = cal.account && cal.account !== '-' && accts.some((a) => a.id === cal.account) ? cal.account : store.get('calNewSync', '');
+  if (![...sync.options].some((o) => o.value === sync.value)) sync.value = '';
+  $('#cal-new-cal').innerHTML = evs.map((a) => `<option value="${esc(a.id)}">${esc(a.eventsName || a.name)}</option>`).join('');
+  $('#cal-new-cal').value = cal.account && evs.some((a) => a.id === cal.account) ? cal.account : store.get('calNewCal', evs[0]?.id || '');
+  if (!$('#cal-new-cal').value && evs[0]) $('#cal-new-cal').value = evs[0].id;
+  setNewKind(kind);
+  calNew.dlg.showModal();
+  $('#cal-new-name').focus();
+}
+$('#cal-new-kind').addEventListener('click', (e) => { const b = e.target.closest('button[data-kind]'); if (b) { setNewKind(b.dataset.kind); store.set('calNewKind', b.dataset.kind); } });
+$('#cal-new-allday').onchange = () => setNewKind(calNew.kind);
+$('#cal-new-time').addEventListener('input', () => { if (calNew.kind === 'event' && $('#cal-new-time').value) { $('#cal-new-allday').checked = false; setNewKind('event'); } });
+$('#cal-new-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = $('#cal-new-name').value.replace(/\s+/g, ' ').trim();
+  const day = $('#cal-new-date').value, time = $('#cal-new-time').value;
+  if (!title || !day) return;
+  const msg = $('#cal-new-msg');
+  msg.textContent = '';
+  $('#cal-new-ok').disabled = true;
+  try {
+    if (calNew.kind === 'event') {
+      const account = $('#cal-new-cal').value;
+      const allDay = $('#cal-new-allday').checked || !time;
+      let start = day, end = '';
+      if (!allDay) {
+        start = new Date(`${day}T${time}`).toISOString();
+        const endT = $('#cal-new-end').value;
+        end = endT ? new Date(`${day}T${endT}`).toISOString() : new Date(new Date(`${day}T${time}`).getTime() + 3600000).toISOString();
+        if (end <= start) end = new Date(new Date(end).getTime() + 86400000).toISOString(); // ends after midnight
+      }
+      const ev = await api('POST', '/api/calendar/events', { account, title, start, end, allDay });
+      store.set('calNewCal', account);
+      if (ev) cal.events.push(ev);
+      toast(`Added “${title}” to ${eventAccounts().find((a) => a.id === account)?.eventsName || 'your calendar'}`);
+    } else {
+      let note = $('#cal-new-note').value.trim().replace(/^\/+/, '') || 'Inbox';
+      if (!/\.md$/i.test(note)) note += '.md';
+      const existing = S.files.find((f) => f.path.toLowerCase() === note.toLowerCase());
+      const acct = (S.config?.accounts || []).find((a) => a.id === $('#cal-new-sync').value);
+      const tag = acct && !new RegExp(`(^|\\s)#${acct.itemTags[0]}(\\s|$)`, 'i').test(title) ? ` #${acct.itemTags[0]}` : '';
+      const line = `- [ ] ${title}${tag} 📅 ${day}${time ? ' ' + time : ''}`;
+      if (existing) await editBoard(existing.path, (text) => kanbanInsert(text, null, line).text);
+      else { await api('POST', '/api/file', { path: note, content: line + '\n' }); await loadTree(); }
+      store.set('calNewNote', existing ? existing.path : note);
+      store.set('calNewSync', $('#cal-new-sync').value);
+      toast(`Added “${title}” to ${basename(existing ? existing.path : note)}`);
+      if (acct) scheduleSync(1500);
+    }
+    cal.sel = day;
+    const d = new Date(day + 'T12:00');
+    if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) { cal.month = new Date(d.getFullYear(), d.getMonth(), 1); loadEvents(); }
+    calNew.dlg.close();
+    setTimeout(() => loadCalendar({ events: false }), 500);
+  } catch (err) { msg.textContent = err.message; }
+  finally { $('#cal-new-ok').disabled = false; }
 });
-calDlg.addEventListener('keydown', (e) => {
-  if (!cal.sel || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || e.target.closest('input, .cal-task')) return;
+
+$('#btn-calendar').onclick = () => openCalendar({ note: null });
+const calMonth = (n) => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + n, 1); renderCalendar(); loadEvents(); };
+$('#cal-prev').onclick = () => calMonth(-1);
+$('#cal-next').onclick = () => calMonth(1);
+$('#cal-today').onclick = () => { const n = new Date(); cal.month = new Date(n.getFullYear(), n.getMonth(), 1); cal.sel = ymd(n); renderCalendar(); loadEvents(); };
+$('#cal-show-done').onchange = (e) => { store.set('calShowDone', e.target.checked); renderCalendar(); };
+$('#cal-show-events').onchange = (e) => { store.set('calShowEvents', e.target.checked); renderCalendar(); };
+$('#cal-account').onchange = (e) => { cal.account = e.target.value; renderCalFilters(); renderCalendar(); };
+$('#cal-new').onclick = () => openCalNew();
+// The note filter: search the notes that have dated tasks.
+$('#cal-note').onclick = (e) => {
+  const withDates = [...new Set(cal.tasks.filter((t) => t.due).map((t) => t.path))].sort(cmp);
+  searchMenu(e.currentTarget, 'Search notes', (q) => {
+    const lq = q.toLowerCase();
+    const list = withDates.filter((p) => p.toLowerCase().includes(lq)).slice(0, 50).map((p) => ({ label: basename(p), sub: dirname(p) || '', run: () => { cal.note = p; renderCalFilters(); renderCalendar(); } }));
+    return cal.note ? [{ label: 'All notes', sub: 'every dated task', run: () => { cal.note = null; renderCalFilters(); renderCalendar(); } }, ...list] : list;
+  });
+};
+calView.addEventListener('click', (e) => {
+  const add = e.target.closest('.cal-add');
+  if (add) { openCalNew(add.dataset.day); return; }
+  const task = e.target.closest('.cal-task');
+  if (task) { open(task.dataset.path, { line: Number(task.dataset.line) }); return; }
+  const ev = e.target.closest('.cal-event');
+  if (ev) { const x = calEvent(ev); const day = ev.closest('[data-day]')?.dataset.day; if (x && day) { cal.sel = day; renderCalendar(); } return; }
+  const cell = e.target.closest('[data-day]');
+  if (cell && cell.closest('#cal-grid')) { cal.sel = cell.dataset.day; renderCalendar(); }
+});
+calView.addEventListener('dblclick', (e) => {
+  const cell = e.target.closest('.cal-cell');
+  if (cell && !e.target.closest('.cal-task, .cal-event, .cal-more')) openCalNew(cell.dataset.day);
+});
+calView.addEventListener('contextmenu', (e) => {
+  const task = e.target.closest('.cal-task'), ev = e.target.closest('.cal-event');
+  if (task) { const t = calTask(task); if (t) { e.preventDefault(); calTaskMenu(t, atPointer(e)); } return; }
+  if (ev) { const x = calEvent(ev); if (x) { e.preventDefault(); calEventMenu(x, atPointer(e)); } return; }
+  const cell = e.target.closest('.cal-cell');
+  if (cell) {
+    e.preventDefault();
+    cal.sel = cell.dataset.day; renderCalendar();
+    showMenu(atPointer(e), [
+      { label: 'New task on this day', run: () => openCalNew(cell.dataset.day, 'task') },
+      ...(eventAccounts().length ? [{ label: 'New event on this day', run: () => openCalNew(cell.dataset.day, 'event') }] : []),
+    ]);
+  }
+});
+calView.addEventListener('keydown', (e) => {
+  if (!cal.sel || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || e.target.closest('input, select, .cal-task, .cal-event')) return;
   e.preventDefault();
   const d = new Date(cal.sel + 'T12:00');
   d.setDate(d.getDate() + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 })[e.key]);
   cal.sel = ymd(d);
-  if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) cal.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) { cal.month = new Date(d.getFullYear(), d.getMonth(), 1); loadEvents(); }
   renderCalendar();
 });
-calDlg.addEventListener('dragstart', (e) => {
-  const t = e.target.closest?.('.cal-task');
-  if (!t) return;
-  cal.drag = { path: t.dataset.path, line: Number(t.dataset.line), due: t.dataset.due };
-  e.dataTransfer.setData('text/plain', t.textContent);
+calView.addEventListener('dragstart', (e) => {
+  const t = e.target.closest?.('.cal-task'), ev = e.target.closest?.('.cal-event');
+  if (t) cal.drag = { path: t.dataset.path, line: Number(t.dataset.line), due: t.dataset.due };
+  else if (ev) cal.drag = { ev: ev.dataset.ev };
+  else return;
+  e.dataTransfer.setData('text/plain', (t || ev).textContent);
   e.dataTransfer.effectAllowed = 'move';
-  t.classList.add('dragging');
+  (t || ev).classList.add('dragging');
 });
-calDlg.addEventListener('dragend', () => { cal.drag = null; calDlg.querySelectorAll('.dragging, .drop').forEach((x) => x.classList.remove('dragging', 'drop')); });
-calDlg.addEventListener('dragover', (e) => {
+calView.addEventListener('dragend', () => { cal.drag = null; calView.querySelectorAll('.dragging, .drop').forEach((x) => x.classList.remove('dragging', 'drop')); });
+calView.addEventListener('dragover', (e) => {
   const cell = e.target.closest?.('.cal-cell, .cal-day');
   if (!cell || !cal.drag) return;
   e.preventDefault();
-  calDlg.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop'));
+  calView.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop'));
   cell.classList.add('drop');
 });
-calDlg.addEventListener('drop', (e) => {
+calView.addEventListener('drop', (e) => {
   const cell = e.target.closest?.('.cal-cell, .cal-day');
   if (!cell || !cal.drag) return;
   e.preventDefault();
   const day = cell.dataset.day || cal.sel;
-  const { path, line, due } = cal.drag;
+  const drag = cal.drag;
   cal.drag = null;
+  if (drag.ev) { const x = cal.events.find((v) => evKey(v) === drag.ev); if (x) { cal.sel = day; moveEvent(x, day); } return; }
+  const { path, line, due } = drag;
   if (due.slice(0, 10) === day) return;
   // Shown at once; the note is changed (and synced) behind it.
   const t = cal.tasks.find((x) => x.path === path && x.line === line);
@@ -4274,6 +4688,8 @@ calDlg.addEventListener('drop', (e) => {
   renderCalendar();
   setDueDate(path, line, day, due);
 });
+// Back in the calendar after editing a note: fresh tasks.
+addEventListener('focus', () => { if (S.mode === 'calendar') loadCalendar({ events: false }); });
 // The sidebar's Calendar link counts overdue tasks: at start, then every few minutes.
 const refreshCalCount = () => api('GET', '/api/tasks/all').then(updateCalCount, () => {});
 setTimeout(refreshCalCount, 3000);
@@ -4774,4 +5190,5 @@ async function boot() {
   checkForUpdate();
   if (syncConfigured()) setTimeout(() => runSync(), 1500);
 }
+window.tickmarkStarted = true; // every file loaded and ran: theme.js's start-up check is satisfied
 boot();

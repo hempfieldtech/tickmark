@@ -13,7 +13,11 @@ Tickmark is a markdown notes app whose checklists can sync both ways with a CalD
 - [ ] Try a theme: Settings (the gear) → Appearance
 - [ ] Turn on Vim mode or line numbers in Settings → Editor
 - [ ] Open the ⋯ menu for this note's history, properties and templates
+- [ ] Open **Calendar** in the sidebar: tasks by due date. Drag one to another day, right-click it to change its state, or use + New
+- [ ] Open [[Projects/Launch board]]: a note shown as a kanban board. Drag cards between columns, right-click one for more
+- [ ] Open [[Today]]: its tasks file themselves under due-date headings (`due-headers` in its properties)
+- [ ] Right-click a note or folder in the sidebar
 
 ## Links
 
-Wikilinks like [[Projects/Garden plan]] open other notes, and typing `[[` suggests them. The bottom of each note lists the notes that link to it.
+Wikilinks like [[Projects/Garden plan]] open other notes, and typing `[[` suggests them. Add `#` for a heading: [[Tasks and states#Sub-items]] (typing `[[Note#` suggests its headings). A template variable in a link stands for its value, so `[[{{date}}]]` is a link to today's daily note: [[{{date}}]]. The bottom of each note lists the notes that link to it.

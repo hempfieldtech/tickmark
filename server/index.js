@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { VaultError } from './vault.js';
 import net from 'node:net';
 import { CalDAV, CalDAVError, destinationPolicy, refusePrivate } from './caldav.js';
+import { eventsFromICS, buildEvent, changeEvent } from './events.js';
 import { Workspace } from './workspace.js';
 import { UserStore, Sessions, LoginLimiter, AuthError, normName } from './users.js';
 import { OIDC, OIDCError } from './oidc.js';
@@ -246,6 +247,22 @@ function themedManifest(src, q) {
   m.background_color = m.theme_color = bg;
   return JSON.stringify(m, null, 2);
 }
+/** The account an event belongs to; it must have an events calendar. */
+function eventsAccount(ws, id) {
+  const a = ws.config.account(String(id || ''));
+  if (!a || !a.url || !a.eventsUrl) throw Object.assign(new Error('That account has no events calendar (Settings → CalDAV accounts)'), { status: 400 });
+  return a;
+}
+/** An event's URL from its href: only inside that account's events calendar. */
+function eventUrl(a, href) {
+  const base = new URL(a.eventsUrl.replace(/\/?$/, '/'));
+  let url;
+  try { url = new URL(String(href || ''), base); } catch { url = null; }
+  if (!url || url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || !/\.ics$/i.test(url.pathname)) throw Object.assign(new Error('Not an event in that calendar'), { status: 400 });
+  return url.href;
+}
+/** `from './x.js'` and `import('./x.js')` → `…/x.js?v=<build>`. */
+const versionImports = (src) => src.replace(/(\bfrom\s*|\bimport\s*\(\s*|^import\s*)(['"])(\.{1,2}\/[^'"?\n]+\.js)\2/gm, `$1$2$3?v=${BUILD}$2`);
 function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return json(res, 400, { error: 'Bad path' }); }
@@ -275,6 +292,15 @@ function serveStatic(req, res, pathname) {
   }
   const abs = path.resolve(PUBLIC, '.' + rel);
   if (!abs.startsWith(PUBLIC + path.sep)) return json(res, 403, { error: 'Forbidden' });
+  // A module's imports carry the build too, so one build's files only ever load each other: an old
+  // cached app.js can't pull in newer shared modules (or the reverse) and fail to start after an update.
+  if (rel.endsWith('.js') && !rel.startsWith('/vendor/')) {
+    return fs.readFile(abs, 'utf8', (err, src) => {
+      if (err) return json(res, 404, { error: 'Not found' });
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      res.end(versionImports(src));
+    });
+  }
   fs.stat(abs, (err, st) => {
     if (err || !st.isFile()) return json(res, 404, { error: 'Not found' });
     res.writeHead(200, {
@@ -570,7 +596,7 @@ const routes = {
       username: body.username ?? saved?.username,
       password: body.password || savedPassword(saved, body.url || saved?.url),
     });
-    return { calendars: await client.discover() };
+    return { calendars: await client.discover(body.kind === 'VEVENT' ? 'VEVENT' : 'VTODO') };
   },
   'POST /api/caldav/calendars': async ({ ws, user }, q, body) => {
     const saved = body.accountId ? ws.config.account(body.accountId) : null;
@@ -581,6 +607,40 @@ const routes = {
       password: body.password || savedPassword(saved, body.url || saved?.url),
     });
     return await client.createCalendar(body.name);
+  },
+  // ---- calendar events (VEVENT) in each account's events calendar: see server/events.js
+  'GET /api/calendar/events': async ({ ws, user }, q) => {
+    const from = new Date(q.get('from') || ''), to = new Date(q.get('to') || '');
+    if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || to - from > 100 * 86400000) throw Object.assign(new Error('Bad date range'), { status: 400 });
+    const accounts = ws.config.get().accounts.filter((a) => a.url && a.eventsUrl);
+    const events = [], errors = [];
+    await Promise.all(accounts.map(async (a) => {
+      try {
+        for (const o of await new CalDAV({ ...a, owner: user?.name ?? null }).listEvents(a.eventsUrl, from, to)) events.push(...eventsFromICS(o.ics, { href: o.href, etag: o.etag, account: a.id }));
+      } catch (e) { errors.push({ account: a.id, name: a.name, error: e.message }); }
+    }));
+    return { events, errors, calendars: accounts.map((a) => ({ account: a.id, name: a.name, calendar: a.eventsName || a.name })) };
+  },
+  'POST /api/calendar/events': async ({ ws, user }, q, body) => {
+    const a = eventsAccount(ws, body.account);
+    const { uid, ics } = buildEvent(body);
+    const url = new URL(encodeURIComponent(uid) + '.ics', a.eventsUrl.replace(/\/?$/, '/')).href;
+    const { etag } = await new CalDAV({ ...a, owner: user?.name ?? null }).put(url, ics, { create: true });
+    return eventsFromICS(ics, { href: new URL(url).pathname, etag, account: a.id })[0];
+  },
+  'PUT /api/calendar/events': async ({ ws, user }, q, body) => {
+    const a = eventsAccount(ws, body.account);
+    const url = eventUrl(a, body.href);
+    const client = new CalDAV({ ...a, owner: user?.name ?? null });
+    const cur = await client.get(url);
+    const ics = changeEvent(cur.ics, body);
+    const { etag } = await client.put(url, ics, { etag: cur.etag || undefined });
+    return eventsFromICS(ics, { href: body.href, etag, account: a.id })[0];
+  },
+  'DELETE /api/calendar/events': async ({ ws, user }, q) => {
+    const a = eventsAccount(ws, q.get('account'));
+    await new CalDAV({ ...a, owner: user?.name ?? null }).delete(eventUrl(a, q.get('href')));
+    return { ok: true };
   },
   // ---- recently deleted synced tasks (kept 30 days)
   'GET /api/deleted': ({ ws }) => {

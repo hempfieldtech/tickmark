@@ -329,12 +329,12 @@ export class CalDAV {
   }
 
   /** Find calendars that can hold todos, starting from any URL (server root, principal, home or calendar). */
-  async discover() {
+  async discover(kind = 'VTODO') {
     const { home, calendar } = await this.findHome();
-    if (calendar) return [calendar];
+    if (calendar) return calendar.components.length && !calendar.components.includes(kind) ? [] : [calendar];
     const list = await this.propfind(home,
       '<d:resourcetype/><d:displayname/><c:supported-calendar-component-set/><ic:calendar-color/>', 1);
-    return list.map((r) => this.describe(r)).filter(Boolean);
+    return list.map((r) => this.describe(r, kind)).filter(Boolean);
   }
 
   /**
@@ -370,7 +370,7 @@ export class CalDAV {
     });
     const me = first[0];
     if (me && find(find(me.props, 'resourcetype') || { children: [] }, 'calendar')) {
-      const calendar = this.describe(me);
+      const calendar = this.describe(me, null);
       if (calendar) return { calendar };
     }
     let home = me && text(find(find(me.props, 'calendar-home-set') || { children: [] }, 'href'));
@@ -388,13 +388,13 @@ export class CalDAV {
     return { home: new URL(home, start).href };
   }
 
-  describe(r) {
+  /** A calendar from a PROPFIND response, if it can hold `kind` (VTODO or VEVENT; null: any). */
+  describe(r, kind = 'VTODO') {
     const rt = find(r.props, 'resourcetype');
     if (!rt || !find(rt, 'calendar')) return null;
     const set = find(r.props, 'supported-calendar-component-set');
     const comps = set ? findAll(set, 'comp').map((c) => (c.attrs.name || '').toUpperCase()) : [];
-    const todos = comps.length === 0 || comps.includes('VTODO');
-    if (!todos) return null;
+    if (kind && comps.length && !comps.includes(kind)) return null;
     return {
       url: r.url,
       name: text(find(r.props, 'displayname')) || decodeURIComponent(r.url.replace(/\/$/, '').split('/').pop()),
@@ -413,6 +413,26 @@ export class CalDAV {
     return this.responses(r.text, r.url)
       .map((x) => ({ href: x.href, url: x.url, etag: text(find(x.props, 'getetag')), ics: text(find(x.props, 'calendar-data')) }))
       .filter((x) => x.ics);
+  }
+
+  /** Events overlapping [start, end) (Date objects), recurring ones expanded by the server when it can:
+   * [{ href, url, etag, ics }]. */
+  async listEvents(calUrl, start, end) {
+    const z = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const range = `start="${z(start)}" end="${z(end)}"`;
+    const r = await this.request('REPORT', calUrl, {
+      depth: 1,
+      body: `<?xml version="1.0" encoding="utf-8"?><c:calendar-query ${NS}><d:prop><d:getetag/><c:calendar-data><c:expand ${range}/></c:calendar-data></d:prop>` +
+        `<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range ${range}/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`,
+    });
+    return this.responses(r.text, r.url)
+      .map((x) => ({ href: x.href, url: x.url, etag: text(find(x.props, 'getetag')), ics: text(find(x.props, 'calendar-data')) }))
+      .filter((x) => x.ics);
+  }
+
+  async get(url) {
+    const r = await this.request('GET', url, { ok: [200] });
+    return { ics: r.text, etag: r.headers.get('etag') || null };
   }
 
   async put(url, ics, { etag, create } = {}) {

@@ -101,6 +101,28 @@
           <article id="preview" class="md"></article>
           <div id="backlinks"></div>
         </div>
+        <section id="cal-view" class="cal-view" hidden aria-labelledby="cal-title">
+          <header class="cal-head">
+            <div class="cal-nav">
+              <button type="button" class="icon-btn" id="cal-prev" aria-label="Previous month" title="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+              <h3 id="cal-title">Calendar</h3>
+              <button type="button" class="icon-btn" id="cal-next" aria-label="Next month" title="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button type="button" class="btn" id="cal-today">Today</button>
+            </div>
+            <div class="cal-tools">
+              <button type="button" class="btn cal-filter" id="cal-note" title="Show one note's tasks"><span>All notes</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+              <select id="cal-account" class="cal-filter" aria-label="Which tasks" title="Show the tasks of one CalDAV connection"></select>
+              <label class="check cal-done"><input type="checkbox" id="cal-show-done"> Finished</label>
+              <label class="check cal-done" id="cal-events-wrap" hidden><input type="checkbox" id="cal-show-events" checked> Events</label>
+              <button type="button" class="btn primary" id="cal-new" title="New task or event (on the selected day)">+ New</button>
+            </div>
+          </header>
+          <p class="cal-banner" id="cal-banner" hidden></p>
+          <div class="cal-body">
+            <div class="cal-grid" id="cal-grid" role="grid"></div>
+            <section class="cal-day" id="cal-day" aria-live="polite"></section>
+          </div>
+        </section>
       </section>
       <footer id="word-count" aria-live="off" hidden>
         <span id="vim-mode" hidden></span>
@@ -119,7 +141,7 @@
           <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <div class="props-body">
-        <p class="note">The note's frontmatter. Nothing changes until you press Save. Lists are comma-separated. Pick one of Tickmark's own properties for a row, or “Your own…” to name it yourself.</p>
+        <p class="note">The note's frontmatter. Nothing changes until you press Save. Lists are comma-separated. Click a row's name to search Tickmark's own properties, or type a name of your own.</p>
         <div id="props-rows"></div>
         <div><button type="button" id="btn-props-add" class="btn">+ Add property</button></div>
       </div>
@@ -467,6 +489,8 @@
         <label class="grow">Task list <select data-f="calendarUrl"><option value="">— find calendars first —</option></select></label>
         <button type="button" data-act="discover" class="btn">Find calendars</button>
       </div>
+      <label>Events calendar <span class="note">(optional: its events show in the Calendar, which can add them too)</span>
+        <select data-f="eventsUrl"><option value="">None</option></select></label>
       <p class="note" data-f="msg"></p>
       <div class="row">
         <label>Item tags <input data-f="itemTags" placeholder="task"></label>
@@ -514,22 +538,39 @@
     </div>
   </dialog>
 
-  <dialog id="dlg-calendar" class="dlg cal-dlg" aria-labelledby="cal-title">
-    <header class="set-head cal-head">
-      <div class="cal-nav">
-        <button type="button" class="icon-btn" id="cal-prev" aria-label="Previous month" title="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <h3 id="cal-title">Calendar</h3>
-        <button type="button" class="icon-btn" id="cal-next" aria-label="Next month" title="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-        <button type="button" class="btn" id="cal-today">Today</button>
+  <dialog id="dlg-cal-new" class="dlg cal-new-dlg" aria-labelledby="cal-new-title">
+    <form method="dialog" id="cal-new-form">
+      <header class="set-head">
+        <h3 id="cal-new-title">New</h3>
+        <div class="seg" role="radiogroup" aria-label="What to add" id="cal-new-kind">
+          <button type="button" data-kind="task" aria-checked="true" role="radio">Task</button>
+          <button type="button" data-kind="event" aria-checked="false" role="radio">Event</button>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <div class="set-body cal-new-body">
+        <label>Title <input id="cal-new-name" required autocomplete="off" spellcheck="true"></label>
+        <div class="row">
+          <label>Day <input id="cal-new-date" type="date" required></label>
+          <label class="ev-only check cal-allday"><input id="cal-new-allday" type="checkbox"> All day</label>
+        </div>
+        <div class="row">
+          <label><span class="task-only">Time <span class="note">(optional)</span></span><span class="ev-only">Starts</span> <input id="cal-new-time" type="time"></label>
+          <label class="ev-only">Ends <input id="cal-new-end" type="time"></label>
+        </div>
+        <label class="task-only">In note <input id="cal-new-note" list="cal-notes" autocomplete="off" spellcheck="false" placeholder="Inbox"></label>
+        <datalist id="cal-notes"></datalist>
+        <label class="task-only">Sync with <select id="cal-new-sync"></select></label>
+        <label class="ev-only">Calendar <select id="cal-new-cal"></select></label>
+        <p class="note err" id="cal-new-msg"></p>
       </div>
-      <label class="check cal-done"><input type="checkbox" id="cal-show-done"> Show finished</label>
-      <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
-        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </header>
-    <div class="cal-body">
-      <div class="cal-grid" id="cal-grid" role="grid"></div>
-      <section class="cal-day" id="cal-day" aria-live="polite"></section>
-    </div>
+      <footer class="props-foot">
+        <span class="note"></span>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="cal-new-ok">Add</button>
+      </footer>
+    </form>
   </dialog>
 
   <dialog id="dlg-attach" class="dlg deleted-dlg" aria-labelledby="attach-title">

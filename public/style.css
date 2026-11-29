@@ -253,14 +253,15 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 /* On a phone it's just a dot at the far right: green when up to date, blinking yellow while syncing,
    red when something's wrong (a sync error or an unreachable server). Tap it to sync now. */
 @media (max-width: 760px) {
-  #word-count #wc-sync:is(.ok, .syncing, .error) { display: flex; padding: 6px; margin: -4px -6px -4px auto; }
+  /* pinned to the bar's right edge (the bar keeps room for it), so it never wraps or drifts left */
+  #word-count { position: relative; }
+  #word-count:has(> #wc-sync:is(.ok, .syncing, .error)) { padding-right: 34px; }
+  #word-count #wc-sync:is(.ok, .syncing, .error) { display: flex; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); margin: 0; padding: 6px; }
   #word-count #wc-sync .label { display: none; }
-  #word-count #wc-sync.nofit { display: none; }
   #word-count #wc-sync .dot { width: 10px; height: 10px; }
   #word-count #wc-sync.ok .dot { background: #22a55b; }
   #word-count #wc-sync.syncing .dot { background: #e0b100; animation: blink 1s infinite ease-in-out; }
   #word-count #wc-sync.error .dot { background: var(--danger); box-shadow: none; }
-  #word-count #wc-share + #wc-sync, #word-count #wc-share:not([hidden]) ~ #wc-sync { margin-left: 0; }
 }
 @keyframes blink { 50% { opacity: .2; } }
 #app.zen #word-count #wc-sync { display: none; }
@@ -723,8 +724,13 @@ details.card[open] summary { margin-bottom: 4px; }
 .prop-row input:focus, .prop-row textarea:focus { border-color: var(--accent); }
 .prop-row .prop-key { font-weight: 600; }
 .prop-k { display: grid; gap: 4px; min-width: 0; }
-.prop-row select { width: 100%; min-width: 0; padding: 6px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-weight: 600; outline: none; }
-.prop-row select:focus { border-color: var(--accent); }
+.prop-row .prop-pick { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0; padding: 6px 6px 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-weight: 600; outline: none; text-align: left; }
+.prop-row .prop-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prop-row .prop-pick.empty span { color: var(--muted); font-weight: 400; }
+.prop-row .prop-pick svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; color: var(--muted); }
+.prop-row .prop-pick:focus { border-color: var(--accent); }
+.menu-pick-list button small { display: block; font-size: 11px; color: var(--muted); white-space: normal; }
+.menu-pick-list button:disabled { opacity: .5; cursor: default; background: none; }
 .prop-row .prop-kind:empty { display: none; }
 .prop-row .prop-kind { grid-column: 2; font-size: 11px; color: var(--muted); margin-top: -4px; }
 .props-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -961,7 +967,6 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-board > .kb-col:last-child .kb-resize { right: -2px; width: 6px; }
 .kb-col[data-ch="archived"] { opacity: .8; }
 .kb-col[data-ch="archived"] .kb-title { color: var(--muted); }
-.tplvar { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 .3em; border-bottom: 1px dashed currentColor; cursor: help; }
 .kb-title code { font: .9em var(--mono); background: var(--code-bg); padding: 0 .3em; border-radius: 4px; }
 /* a note shown as a board (frontmatter `kanban: true`) */
 .board-note { display: block; }
@@ -982,6 +987,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-col[data-ch="x"] .kb-title, .kb-col[data-ch="-"] .kb-title { color: var(--muted); }
 .kb-col[data-ch="-"] .kb-title { text-decoration: line-through; }
 .kb-top { display: flex; gap: 6px; align-items: flex-start; }
+.kb-top .sync-mark { margin: 1px 0 0; flex: none; vertical-align: 0; }
+.kb-top .sync-mark svg { width: 13px; height: 13px; }
 .kb-title { flex: 1; min-width: 0; overflow-wrap: break-word; cursor: pointer; }
 .kb-title:hover { color: var(--accent); }
 .kb-more { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; border-radius: 4px; }
@@ -1013,9 +1020,45 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .filter-banner .link-btn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-weight: 600; }
 
 /* Calendar (sidebar → Calendar): tasks by due date, across all notes */
-.dlg.cal-dlg { width: min(1100px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 32px)); max-height: none; overflow: hidden; }
-.cal-dlg[open] { display: flex; flex-direction: column; }
-.cal-head { gap: 10px; flex-wrap: wrap; }
+/* The Calendar fills the editor area (sidebar → Calendar, or ⋯ → Calendar… for one note). */
+.cal-view { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg); }
+.cal-view[hidden] { display: none; }
+#app.mode-calendar #topbar .seg, #app.mode-calendar #save-state { display: none; }
+.side-link.active { background: var(--accent-soft); color: var(--accent); }
+.cal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.cal-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cal-tools .check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cal-filter { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.cal-filter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-filter svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; color: var(--muted); }
+.cal-filter.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+#cal-new { padding: 4px 12px; }
+.cal-banner { margin: 0; padding: 6px 14px; font-size: 12.5px; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--bg)); border-bottom: 1px solid var(--line); }
+.cal-event { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; border: 0; background: color-mix(in srgb, var(--hl-fn, var(--accent)) 16%, var(--surface)); color: var(--text); border-radius: 4px; padding: 2px 5px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.cal-event[draggable="true"] { cursor: grab; }
+.cal-event.allday { background: color-mix(in srgb, var(--hl-fn, var(--accent)) 30%, var(--surface)); font-weight: 550; }
+.cal-event.cancelled .t { text-decoration: line-through; color: var(--muted); }
+.cal-event .ev-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hl-fn, var(--accent)); flex: none; }
+.cal-event .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-event .cal-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
+.cal-event .ev-rep { font-size: 10px; }
+.cal-event.dragging { opacity: .4; }
+.cal-task .sync-mark { margin: 0; flex: none; vertical-align: 0; }
+.cal-task .sync-mark svg { width: 11px; height: 11px; display: block; }
+.cal-list .cal-event { font-size: 13px; padding: 5px 8px; flex-wrap: wrap; }
+.cal-list .cal-event .t { white-space: normal; }
+.cal-list + .cal-list { margin-top: 8px; }
+.cal-add { display: block; width: 100%; margin-top: 12px; }
+.cal-dots i.event { background: var(--hl-fn, var(--accent)); }
+.cal-new-dlg { width: min(460px, calc(100vw - 32px)); }
+.cal-new-dlg .set-head .seg { margin-left: auto; margin-right: 6px; }
+.cal-new-dlg .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.cal-new-body { display: grid; gap: 10px; }
+.cal-new-body .row { display: flex; gap: 10px; align-items: flex-end; }
+.cal-new-body .row > label { flex: 1; }
+.cal-new-body label.cal-allday { flex: 0 0 auto; padding-bottom: 8px; }
+.cal-new-dlg:not([data-kind="event"]) .ev-only, .cal-new-dlg[data-kind="event"] .task-only { display: none !important; }
+.cal-new-body .note.err:empty { display: none; }
 .cal-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .cal-nav h3 { min-width: 9.5em; text-align: center; margin: 0 4px; white-space: nowrap; }
 .cal-nav .btn { margin-left: 8px; padding: 4px 12px; }
@@ -1053,7 +1096,10 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-list .cal-task .t { white-space: normal; }
 .cal-in { flex-basis: 100%; padding-left: 16px; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 760px) {
-  .dlg.cal-dlg { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; border: 0; }
+  .cal-head { padding: 6px 8px; }
+  .cal-tools { gap: 6px; width: 100%; }
+  .cal-filter { max-width: 40vw; }
+  #cal-new { margin-left: auto; }
   .cal-nav h3 { min-width: 5.5em; font-size: 15px; }
   .cal-nav .btn { margin-left: 4px; }
   .cal-head { gap: 4px; padding-left: 8px; }

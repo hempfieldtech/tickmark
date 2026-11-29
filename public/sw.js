@@ -2,6 +2,7 @@
 // - App files are cached when it installs (the server fills in SHELL with every file under public/),
 //   and the cache is named after the build, so a new version replaces it.
 // - Files the page asks for as …?v=<build> never change for that build: served from the cache first.
+//   The server stamps module imports with the build too, so one build's files only load each other.
 // - Everything else is network-first, falling back to the cache when offline; a page load waits at
 //   most a few seconds for a slow network before showing the cached app.
 const CACHE = 'tickmark-v34';

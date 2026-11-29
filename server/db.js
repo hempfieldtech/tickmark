@@ -119,9 +119,14 @@ export class Index {
   /** Every checklist item in the vault (not templates), with its state from the checkbox: todo, doing, done or cancelled. */
   allTasks(limit = 5000) {
     const state = { ' ': 'todo', '/': 'doing', x: 'done', X: 'done', '-': 'cancelled' };
-    return this.db.prepare("SELECT path, line, title, due, priority, synced, raw FROM tasks WHERE path NOT LIKE 'Templates/%' ORDER BY path COLLATE NOCASE, line LIMIT ?")
+    // account: the CalDAV account an item is linked to (after its first sync), from the sync state.
+    return this.db.prepare(`SELECT t.path, t.line, t.title, t.due, t.priority, t.synced, t.raw, t.block_id,
+        (SELECT s.account FROM sync_states s WHERE s.block_id = t.block_id AND t.block_id IS NOT NULL LIMIT 1) AS account
+      FROM tasks t WHERE t.path NOT LIKE 'Templates/%' ORDER BY t.path COLLATE NOCASE, t.line LIMIT ?`)
       .all(limit).map((t) => ({
         path: t.path, line: t.line, title: (t.title || '').replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim(), due: t.due || null, priority: t.priority ?? null, synced: !!t.synced,
+        linked: !!(t.synced && t.block_id), account: t.synced ? t.account || null : null,
+        tags: [...(t.raw || '').matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu)].map((m) => m[1].toLowerCase()),
         state: state[/\[(.)\]/.exec(t.raw || '')?.[1]] || 'todo',
       }));
   }
