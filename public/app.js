@@ -1354,8 +1354,20 @@ function renderGutter() {
   const cs = getComputedStyle(ed), m = textMirror(ed);
   const lines = folds.display().split('\n');
   m.innerHTML = lines.map((l) => `<div>${esc(l) || ' '}</div>`).join('');
-  const heights = [...m.children].map((d) => d.offsetHeight);
+  // How many rows each line wraps to, from the mirror; their height from the editor itself. The browser
+  // stacks a textarea's rows a hair tighter than the line height (24.65px became ~24.64), and per-line
+  // heights from the mirror (rounded, or not) drifted by that much per row: a whole line off by line 600
+  // of a long note. The editor's own scrollHeight gives the true row pitch.
+  const lh = parseFloat(cs.lineHeight) || 20;
+  const rows = [...m.children].map((d) => Math.max(1, Math.round(d.getBoundingClientRect().height / lh)));
   m.textContent = '';
+  const total = rows.reduce((a, r) => a + r, 0);
+  const content = ed.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const pitch = ed.scrollHeight > ed.clientHeight + 1 && Math.abs(content / total - lh) < lh * 0.05 ? content / total : lh;
+  // Layout works in 1/64 px steps, so a fractional height is rounded on every row and ~600 rows lose
+  // ~9px. Heights taken from the rounded running total land each row exactly where its text is.
+  let at = 0;
+  const heights = rows.map((r) => { const from = Math.round(at * 64); at += r * pitch; return (Math.round(at * 64) - from) / 64; });
   const padL = parseFloat(cs.paddingLeft), W = S.lineNumbers ? 44 : 14;
   Object.assign(gutter.style, { top: ed.offsetTop + 'px', left: Math.max(0, ed.offsetLeft + padL - W - (S.lineNumbers ? 14 : 2)) + 'px', width: W + 'px', height: ed.clientHeight + 'px' });
   gutterIn.style.paddingTop = cs.paddingTop;

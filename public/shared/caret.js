@@ -10,9 +10,14 @@ export function textMirror(ta) {
   const cs = getComputedStyle(ta);
   for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'textTransform', 'textIndent',
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) m.style[p] = cs[p];
-  // clientWidth leaves out the scrollbar, so lines wrap where the textarea wraps them.
+  // The width inside the borders, without the scrollbar, so lines wrap where the textarea wraps them.
+  // Not clientWidth: that's rounded to whole pixels, and a mirror a fraction narrower wraps a nearly
+  // full line one row early, which in a long note pushed every later line number down a row.
+  const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+  const scrollbar = Math.max(0, ta.offsetWidth - ta.clientWidth - bl - br);
+  const width = ta.getBoundingClientRect().width - bl - br - scrollbar;
   Object.assign(m.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
-    wordWrap: 'break-word', boxSizing: 'border-box', border: '0', width: ta.clientWidth + 'px', height: 'auto', overflow: 'hidden' });
+    wordWrap: 'break-word', boxSizing: 'border-box', border: '0', width: width + 'px', height: 'auto', overflow: 'hidden' });
   return m;
 }
 
