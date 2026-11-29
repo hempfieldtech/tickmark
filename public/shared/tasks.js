@@ -151,6 +151,7 @@ export function parseTasks(text, { itemTags = ['task'], sectionTags = ['sync'] }
       done: STATE[m[3]].done,
       status: STATE[m[3]].status,
       ...t,
+      notes: itemNotes(lines, i).text,
       synced,
       scopeTags,
       section: stack.length ? sectionName(stack.at(-1).text) : null,
@@ -219,13 +220,36 @@ export function checkboxLines(text) {
 
 /** The fields that are synced with CalDAV. */
 export function taskModel(t) {
-  return { title: t.title, done: !!t.done, status: t.status || null, due: t.due || null, priority: t.priority || 0, recur: t.recur || null };
+  return { title: t.title, done: !!t.done, status: t.status || null, due: t.due || null, priority: t.priority || 0, recur: t.recur || null, notes: normNotes(t.notes) };
 }
 
 export function modelsEqual(a, b) {
   if (!a || !b) return false;
   return a.title === b.title && a.done === b.done && (a.status || null) === (b.status || null) && (a.due || null) === (b.due || null) &&
-    (a.priority || 0) === (b.priority || 0) && (a.recur || null) === (b.recur || null);
+    (a.priority || 0) === (b.priority || 0) && (a.recur || null) === (b.recur || null) && normNotes(a.notes) === normNotes(b.notes);
+}
+
+// ---- An item's notes: the plain lines indented under it, up to a blank line, a line that isn't
+// indented under it, or its first sub-item. They sync as the task's description in CalDAV, so a task
+// app shows a short title with the details behind it.
+
+/** Notes as compared and synced: trailing spaces and blank lines dropped (blank lines would end the block). */
+export function normNotes(text) {
+  return String(text || '').split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim()).join('\n');
+}
+/** The notes under item line `i`: { start, end } (lines [start, end)) and their text, common indent removed. */
+export function itemNotes(lines, i) {
+  const ind = /^\s*/.exec(lines[i])[0].length;
+  let j = i + 1;
+  while (j < lines.length && lines[j].trim() && /^\s*/.exec(lines[j])[0].length > ind && !TASK_LINE.test(lines[j])) j++;
+  const body = lines.slice(i + 1, j);
+  const cut = body.length ? Math.min(...body.map((l) => /^\s*/.exec(l)[0].length)) : 0;
+  return { start: i + 1, end: j, text: body.map((l) => l.slice(cut)).join('\n') };
+}
+/** Notes text as lines to put under an item line (indented one level under it). */
+export function notesLines(itemLine, notes) {
+  const pad = /^\s*/.exec(itemLine)[0] + '    ';
+  return normNotes(notes).split('\n').filter(Boolean).map((l) => pad + l);
 }
 
 /** Rebuild a checklist line from a parsed task and a (possibly changed) model. */

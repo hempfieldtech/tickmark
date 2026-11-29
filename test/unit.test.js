@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines } from '../public/shared/tasks.js';
-import { buildTodo, parseICS, findTodo, todoModel } from '../server/ical.js';
+import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines, itemNotes, notesLines, normNotes, modelsEqual } from '../public/shared/tasks.js';
+import { buildTodo, todoModel, findTodo, parseICS, joinDescription } from '../server/ical.js';
 import { merge3, hasConflictMarkers } from '../server/merge.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,7 +57,7 @@ test('ical round trip preserves foreign properties', () => {
   const withAlarm = ics.replace('END:VTODO', 'X-FOO:bar\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VTODO');
   const next = buildTodo({ existing: withAlarm, uid: 'u1', model: { title: 'A, b; c', done: true, due: '2026-11-25 09:00', priority: 5 } });
   const info = todoModel(findTodo(parseICS(next)));
-  assert.deepEqual(info.model, { title: 'A, b; c', done: true, status: null, due: '2026-11-25 09:00', priority: 5, recur: null });
+  assert.deepEqual(info.model, { title: 'A, b; c', done: true, status: null, due: '2026-11-25 09:00', priority: 5, recur: null, notes: '' });
   assert.equal(info.tickmarkId, 't1');
   assert.match(next, /X-FOO:bar/);
   assert.match(next, /BEGIN:VALARM/);
@@ -622,4 +622,28 @@ test('archiveItem files finished items under Archive; unarchiveItem puts them ba
   // back under Complete (re-created before Cancelled), or reopened above the finished headings
   assert.equal(unarchiveItem(out, 9), '# Board\n- [ ] a\n\n## Complete\n- [x] d\n\n## Cancelled\n- [-] e\n\n## Archive\n- [x] c\n  - [x] c1\n');
   assert.equal(changeItem(out, 7, ' ').text.split('\n').slice(0, 4).join('\n'), '# Board\n- [ ] a\n- [ ] c\n  - [x] c1');
+});
+
+test('item notes: the plain lines under an item, synced as its description', () => {
+  const text = ['- [ ] Event colour #task ^a1', '    - Why: telling calendars apart', '    kept in Tickmark only', '    - [ ] a sub-item #task', '    - after the sub-item', '- [ ] Next #task ^a2', '', '    - not its notes (blank line first)'].join('\n');
+  const [a, , b] = parseTasks(text);
+  assert.equal(a.notes, '- Why: telling calendars apart\nkept in Tickmark only', 'notes stop at the first sub-item');
+  assert.equal(b.notes, '', 'a blank line ends an item\'s notes');
+  assert.deepEqual(itemNotes(text.split('\n'), 0), { start: 1, end: 3, text: a.notes });
+  assert.deepEqual(notesLines('  - [ ] x', 'one\n\n  two  '), ['      one', '        two'], 'indented under the item, blank lines dropped');
+  assert.equal(normNotes(' \nx  \n\ny\n'), 'x\ny');
+  assert.ok(!modelsEqual(taskModel(a), { ...taskModel(a), notes: '' }), 'a notes change is a change');
+  assert.ok(modelsEqual({ title: 'x', done: false }, { title: 'x', done: false, notes: '' }), 'no notes and empty notes are the same');
+
+  // Description: the notes, then the From note line, which is never part of the notes.
+  const ics = buildTodo({ uid: 'u1', model: { ...taskModel(a) }, description: 'From note: Testing.md' });
+  assert.match(ics.replace(/\r\n /g, ''), /DESCRIPTION:- Why: telling calendars apart\\nkept in Tickmark only\\n\\nFrom note: Testing.md/);
+  const back = todoModel(findTodo(parseICS(ics)));
+  assert.equal(back.model.notes, a.notes);
+  assert.equal(back.fromNote, 'Testing.md');
+  const changed = buildTodo({ existing: ics, uid: 'u1', model: { ...back.model, notes: 'new words' } });
+  assert.match(changed.replace(/\r\n /g, ''), /DESCRIPTION:new words\\n\\nFrom note: Testing.md/, 'rewriting the notes keeps the From note line');
+  const none = buildTodo({ existing: changed, uid: 'u1', model: { ...back.model, notes: '' } });
+  assert.match(none.replace(/\r\n /g, ''), /DESCRIPTION:From note: Testing.md/);
+  assert.equal(joinDescription('', ''), '');
 });

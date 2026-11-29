@@ -183,6 +183,38 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.ok((await byTitle('From phone')).tickmarkId);
   });
 
+  await t.test('notes under an item sync as its description, both ways', async () => {
+    write('Notes.md', '# Notes\n- [ ] With notes #task\n    - Why: it reads better\n- [ ] Plain #task\n');
+    await engine.run();
+    let r = await byTitle('With notes');
+    assert.equal(r.model.notes, '- Why: it reads better');
+    assert.match(r.ics, /From note: Notes\.md/, 'the From note line stays in the description');
+    assert.equal((await byTitle('Plain')).model.notes, '');
+    // Edited in the note: the description follows.
+    write('Notes.md', read('Notes.md').replace('it reads better', 'it reads better\n    and a second line'));
+    assert.equal((await engine.run()).pushed, 1);
+    assert.equal((await byTitle('With notes')).model.notes, '- Why: it reads better\nand a second line');
+    // Edited in the task app: the notes in the note follow; other lines stay.
+    r = await byTitle('Plain');
+    await client.put(r.url, buildTodo({ existing: r.ics, uid: r.uid, model: { ...r.model, notes: 'From the app\nline two' } }), { etag: r.etag });
+    assert.equal((await engine.run()).pulled, 1);
+    assert.match(read('Notes.md'), /- \[ \] Plain #task \^t\w+\n    From the app\n    line two\n?/);
+    assert.match(read('Notes.md'), /- \[ \] With notes #task \^t\w+\n    - Why: it reads better\n    and a second line\n/);
+    // A todo made in the task app with a description comes in with its notes.
+    const uid = 'notes-' + Date.now();
+    await client.put(calUrl + uid + '.ics', buildTodo({ uid, model: { title: 'Phone with desc', done: false, due: null, priority: 0, notes: 'details here' } }), { create: true });
+    await engine.run();
+    assert.match(read('Inbox.md'), /- \[ \] Phone with desc #task \^t\w+\n    details here/);
+    // Deleted in the task app: its notes go with it.
+    r = await byTitle('With notes');
+    await client.delete(r.url, r.etag);
+    await engine.run();
+    assert.doesNotMatch(read('Notes.md'), /With notes|reads better|second line/);
+    assert.match(read('Notes.md'), /Plain/);
+    await engine.run();
+    assert.equal((await engine.run()).pushed, 0, 'settles: nothing goes back and forth');
+  });
+
   await t.test('a note with conflict markers waits: no new ids, no deletes, until resolved', async () => {
     write('Clash.md', '# Clash\n- [ ] Clash one #task\n- [ ] Clash two #task\n');
     await engine.run();

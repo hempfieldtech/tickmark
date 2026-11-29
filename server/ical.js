@@ -2,7 +2,7 @@
 // Remote todos are patched field-by-field so properties written by other clients
 // (alarms, descriptions, timezones, X- props…) survive a round trip.
 
-import { localDate } from '../public/shared/tasks.js';
+import { localDate, normNotes } from '../public/shared/tasks.js';
 import { normalizeRRule, parseRRule, formatRRule } from '../public/shared/recur.js';
 
 function splitOutsideQuotes(s, sep) {
@@ -134,6 +134,15 @@ export function occurrenceCompleted(root, master) {
   });
 }
 
+// The description holds the item's notes (the lines under it in the note), plus the "From note: …"
+// line Tickmark writes so a todo can find its way back to its note. Notes are the rest.
+const FROM_NOTE = /^From note:.*$/im;
+const notesOf = (desc) => normNotes(String(desc || '').slice(0, 20000).replace(FROM_NOTE, ''));
+/** A description from notes and the From note line (either may be empty). */
+export function joinDescription(notes, fromLine) {
+  return [normNotes(notes), fromLine || ''].filter(Boolean).join('\n\n');
+}
+
 /** Extract our task model from a VTODO component. */
 export function todoModel(vtodo) {
   const summary = getProp(vtodo, 'SUMMARY');
@@ -154,6 +163,7 @@ export function todoModel(vtodo) {
       due: due ? icalToLocal(due.value, due.params) : null,
       priority: prio,
       recur,
+      notes: notesOf(unescapeText(getProp(vtodo, 'DESCRIPTION')?.value || '')),
     },
     uid: getProp(vtodo, 'UID')?.value,
     doneDate: completed ? icalToLocal(completed.value, completed.params)?.slice(0, 10) : null,
@@ -182,7 +192,8 @@ export function buildTodo({ existing = null, uid, model, tickmarkId, description
     root = { name: '#root', props: [], components: [] };
     const cal = { name: 'VCALENDAR', components: [], props: [prop('VERSION:2.0'), prop('PRODID:-//Tickmark//Markdown Tasks//EN')] };
     vtodo = { name: 'VTODO', components: [], props: [prop(`UID:${uid}`), prop(`CREATED:${now}`)] };
-    if (description) vtodo.props.push(prop(`DESCRIPTION:${escapeText(description)}`));
+    const desc = joinDescription(model.notes, description);
+    if (desc) vtodo.props.push(prop(`DESCRIPTION:${escapeText(desc)}`));
     cal.components.push(vtodo);
     root.components.push(cal);
   }
@@ -194,8 +205,15 @@ export function buildTodo({ existing = null, uid, model, tickmarkId, description
   if (fromNote && vtodo) {
     const d = getProp(vtodo, 'DESCRIPTION');
     const text = d ? unescapeText(d.value) : '';
-    const next = /^From note:.*$/im.test(text) ? text.replace(/^From note:.*$/im, `From note: ${fromNote}`) : null;
+    const next = FROM_NOTE.test(text) ? text.replace(FROM_NOTE, `From note: ${fromNote}`) : null;
     if (next != null && next !== text) { drop('DESCRIPTION'); add(`DESCRIPTION:${escapeText(next)}`); }
+  }
+  // The item's notes changed: rewrite the description, keeping its From note line.
+  if (prev && normNotes(prev.notes) !== normNotes(model.notes)) {
+    const text = unescapeText(getProp(vtodo, 'DESCRIPTION')?.value || '');
+    const desc = joinDescription(model.notes, text.match(FROM_NOTE)?.[0] || '');
+    drop('DESCRIPTION');
+    if (desc) add(`DESCRIPTION:${escapeText(desc)}`);
   }
   if (!prev || prev.title !== model.title) { drop('SUMMARY'); add(`SUMMARY:${escapeText(model.title)}`); }
   if (!prev || prev.done !== model.done || (prev.status || null) !== (model.status || null)) {

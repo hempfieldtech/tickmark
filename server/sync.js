@@ -11,14 +11,14 @@
 // Several CalDAV accounts can be configured. Each synced item belongs to exactly one, chosen by
 // accountFor(); sync state is kept per account, so retagging an item moves it between accounts.
 
-import { parseTasks, taskModel, modelsEqual, buildTaskLine, newBlockId, localDate, normTag, advanceRecurring, insertInSection, fileCompleted, appendLines, openSubtasks, endCancelledSeries, cancelSubtasks, autoSort } from '../public/shared/tasks.js';
+import { parseTasks, taskModel, modelsEqual, buildTaskLine, itemNotes, notesLines, newBlockId, localDate, normTag, advanceRecurring, insertInSection, fileCompleted, appendLines, openSubtasks, endCancelledSeries, cancelSubtasks, autoSort } from '../public/shared/tasks.js';
 import { buildTodo, parseICS, findTodo, todoModel, occurrenceCompleted } from './ical.js';
 import { CalDAV, CalDAVError } from './caldav.js';
 import { hasConflictMarkers } from './merge.js';
 import { fingerprint } from './secrets.js';
 
-const FIELDS = ['title', 'done', 'status', 'due', 'priority', 'recur'];
-const norm = (k, v) => (k === 'priority' ? v || 0 : k === 'due' || k === 'recur' || k === 'status' ? v || null : v);
+const FIELDS = ['title', 'done', 'status', 'due', 'priority', 'recur', 'notes'];
+const norm = (k, v) => (k === 'priority' ? v || 0 : k === 'due' || k === 'recur' || k === 'status' ? v || null : k === 'notes' ? v || '' : v);
 
 function merge(L, R, B) {
   if (!B) return { ...L };
@@ -55,7 +55,7 @@ const emptyResult = () => ({ pushed: 0, pulled: 0, created: 0, imported: 0, dele
 /** Sync history: how many runs each account keeps, and how many items one run records. */
 export const HISTORY_RUNS = 30;
 const HISTORY_ITEMS = 200;
-const SHOWN = { title: 'title', done: 'done', status: 'status', due: 'due', priority: 'priority', recur: 'repeats' };
+const SHOWN = { title: 'title', done: 'done', status: 'status', due: 'due', priority: 'priority', recur: 'repeats', notes: 'notes' };
 /** What differs between two task models, for the sync history: [{ field, from, to }]. */
 function changes(from, to) {
   if (!from) return [];
@@ -270,7 +270,7 @@ export class SyncEngine {
     // The original line when sync removed it; otherwise rebuilt from the task, first without a tag
     // (its heading's section tag may be what synced it) and with the item tag only if that's needed.
     const candidates = e.line
-      ? [e.line.replace(BID_TAIL, '').replace(/\s+$/, '') + ' ^' + bid]
+      ? [[e.line.split('\n')[0].replace(BID_TAIL, '').replace(/\s+$/, '') + ' ^' + bid, ...e.line.split('\n').slice(1)].join('\n')] // the item, then any notes under it
       : [buildTaskLine({ blockId: bid }, e.model), ...(tag ? [buildTaskLine({ blockId: bid, syncTags: [tag] }, e.model)] : [])];
 
     const target = e.path && this.vault.exists(e.path) ? e.path : (acct?.inboxFile || cfg.accounts?.[0]?.inboxFile || 'Inbox.md');
@@ -479,7 +479,9 @@ export class SyncEngine {
         if (r.tickmarkId !== bid) {
           etag = (await client.put(r.url, buildTodo({ existing: r.ics, uid: r.uid, model: r.model, tickmarkId: bid }), { etag: r.etag })).etag;
         }
-        const line = buildTaskLine({ blockId: bid, syncTags: tag ? [tag] : [] }, r.model, { doneDate: r.doneDate });
+        let line = buildTaskLine({ blockId: bid, syncTags: tag ? [tag] : [] }, r.model, { doneDate: r.doneDate });
+        // Its description comes in as notes under it (lines are re-split after the edits below).
+        if (r.model.notes) line = [line, ...notesLines(line, r.model.notes)].join('\n');
         const note = noteFor(r);
         addOp(note, { type: 'append', line, state: { block_id: bid, uid: r.uid, href: rel(r.url), etag, base: r.model, path: note } });
       } catch (e) {
@@ -502,6 +504,7 @@ export class SyncEngine {
         const remove = new Set();
         const appends = [];
         const cancelLines = []; // items cancelled in the task app: their unfinished sub-items go too
+        const noteEdits = []; // items whose description changed in the task app: their notes are rewritten
         for (const op of ops) {
           if (op.type === 'append') { // added after the other edits, which go by line number
             appends.push(op.line);
@@ -516,14 +519,18 @@ export class SyncEngine {
           if (!t || !modelsEqual(taskModel(t), op.expect)) continue;
           if (op.type === 'update') {
             lines[t.line] = buildTaskLine(t, op.model, { doneDate: op.doneDate || t.doneDate });
+            if ((op.model.notes || '') !== (op.expect.notes || '')) noteEdits.push({ line: t.line, notes: op.model.notes });
             if (op.model.status === 'cancelled' && op.expect.status !== 'cancelled') cancelLines.push(t.line);
             result.pulled++;
             result.log.push({ dir: 'received', kind: 'updated', title: op.model.title, path, changes: changes(op.expect, op.model) });
           } else if (op.type === 'delete') {
             remove.add(t.line);
+            // Its notes go with it (and come back with it if it's restored).
+            const nb = itemNotes(lines, t.line);
+            for (let k = nb.start; k < nb.end; k++) remove.add(k);
             result.deletedLocal++;
             result.log.push({ dir: 'received', kind: 'deleted', title: op.expect.title, path });
-            op.trash.line = lines[t.line];
+            op.trash.line = lines.slice(t.line, nb.end).join('\n');
           }
           applied.push(op);
         }
@@ -532,8 +539,16 @@ export class SyncEngine {
           for (const at of cancelLines) t = cancelSubtasks(t, at); // same line count, so the numbers below hold
           lines = t.split('\n');
         }
+        // New notes: the old note lines go, the new ones ride on the item's line until the re-split below.
+        for (const { line: at, notes } of noteEdits) {
+          if (remove.has(at)) continue;
+          const old = itemNotes(lines, at);
+          for (let k = old.start; k < old.end; k++) remove.add(k);
+          lines[at] = [lines[at], ...notesLines(lines[at], notes)].join('\n');
+        }
         if (remove.size) lines = lines.filter((l, i) => !remove.has(i));
         if (appends.length) lines = appendLines(lines, appends, { keep });
+        lines = lines.join('\n').split('\n');
         if (!applied.length) return null;
         let out = lines.join('\n');
         // Checked or unchecked in a task app: file it under (or back out of) the "Complete" heading,
