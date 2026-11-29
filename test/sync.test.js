@@ -183,6 +183,28 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.ok((await byTitle('From phone')).tickmarkId);
   });
 
+  await t.test('only sync new tasks leaves the existing server tasks alone', async () => {
+    const put = (title) => { const uid = 'old-' + title.replace(/\W/g, '') + Date.now(); return client.put(calUrl + uid + '.ics', buildTodo({ uid, model: { title, done: false, due: null, priority: 0 } }), { create: true }); };
+    await put('Already there');
+    cfg.accounts[0].newOnly = true;
+    try {
+      let r = await engine.run();
+      assert.equal(r.imported, 0, 'existing todo ignored');
+      assert.doesNotMatch(read('Inbox.md'), /Already there/);
+      await put('Made later');
+      r = await engine.run();
+      assert.equal(r.imported, 1, 'a todo created afterwards comes in');
+      assert.match(read('Inbox.md'), /Made later/);
+      assert.doesNotMatch(read('Inbox.md'), /Already there/);
+      // Local tasks still go out.
+      write('Projects/Plan.md', read('Projects/Plan.md') + '- [ ] New local one #task\n');
+      assert.equal((await engine.run()).created, 1);
+    } finally { cfg.accounts[0].newOnly = false; }
+    const r = await engine.run();
+    assert.equal(r.imported, 1, 'turning it off brings the old one in');
+    assert.match(read('Inbox.md'), /Already there/);
+  });
+
   await t.test('local line removal deletes the remote todo', async () => {
     write('Inbox.md', read('Inbox.md').replace(/^- \[ \] From phone.*$/m, ''));
     const r = await engine.run();

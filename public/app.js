@@ -2415,6 +2415,7 @@ function addAccountBox(a = {}) {
   field(box, 'sectionTags').value = (a.sectionTags || (first ? ['sync'] : [])).join(', ');
   field(box, 'inboxFile').value = a.inboxFile || (first ? 'Inbox.md' : '');
   field(box, 'inboxFile').placeholder = first ? 'Inbox.md' : 'Inbox (name).md';
+  field(box, 'newOnly').checked = !!a.newOnly;
   box.querySelector('[data-act="discover"]').onclick = () => discover(box);
   const hist = box.querySelector('[data-act="history"]');
   hist.hidden = !a.id;
@@ -3969,6 +3970,7 @@ form.addEventListener('submit', async (e) => {
       url: field(box, 'url').value.trim(), username: field(box, 'username').value.trim(), password: field(box, 'password').value,
       calendarUrl: sel.value === NEW_LIST ? '' : sel.value, calendarName: sel.value && sel.value !== NEW_LIST ? sel.selectedOptions[0]?.textContent || '' : '',
       itemTags: field(box, 'itemTags').value, sectionTags: field(box, 'sectionTags').value, inboxFile: field(box, 'inboxFile').value,
+      newOnly: field(box, 'newOnly').checked,
     };
   // An untouched blank account box is not an account.
   }).filter((a) => a.id || a.url || a.calendarUrl);

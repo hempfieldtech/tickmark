@@ -316,6 +316,7 @@ export class SyncEngine {
     if (mark !== fingerprint(calUrl)) {
       if (mark !== calUrl) this.index.clearStates(A); // older versions stored the URL itself
       this.index.setMeta('calendar:' + A, fingerprint(calUrl));
+      this.index.deleteMeta('newonly:' + A); // a different list has different existing tasks
       if (mark === calUrl) this.index.scrub();
     }
     this.index.relativizeHrefs(A, calUrl);
@@ -346,6 +347,19 @@ export class SyncEngine {
       const p = r.tickmarkId && pairs.get(r.tickmarkId);
       if (p && !p.R && !p.S) p.R = r; // re-link (state lost, or calendar switched)
       else newRemote.push(r);
+    }
+
+    // "Only sync new tasks": the todos already on the server, unlinked, when the option was turned on
+    // are remembered and left alone. Turning it off forgets them, so the next sync imports them.
+    const ignoreKey = 'newonly:' + A;
+    if (!acct.newOnly) this.index.deleteMeta(ignoreKey);
+    else {
+      let snap = null;
+      try { snap = JSON.parse(this.index.getMeta(ignoreKey) || 'null'); } catch {}
+      if (!snap) snap = { since: new Date().toISOString(), uids: newRemote.map((r) => r.uid) };
+      const ignored = new Set(snap.uids.filter((u) => remote.has(u))); // forget ones deleted on the server
+      this.index.setMeta(ignoreKey, JSON.stringify({ since: snap.since, uids: [...ignored] }));
+      for (let i = newRemote.length - 1; i >= 0; i--) if (ignored.has(newRemote[i].uid)) newRemote.splice(i, 1);
     }
 
     // ---- 4. Safety net against mass deletion (wrong calendar, server hiccup, bad file edit)

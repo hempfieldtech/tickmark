@@ -167,9 +167,9 @@ export class Index {
     for (const { account } of this.db.prepare('SELECT DISTINCT account FROM sync_states').all()) {
       if (!known.has(account)) { this.clearStates(account); this.db.prepare('DELETE FROM meta WHERE key = ?').run('calendar:' + account); }
     }
-    // Sync history of removed accounts (kept in meta as synclog:<id>)
-    for (const { key } of this.db.prepare("SELECT key FROM meta WHERE key LIKE 'synclog:%'").all()) {
-      if (!known.has(key.slice(8))) this.db.prepare('DELETE FROM meta WHERE key = ?').run(key);
+    // Sync history (synclog:<id>) and ignored server tasks (newonly:<id>) of removed accounts
+    for (const { key } of this.db.prepare("SELECT key FROM meta WHERE key LIKE 'synclog:%' OR key LIKE 'newonly:%'").all()) {
+      if (!known.has(key.slice(key.indexOf(':') + 1))) this.db.prepare('DELETE FROM meta WHERE key = ?').run(key);
     }
   }
 
@@ -210,5 +210,6 @@ export class Index {
   }
 
   getMeta(key) { return this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null; }
+  deleteMeta(key) { this.db.prepare('DELETE FROM meta WHERE key = ?').run(key); }
   setMeta(key, value) { this.db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(key, value); }
 }
