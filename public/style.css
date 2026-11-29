@@ -1001,6 +1001,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-subs li { display: flex; gap: 6px; align-items: flex-start; }
 .kb-subs li.done span, .kb-subs li.cancelled span { color: var(--muted); text-decoration: line-through; }
 .kb-subs input { margin: 2px 0 0; accent-color: var(--accent); }
+.kb-subs .sync-mark { margin: 1px 0 0 auto; flex: none; vertical-align: 0; }
+.kb-subs .sync-mark svg { width: 12px; height: 12px; display: block; }
 @media (max-width: 760px) { .kanban .kb-board { scroll-snap-type: x mandatory; } .kb-board > .kb-col, .kb-board > .kb-col[style] { flex: 0 0 78vw !important; min-width: 0; scroll-snap-align: start; } .kb-board > .kb-col:not(:has(.kb-card)) { flex: 0 0 45vw !important; } .kb-resize { display: none; } }
 .api-tokens { padding-left: 0; list-style: none; }
 .api-new input, .api-new select { height: 34px; box-sizing: border-box; }

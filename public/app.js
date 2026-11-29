@@ -468,7 +468,7 @@ async function fillEmbeds(root, chain) {
 /** Lines of a note whose items are linked to a CalDAV task (synced, with their ^id): they get the calendar mark. */
 const syncedLines = (path, text) => (isTemplate(path) ? new Set() : new Set(parseTasks(text, tagOpts()).filter((t) => t.synced && t.blockId).map((t) => t.line)));
 const kbShowArchived = new Set(); // boards showing their Archived column (this visit)
-let kbAdding = null; // { key, ch } while an "Add" box is open, so it survives the board re-rendering
+let kbAdding = null; // { key, ch, text, at } while an "Add" box is open, so it (and what's typed in it) survives the board re-rendering
 const kbWidthKey = (key) => 'kbw:' + key;
 function renderKanban(body, path, text, range, key = path + '#') {
   const all = kanbanCards(text, range);
@@ -482,7 +482,7 @@ function renderKanban(body, path, text, range, key = path + '#') {
   body.dataset.key = key;
   if (range) { body.dataset.from = range.from; body.dataset.to = range.to; } else { delete body.dataset.from; delete body.dataset.to; }
   const linked = syncedLines(path, text);
-  const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line) });
+  const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line), linked });
   const column = (id, name, list, { add = false } = {}) => {
     const w = widths[id];
     return `<section class="kb-col" data-ch="${id}" aria-label="${esc(name)}"${w ? ` style="flex: 0 0 ${Math.round(w)}px"` : ''}><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
@@ -538,14 +538,22 @@ function openKbAdd(btn, refocus = false) {
   if (!btn) return;
   const board = btn.closest('.kanban');
   const ch = btn.dataset.ch;
-  kbAdding = { key: board.dataset.key, ch };
+  // Reopened after the board re-rendered (a sync or another device changed the note): keep the draft.
+  const draft = refocus && kbAdding?.key === board.dataset.key && kbAdding.ch === ch ? kbAdding : null;
+  kbAdding = { key: board.dataset.key, ch, text: draft?.text || '', at: draft?.at ?? null };
   const box = document.createElement('div');
   box.className = 'kb-add-box';
   box.innerHTML = `<textarea rows="2" placeholder="New ${ch === '/' ? 'in-progress ' : ''}item… (Enter adds, Esc closes)" aria-label="New item"></textarea>`;
   btn.replaceWith(box);
   const ta = box.firstElementChild;
+  ta.value = kbAdding.text;
   ta.focus();
+  if (kbAdding.at != null) ta.setSelectionRange(kbAdding.at, kbAdding.at);
   if (refocus) ta.scrollIntoView({ block: 'nearest' });
+  const remember = () => { if (kbAdding) { kbAdding.text = ta.value; kbAdding.at = ta.selectionStart; } };
+  ta.addEventListener('input', remember);
+  ta.addEventListener('keyup', remember);
+  ta.addEventListener('click', remember);
   const close = () => { kbAdding = null; box.replaceWith(btn); };
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
@@ -555,6 +563,7 @@ function openKbAdd(btn, refocus = false) {
     if (!title) return close();
     const path = board.dataset.path;
     const range = board.dataset.from != null ? { from: +board.dataset.from, to: +board.dataset.to } : null;
+    if (kbAdding) { kbAdding.text = ''; kbAdding.at = null; } // added: a re-render must not bring it back
     editBoard(path, (text) => {
       // A board whose items carry a sync tag (#task) gets it on new items too.
       const cards = kanbanCards(text, range).filter((c) => !c.filed);

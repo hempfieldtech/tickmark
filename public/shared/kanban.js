@@ -61,8 +61,12 @@ export function kbInline(s) {
   }).join('');
 }
 
-/** One card. `interactive` cards can be dragged and have a ⋯ menu; `synced` ones show the calendar mark. */
-export function cardHTML(c, col, { today, synced = false, interactive = true } = {}) {
+/**
+ * One card. `interactive` cards can be dragged and have a ⋯ menu; `synced` ones show the calendar mark.
+ * `linked` (a Set of line numbers) marks each sub-item linked to a CalDAV task too: a quick way to see
+ * which items sync and that sync has picked them up.
+ */
+export function cardHTML(c, col, { today, synced = false, linked = null, interactive = true } = {}) {
   const b = cardBits(c.body);
   const doneSubs = c.subs.filter((x) => 'xX-'.includes(x.ch)).length;
   const overdue = b.due && b.due.slice(0, 10) < today && (c.ch === ' ' || c.ch === '/');
@@ -72,7 +76,7 @@ export function cardHTML(c, col, { today, synced = false, interactive = true } =
     (interactive ? `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button>` : '') + '</div>' +
     ((b.due || b.prio || b.recur || c.subs.length || col === 'archived') ? `<div class="kb-meta">${col === 'archived' ? `<span>${c.ch === '-' ? 'Cancelled' : 'Done'}</span>` : ''}${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
       `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
-    (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''}${interactive ? '' : ' disabled'} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span></li>`).join('')}</ul>` : '') +
+    (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''}${interactive ? '' : ' disabled'} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span>${linked?.has(x.line) ? `<span class="sync-mark" title="Syncs with your CalDAV task list">${SYNC_ICON}</span>` : ''}</li>`).join('')}</ul>` : '') +
     '</article>';
 }
 
