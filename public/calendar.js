@@ -11,7 +11,7 @@ import { normTag, localDate } from './shared/tasks.js';
 import { SYNC_ICON } from './shared/kanban.js';
 
 export function initCalendar(ctx) {
-  const { $, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState } = ctx;
+  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState } = ctx;
 
   const calView = $('#cal-view');
   const cal = { tasks: [], events: [], evErrors: [], evCalendars: [], evRange: '', month: null, sel: null, drag: null, note: null, account: '' };
@@ -49,7 +49,7 @@ export function initCalendar(ctx) {
   }
   /** The Calendar in the editor area; `note` shows only that note's tasks. */
   async function openCalendar({ note = undefined, push = true } = {}) {
-    if (S.mode === 'note') { if (!closeProps()) return; await flushSave(); }
+    if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
     const now = new Date();
     cal.month = cal.month || new Date(now.getFullYear(), now.getMonth(), 1);
     cal.sel = cal.sel || ymd(now);
@@ -264,7 +264,7 @@ export function initCalendar(ctx) {
     renderCalendar();
   }
   async function deleteEvent(e) {
-    if (!confirm(`Delete “${e.title || 'this event'}”${e.recurring ? ' and every time it repeats' : ''} from your calendar?`)) return;
+    if (!(await confirmDlg(`Delete “${e.title || 'this event'}”${e.recurring ? ' and every time it repeats' : ''} from your calendar?`, { ok: 'Delete', danger: true }))) return;
     try {
       await api('DELETE', `/api/calendar/events?account=${enc(e.account)}&href=${enc(e.href)}`);
       cal.events = cal.events.filter((x) => x.href !== e.href || x.account !== e.account);

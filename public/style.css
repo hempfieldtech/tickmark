@@ -405,6 +405,7 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 .btn.ghost { border-color: transparent; background: none; }
 .btn.danger { color: var(--danger); }
+.btn.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .dlg.small { width: min(400px, calc(100vw - 32px)); }
 /* ---------- deleted tasks ---------- */
 .dlg.deleted-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; }
@@ -1002,6 +1003,16 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-subs li.done span, .kb-subs li.cancelled span { color: var(--muted); text-decoration: line-through; }
 .kb-subs input { margin: 2px 0 0; accent-color: var(--accent); }
 .kb-subs .sync-mark { margin: 1px 0 0 auto; flex: none; vertical-align: 0; }
+#features-list .unmet .check-title, #features-list .unmet > span > .note:not(.warn-note) { opacity: .55; }
+#features-list .unmet .warn-note { display: block; margin-top: 2px; }
+#confirm-text { margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
+#dlg-card { width: min(520px, calc(100vw - 32px)); }
+.card-form { display: grid; gap: 10px; }
+.card-form h3 { margin: 0; }
+.card-form label { display: grid; gap: 4px; }
+.card-form .card-due { align-items: end; flex-wrap: wrap; gap: 10px; }
+.card-form .dlg-actions .grow { flex: 1; }
+.kb-card { cursor: pointer; }
 .ev-color-row { display: grid; gap: 6px; margin: 4px 0 10px; }
 .ev-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ev-sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); background: var(--sw, var(--hl-fn, var(--accent))); cursor: pointer; padding: 0; position: relative; display: inline-grid; place-items: center; }

@@ -6,7 +6,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initThemes(ctx) {
-  const { $, S, api, debounce, esc, feat, setDlg, store, toast } = ctx;
+  const { $, confirmDlg, S, api, debounce, esc, feat, setDlg, store, toast } = ctx;
 
   // ---------------------------------------------------------------- appearance
   const THEMES = [
@@ -161,8 +161,8 @@ export function initThemes(ctx) {
     if (!own) $('#te-name').focus();
   }
   /** Close, asking first if there are unsaved changes. */
-  function teCancel() {
-    if (teDirty() && !confirm('Discard the changes to this theme?')) return;
+  async function teCancel() {
+    if (teDirty() && !(await confirmDlg('Discard the changes to this theme?', { ok: 'Discard', danger: true }))) return;
     te.saved = null;
     teDlg.close();
   }
@@ -214,7 +214,7 @@ export function initThemes(ctx) {
   };
   $('#te-delete').onclick = async () => {
     const t = (S.config?.customThemes || []).find((x) => x.id === te.id);
-    if (!t || !confirm(`Delete the theme “${t.name}”? Devices using it go back to System.`)) return;
+    if (!t || !(await confirmDlg(`Delete the theme “${t.name}”? Devices using it go back to System.`, { ok: 'Delete', danger: true }))) return;
     try {
       S.config = await api('PUT', '/api/config', { customThemes: S.config.customThemes.filter((x) => x.id !== t.id) });
       store.set('config', S.config);
@@ -251,7 +251,7 @@ export function initThemes(ctx) {
   };
   /** After a theme was made from custom CSS: offer to take those colours out of the CSS, so they don't override every other theme. */
   async function offerCssCleanup(used) {
-    if (!confirm(`Your new theme has the colours from your custom CSS. Remove ${used.join(', ')} from your custom CSS, so they no longer override every other theme?`)) return;
+    if (!(await confirmDlg(`Your new theme has the colours from your custom CSS. Remove ${used.join(', ')} from your custom CSS, so they no longer override every other theme?`, { ok: 'Remove them' }))) return;
     let css = savedCss();
     for (const name of used) css = css.replace(new RegExp(`\\s*${name.replace(/[-]/g, '\\-')}\\s*:[^;{}]*;?`, 'g'), '');
     css = css.replace(/[^{}]*\{\s*\}\s*/g, '').trim();

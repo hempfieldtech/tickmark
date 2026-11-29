@@ -711,6 +711,37 @@
     </div>
   </dialog>
 
+  <dialog id="dlg-card" class="dlg" aria-labelledby="card-h">
+    <form id="card-form" class="card-form">
+      <h3 id="card-h">Edit item</h3>
+      <label>Name <input id="card-title" autocomplete="off" spellcheck="true"></label>
+      <label>Description <span class="note">(the lines under the item; your task app shows them as its description)</span>
+        <textarea id="card-notes" rows="4" spellcheck="true"></textarea></label>
+      <div class="row card-due">
+        <label>Due <input id="card-date" type="date"></label>
+        <label>Time <span class="note">(optional)</span> <input id="card-time" type="time"></label>
+        <button type="button" class="btn ghost" id="card-clear-due">No date</button>
+      </div>
+      <p class="note err" id="card-msg"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn ghost" id="card-open">Open in note</button>
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirm" class="dlg small" aria-labelledby="confirm-text">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dlg-actions">
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button value="ok" class="btn primary" id="confirm-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-prompt" class="dlg small">
     <form method="dialog">
       <label id="prompt-label"><span></span><input id="prompt-input" autocomplete="off" spellcheck="false"></label>

@@ -1255,6 +1255,10 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
     assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false }, 'a new setup starts with every add-on off');
+    // No public URL with a domain: public links (and, without sign-in, live collaboration) can't work yet.
+    assert.match(cfg.featureNeeds.publicLinks, /public URL/);
+    assert.match(cfg.featureNeeds.collab, /public links/);
+    assert.equal(cfg.featureNeeds.calendar, undefined, 'the others need nothing');
     const range = `from=${encodeURIComponent('2026-11-01T00:00:00Z')}&to=${encodeURIComponent('2026-12-01T00:00:00Z')}`;
     assert.equal((await c.call('GET', `/api/calendar/events?${range}`)).status, 404);
     assert.match((await c.call('GET', `/api/calendar/events?${range}`)).data.error, /switched off/);
@@ -1280,6 +1284,11 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
     assert.ok(Object.values(f).every(Boolean), 'an upgrade takes nothing away');
   } finally { await srv.stop(); }
   // TICKMARK_FEATURES picks what a new setup starts with.
+  // With a public URL that has a domain, nothing is missing.
+  srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_PUBLIC_URL: 'https://notes.example.com' });
+  try {
+    assert.deepEqual((await client(srv.base).call('GET', '/api/config')).data.featureNeeds, {});
+  } finally { await srv.stop(); }
   srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'calendar, Kanban' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;

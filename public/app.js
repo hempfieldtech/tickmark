@@ -1,5 +1,5 @@
 import { marked } from './vendor/marked.esm.js';
-import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName } from './shared/tasks.js';
+import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName, taskModel, buildTaskLine, itemNotes, notesLines } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
@@ -161,6 +161,21 @@ function searchMenu(anchor, placeholder, items) {
 }
 document.addEventListener('pointerdown', (e) => { if (!el.menu.hidden && !el.menu.contains(e.target)) hideMenu(); });
 
+/**
+ * Ask before doing something, in the app's own dialog (not the browser's confirm box). Resolves true
+ * for the action button, false for Cancel or Esc. `ok` names the action ("Delete", "Sign out");
+ * `danger` makes it red. Opens on top of any open dialog.
+ */
+function confirmDlg(text, { ok = 'OK', danger = false } = {}) {
+  const dlg = $('#dlg-confirm'), btn = $('#confirm-ok');
+  $('#confirm-text').textContent = text;
+  btn.textContent = ok;
+  btn.classList.toggle('danger', danger);
+  dlg.returnValue = '';
+  dlg.showModal();
+  btn.focus();
+  return new Promise((res) => { dlg.onclose = () => res(dlg.returnValue === 'ok'); });
+}
 function ask(label, value = '') {
   const dlg = $('#dlg-prompt'), input = $('#prompt-input');
   $('#prompt-label span').textContent = label;
@@ -676,8 +691,61 @@ el.preview.addEventListener('click', (e) => {
   if (!card) return;
   const line = +card.dataset.line, path = board.dataset.path;
   if (more) { e.preventDefault(); cardMenu(card, more); return; }
-  if (e.target.closest('.kb-title') && !e.target.closest('.kb-tag')) open(path, { line });
+  // A click on the card (not its sub-item boxes or a #tag) edits it in a dialog; ⋯ → Open in its note goes to the line.
+  if (!e.target.closest('.kb-sub, .kb-tag, .kb-resize, a, input')) { e.preventDefault(); openCardEditor(path, line); }
 }, true);
+
+// ---- a board card's editor: its name, description (the lines under it, its task description in
+// CalDAV) and due date/time, changed only on Save. Built with the same code sync uses, so tags,
+// priority, repeats and the ^id stay as they are.
+const cardEd = { path: null, line: null, orig: null, start: null };
+const cardFields = () => JSON.stringify([$('#card-title').value.trim(), normNotesUI($('#card-notes').value), $('#card-date').value, $('#card-time').value]);
+const normNotesUI = (t) => t.split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim()).join('\n');
+async function openCardEditor(path, line) {
+  let text;
+  try { text = S.mode === 'note' && path === S.path ? el.editor.value : (await api('GET', `/api/file?path=${enc(path)}`)).content; }
+  catch (e) { return toast(e.message); }
+  const t = parseTasks(text, tagOpts()).find((x) => x.line === line);
+  if (!t) return toast('That item changed meanwhile: try again');
+  const [date, time] = (t.due || '').split(' ');
+  Object.assign(cardEd, { path, line, orig: text.split('\n')[line] });
+  $('#card-title').value = t.title;
+  $('#card-notes').value = itemNotes(text.split('\n'), line).text;
+  $('#card-date').value = date || '';
+  $('#card-time').value = time || '';
+  $('#card-msg').textContent = '';
+  cardEd.start = cardFields();
+  $('#dlg-card').showModal();
+  $('#card-title').focus();
+}
+async function closeCardEditor() {
+  if (cardFields() !== cardEd.start && !(await confirmDlg('Discard the changes to this item?', { ok: 'Discard', danger: true }))) return;
+  $('#dlg-card').close();
+}
+$('#dlg-card').addEventListener('cancel', (e) => { e.preventDefault(); closeCardEditor(); });
+$('#dlg-card').querySelector('[data-close]').onclick = closeCardEditor;
+$('#card-clear-due').onclick = () => { $('#card-date').value = ''; $('#card-time').value = ''; };
+$('#card-open').onclick = () => { const { path, line } = cardEd; $('#dlg-card').close(); open(path, { line }); };
+$('#card-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = $('#card-title').value.replace(/\s+/g, ' ').trim(), date = $('#card-date').value, time = $('#card-time').value;
+  if (!title) { $('#card-msg').textContent = 'Give it a name'; return; }
+  if (time && !date) { $('#card-msg').textContent = 'Pick a day for that time, or clear the time'; return; }
+  if (cardFields() === cardEd.start) { $('#dlg-card').close(); return; }
+  let stale = false;
+  await editBoard(cardEd.path, (text) => {
+    const lines = text.split('\n');
+    const t = lines[cardEd.line] === cardEd.orig && parseTasks(text, tagOpts()).find((x) => x.line === cardEd.line);
+    if (!t) { stale = true; return text; }
+    const line = buildTaskLine(t, { ...taskModel(t), title, due: date ? (time ? `${date} ${time}` : date) : null });
+    const nb = itemNotes(lines, cardEd.line);
+    lines.splice(cardEd.line, nb.end - cardEd.line, line, ...notesLines(line, $('#card-notes').value));
+    return lines.join('\n');
+  });
+  if (stale) { $('#card-msg').textContent = 'That item changed meanwhile: close this and open it again'; return; }
+  $('#dlg-card').close();
+  toast('Saved');
+});
 /** A card's menu (its ⋯ button, or a right-click): move, archive, remove, open. */
 function cardMenu(card, anchor) {
   const board = card.closest('.kanban'), path = board.dataset.path, line = +card.dataset.line;
@@ -747,7 +815,7 @@ el.preview.addEventListener('dblclick', (e) => {
 });
 el.preview.addEventListener('keydown', (e) => {
   const card = e.target.closest?.('.kb-card');
-  if (card && (e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); card.querySelector('.kb-more').click(); }
+  if (card && (e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); openCardEditor(card.closest('.kanban').dataset.path, +card.dataset.line); }
 });
 
 // ---- collapsible headings in the preview (remembered per note, on this device)
@@ -1656,7 +1724,7 @@ addEventListener('pagehide', () => {
 // ---------------------------------------------------------------- opening notes
 async function open(path, { line = null, push = true, find = null } = {}) {
   if (!path) return;
-  if (path !== S.path && !closeProps()) return;
+  if (path !== S.path && !(await closeProps())) return;
   await flushSave();
   let file;
   try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
@@ -1743,7 +1811,7 @@ function revealText(q) {
 
 /** No note open (Vim's :q), also how the Calendar is left. */
 async function closeNote({ push = true } = {}) {
-  if (S.mode === 'note') { if (!closeProps()) return; await flushSave(); }
+  if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
   else if (S.mode !== 'calendar') return;
   S.path = null; S.mode = 'empty';
   el.title.value = ''; el.crumbs.textContent = '';
@@ -2095,7 +2163,7 @@ async function moveMany(items, dir) {
 async function trashMany(items) {
   if (!items.length) return;
   const names = items.slice(0, 5).map((x) => `“${x.isFolder ? x.path : basename(x.path)}”`).join(', ') + (items.length > 5 ? ` and ${items.length - 5} more` : '');
-  if (!confirm(`Move ${items.length} item${items.length === 1 ? '' : 's'} (${names}) to the vault's .trash folder?`)) return;
+  if (!(await confirmDlg(`Move ${items.length} item${items.length === 1 ? '' : 's'} (${names}) to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
   let done = 0;
   for (const { path } of items) {
     try {
@@ -2136,7 +2204,7 @@ async function renamePath(path, isFolder) {
 }
 
 async function trashPath(path, isFolder) {
-  if (!confirm(`Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`)) return;
+  if (!(await confirmDlg(`Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
   try {
     await api('DELETE', `/api/file?path=${enc(path)}`);
     if (S.path === path || S.path?.startsWith(path + '/')) {
@@ -2546,8 +2614,8 @@ function addAccountBox(a = {}) {
   field(box, 'calendarUrl').addEventListener('change', (e) => {
     if (e.target.value === NEW_LIST) newTaskList(box); else e.target.dataset.last = e.target.value;
   });
-  box.querySelector('[data-act="remove"]').onclick = () => {
-    if (box.dataset.id && !confirm(`Remove “${field(box, 'name').value || 'this account'}”? Its tasks stay in your notes and on the server; they just stop syncing.`)) return;
+  box.querySelector('[data-act="remove"]').onclick = async () => {
+    if (box.dataset.id && !(await confirmDlg(`Remove “${field(box, 'name').value || 'this account'}”? Its tasks stay in your notes and on the server; they just stop syncing.`, { ok: 'Remove', danger: true }))) return;
     box.remove();
   };
   accountsEl.append(box);
@@ -2638,7 +2706,7 @@ const setDlg = $('#dlg-settings');
 // add-ons below can each be switched on or off, per person. The server refuses a switched-off
 // add-on's endpoints too (see featureOn in server/index.js).
 /** Is add-on `f` on? (On until the server says otherwise, so nothing flickers away while loading.) */
-function feat(f) { return S.config?.features?.[f] !== false; }
+function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; } // off, or can't work here yet
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
@@ -2649,9 +2717,12 @@ const FEATURE_INFO = [
   ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
 ];
 function renderFeatures() {
+  // An add-on that can't work on this server yet (see featureNeeds in server/index.js) is greyed out,
+  // with what it needs; it becomes selectable as soon as that's set up.
+  const needs = S.config?.featureNeeds || {};
   $('#features-list').innerHTML = FEATURE_INFO.map(([id, name, note]) =>
-    `<label class="check"><input type="checkbox" data-feature="${id}"${feat(id) ? ' checked' : ''}><span><span class="check-title">${esc(name)}</span>` +
-    `<span class="note">${esc(note)}</span></span></label>`).join('');
+    `<label class="check${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
+    `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`).join('');
 }
 $('#features-list').addEventListener('change', async (e) => {
   const f = e.target.dataset.feature;
@@ -2855,7 +2926,7 @@ function attachmentClick(e) {
       } catch (err) { toast(err.message); }
     } },
     { label: 'Delete…', danger: true, run: async () => {
-      if (!confirm(`Delete ${a.name} for good?${a.usedIn.length ? `\n\nIt's still used in ${a.usedIn.length} note${a.usedIn.length > 1 ? 's' : ''} (${a.usedIn.map(basename).join(', ')}), which will show a broken link.` : ''}`)) return;
+      if (!(await confirmDlg(`Delete ${a.name} for good?${a.usedIn.length ? `\n\nIt's still used in ${a.usedIn.length} note${a.usedIn.length > 1 ? 's' : ''} (${a.usedIn.map(basename).join(', ')}), which will show a broken link.` : ''}`, { ok: 'Delete', danger: true }))) return;
       try { await api('DELETE', `/api/attachments?name=${enc(a.name)}`); loadAttachments(view); } catch (err) { toast(err.message); }
     } },
   ]);
@@ -2864,7 +2935,7 @@ $('#att-list').addEventListener('click', attachmentClick);
 $('#attach-list').addEventListener('click', attachmentClick);
 $('#btn-att-clean').onclick = async () => {
   const unused = attachList.filter((a) => !a.usedIn.length);
-  if (!unused.length || !confirm(`Delete the ${unused.length} attachment${unused.length > 1 ? 's' : ''} no note uses (${fmtSize(unused.reduce((n, a) => n + a.size, 0))})? This can't be undone.`)) return;
+  if (!unused.length || !(await confirmDlg(`Delete the ${unused.length} attachment${unused.length > 1 ? 's' : ''} no note uses (${fmtSize(unused.reduce((n, a) => n + a.size, 0))})? This can't be undone.`, { ok: 'Delete', danger: true }))) return;
   for (const a of unused) { try { await api('DELETE', `/api/attachments?name=${enc(a.name)}`); } catch (e) { toast(e.message); } }
   loadAttachments();
 };
@@ -2892,7 +2963,7 @@ $('#api-tokens').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act="del"]');
   if (!b) return;
   const li = b.closest('li');
-  if (!confirm(`Delete the token “${li.querySelector('b').textContent}”? Anything using it stops working.`)) return;
+  if (!(await confirmDlg(`Delete the token “${li.querySelector('b').textContent}”? Anything using it stops working.`, { ok: 'Delete', danger: true }))) return;
   try { await api('DELETE', `/api/tokens?id=${enc(li.dataset.id)}`); loadApi(); } catch (err) { toast(err.message); }
 });
 $('#btn-api-token').onclick = async () => {
@@ -3338,9 +3409,9 @@ function openProps() {
   propsState();
   (props.rows.querySelector('.prop-val') || $('#btn-props-add')).focus();
 }
-function closeProps(force = false) {
+async function closeProps(force = false) {
   if (props.el.hidden) return true;
-  if (!force && propsSnapshot() !== props.start && !confirm('Discard the changes to these properties?')) return false;
+  if (!force && propsSnapshot() !== props.start && !(await confirmDlg('Discard the changes to these properties?', { ok: 'Discard', danger: true }))) return false;
   props.el.hidden = true;
   return true;
 }
@@ -3399,7 +3470,7 @@ $('#history-list').addEventListener('click', async (e) => {
     : `<div class="${d.type === '+' ? 'add' : d.type === '-' ? 'del' : ''}">${esc(d.type === ' ' ? '  ' : d.type + ' ')}${esc(d.line) || ' '}</div>`).join('') : '';
 });
 $('#btn-history-restore').onclick = async () => {
-  if (!hist.hash || !confirm('Put the note back the way it was in this version? The current text stays in its history.')) return;
+  if (!hist.hash || !(await confirmDlg('Put the note back the way it was in this version? The current text stays in its history.', { ok: 'Restore' }))) return;
   try {
     const r = await api('POST', '/api/history/restore', { path: hist.path, hash: hist.hash });
     histDlg.close();
@@ -3431,14 +3502,14 @@ function renderTemplates() {
       `<button type="button" class="btn" data-act="edit">Edit</button><button type="button" class="btn danger" data-act="del">Delete</button>`;
     li.querySelector('.who').onclick = li.querySelector('[data-act="edit"]').onclick = () => editTemplate(f.path);
     li.querySelector('[data-act="del"]').onclick = async () => {
-      if (!confirm(`Delete the template “${templateName(f.path)}”? It goes to the trash (Settings → Trash).`)) return;
+      if (!(await confirmDlg(`Delete the template “${templateName(f.path)}”? It goes to the trash (Settings → Trash).`, { ok: 'Delete', danger: true }))) return;
       try { await api('DELETE', `/api/file?path=${enc(f.path)}`); if (tpl.editing === f.path) closeTemplateEditor(); await loadTree(); renderTemplates(); } catch (e) { toast(e.message); }
     };
     ul.append(li);
   }
 }
 async function editTemplate(path) {
-  if (!closeTemplateEditor()) return;
+  if (!(await closeTemplateEditor())) return;
   let content = '';
   if (path) { try { content = (await api('GET', `/api/file?path=${enc(path)}`)).content; } catch (e) { return toast(e.message); } }
   tpl.editing = path; tpl.base = content;
@@ -3450,10 +3521,10 @@ async function editTemplate(path) {
   $('#tpl-edit').scrollIntoView({ block: 'nearest' });
   (path ? $('#tpl-content') : $('#tpl-name')).focus();
 }
-function closeTemplateEditor() {
+async function closeTemplateEditor() {
   if ($('#tpl-edit').hidden) return true;
   const dirty = $('#tpl-content').value !== tpl.base || (tpl.editing && $('#tpl-name').value.trim() !== templateName(tpl.editing));
-  if (dirty && !confirm('Discard the changes to this template?')) return false;
+  if (dirty && !(await confirmDlg('Discard the changes to this template?', { ok: 'Discard', danger: true }))) return false;
   $('#tpl-edit').hidden = true;
   tpl.editing = null;
   return true;
@@ -3491,7 +3562,8 @@ $('#btn-tpl-save').onclick = async () => {
     renderTemplates();
   } catch (e) { toast(e.status === 409 ? `There's already a template called “${name}”` : e.message); }
 };
-setDlg.addEventListener('cancel', (e) => { if (!closeTemplateEditor()) e.preventDefault(); });
+// Esc on Settings with an unsaved template: ask first (the dialog can't wait for the answer, so it stays open and closes after).
+setDlg.addEventListener('cancel', (e) => { if (!$('#tpl-edit').hidden) { e.preventDefault(); closeTemplateEditor().then((ok) => ok && setDlg.close()); } });
 setDlg.addEventListener('close', () => { $('#tpl-edit').hidden = true; tpl.editing = null; });
 /** {{date}}, {{time}}, {{datetime}} and {{title}}, as they'd be filled in now (in a template itself, the title is a placeholder). */
 function templateVars() {
@@ -3565,7 +3637,7 @@ async function saveAsTemplate() {
     await api('POST', '/api/file', { path, content: el.editor.value });
   } catch (e) {
     if (e.status !== 409) return toast(e.message);
-    if (!confirm(`Replace the template “${name.trim()}”?`)) return;
+    if (!(await confirmDlg(`Replace the template “${name.trim()}”?`, { ok: 'Replace', danger: true }))) return;
     try { await api('PUT', `/api/file?path=${enc(path)}`, { content: el.editor.value }); } catch (e2) { return toast(e2.message); }
   }
   await loadTree();
@@ -3645,7 +3717,7 @@ $('#btn-share-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('#share-url').value); toast('Link copied'); } catch { document.execCommand('copy'); toast('Link copied'); }
 };
 $('#btn-share-stop').onclick = async () => {
-  if (!confirm('Stop sharing? The link stops working, and sharing again makes a new one.')) return;
+  if (!(await confirmDlg('Stop sharing? The link stops working, and sharing again makes a new one.', { ok: 'Stop sharing', danger: true }))) return;
   try { await api('DELETE', `/api/shares?token=${enc(shareState.share.token)}`); shareState.share = null; renderShare(); loadShareIndex(); toast('No longer shared'); } catch (e) { toast(e.message); }
 };
 
@@ -3657,7 +3729,7 @@ function shareRow(sh, onStop) {
     `<button type="button" class="btn" data-act="copy">Copy</button><button type="button" class="btn danger" data-act="stop">Stop</button>`;
   li.querySelector('[data-act="copy"]').onclick = async () => { try { await navigator.clipboard.writeText(sh.url); toast('Link copied'); } catch { toast(sh.url); } };
   li.querySelector('[data-act="stop"]').onclick = async () => {
-    if (!confirm(`Stop sharing “${label}”? The link stops working.`)) return;
+    if (!(await confirmDlg(`Stop sharing “${label}”? The link stops working.`, { ok: 'Stop sharing', danger: true }))) return;
     try { await onStop(); } catch (e) { toast(e.message); }
   };
   return li;
@@ -3771,7 +3843,7 @@ for (const card of document.querySelectorAll('.brand-img')) {
   };
 }
 $('#btn-brand-reset').onclick = async () => {
-  if (!confirm('Put back the Tickmark name, logo and favicon for everyone?')) return;
+  if (!(await confirmDlg('Put back the Tickmark name, logo and favicon for everyone?', { ok: 'Reset', danger: true }))) return;
   try {
     applyBranding(await api('PUT', '/api/branding', { name: '', logo: null, favicon: null }));
     renderBranding();
@@ -3854,7 +3926,7 @@ $('#btn-ll-save').onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 $('#btn-ll-reset').onclick = async () => {
-  if (!confirm('Put the sign-in screen back to its default look for everyone?')) return;
+  if (!(await confirmDlg('Put the sign-in screen back to its default look for everyone?', { ok: 'Reset', danger: true }))) return;
   try {
     applyBranding(await api('PUT', '/api/branding', { login: null, loginbg: null }));
     renderLoginLook();
@@ -4047,7 +4119,7 @@ async function loadDeleted(view = 'dlg') {
       } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
     };
     li.querySelector('[data-act="forget"]').onclick = async () => {
-      if (!confirm(`Delete “${d.title}” forever? It can't be restored after this.`)) return;
+      if (!(await confirmDlg(`Delete “${d.title}” forever? It can't be restored after this.`, { ok: 'Delete forever', danger: true }))) return;
       try { await api('DELETE', `/api/deleted?id=${d.id}`); loadDeleted(view); } catch (err) { toast(err.message); }
     };
     ul.append(li);
@@ -4056,7 +4128,7 @@ async function loadDeleted(view = 'dlg') {
 $('#btn-deleted-all').onclick = () => { S.deletedScope = null; loadDeleted(); };
 for (const [view, v] of Object.entries(DEL_VIEWS)) {
   $(v.btn).onclick = async () => {
-    if (!confirm("Delete everything in Deleted tasks forever? None of it can be restored after this.")) return;
+    if (!(await confirmDlg("Delete everything in Deleted tasks forever? None of it can be restored after this.", { ok: 'Delete all', danger: true }))) return;
     try { await api('DELETE', '/api/deleted?id=all'); loadDeleted(view); } catch (e) { toast(e.message); }
   };
 }
@@ -4100,14 +4172,14 @@ async function loadTrash() {
       } catch (e) { toast(e.message); }
     };
     li.querySelector('[data-act="forget"]').onclick = async () => {
-      if (!confirm(`Delete “${name}” forever? It can't be restored after this.`)) return;
+      if (!(await confirmDlg(`Delete “${name}” forever? It can't be restored after this.`, { ok: 'Delete forever', danger: true }))) return;
       try { await api('DELETE', `/api/trash?name=${enc(t.name)}`); loadTrash(); } catch (e) { toast(e.message); }
     };
     ul.append(li);
   }
 }
 $('#btn-trash-empty').onclick = async () => {
-  if (!confirm('Delete everything in the trash forever? None of it can be restored after this.')) return;
+  if (!(await confirmDlg('Delete everything in the trash forever? None of it can be restored after this.', { ok: 'Empty trash', danger: true }))) return;
   try { await api('DELETE', '/api/trash?name=all'); loadTrash(); } catch (e) { toast(e.message); }
 };
 
@@ -4131,7 +4203,7 @@ function renderMe() {
 }
 
 async function signOut() {
-  if (!confirm('Sign out of Tickmark on this device?')) return;
+  if (!(await confirmDlg('Sign out of Tickmark on this device?', { ok: 'Sign out' }))) return;
   await flushSave();
   try { await api('POST', '/api/auth/logout'); } catch {}
   await clearApiCache();
@@ -4174,8 +4246,8 @@ async function loadUsers() {
       ...(!u.sso && oidcOn() ? [{ label: u.ssoPending ? 'Change SSO pairing…' : 'Pair with SSO account…', run: () => pairSso(u, list) }] : []),
       ...(u.ssoPending ? [{ label: 'Cancel SSO pairing', run: () => userAction('PUT', { name: u.name, ssoPending: '' }) }] : []),
       ...(u.sso && !self ? [{ label: 'Unlink SSO identity', run: () => userAction('PUT', { name: u.name, unlinkSso: true }) }] : []),
-      ...(self ? [] : [{ label: 'Remove user…', danger: true, run: () => {
-        if (confirm(`Remove ${u.name}? They can no longer sign in. Their notes and settings stay on the server's disk.`)) userAction('DELETE', { name: u.name });
+      ...(self ? [] : [{ label: 'Remove user…', danger: true, run: async () => {
+        if ((await confirmDlg(`Remove ${u.name}? They can no longer sign in. Their notes and settings stay on the server's disk.`, { ok: 'Remove', danger: true }))) userAction('DELETE', { name: u.name });
       } }]),
     ]);
     ul.append(li);
@@ -4189,8 +4261,8 @@ async function pairSso(u, list) {
   const others = list.filter((x) => x.sso && x.name !== u.name);
   const items = [
     ...others.map((x) => ({ label: `${x.name}'s SSO account`, detail: x.ssoLabel || '', run: async () => {
-      if (!confirm(`Pair ${u.name} with the SSO account ${x.name} signs in with${x.ssoLabel ? ` (${x.ssoLabel})` : ''}?\n\n` +
-        `From then on that SSO sign-in opens ${u.name}'s notes. ${x.name} is signed out and ${x.hasPassword ? 'can still sign in with a password' : "can't sign in any more (remove it if you don't need its notes)"}.`)) return;
+      if (!(await confirmDlg(`Pair ${u.name} with the SSO account ${x.name} signs in with${x.ssoLabel ? ` (${x.ssoLabel})` : ''}?\n\n` +
+        `From then on that SSO sign-in opens ${u.name}'s notes. ${x.name} is signed out and ${x.hasPassword ? 'can still sign in with a password' : "can't sign in any more (remove it if you don't need its notes)"}.`, { ok: 'Pair' }))) return;
       userAction('PUT', { name: u.name, pairWith: x.name }, `${u.name} now signs in with that SSO account.`);
     } })),
     { label: 'An SSO account that hasn’t signed in yet…', detail: 'by username or email', run: async () => {
@@ -4227,7 +4299,7 @@ $('#btn-setup-admin').onclick = async () => {
   if (!name) return $('#setup-name').focus();
   if (pw.length < 8) return toast('Use at least 8 characters for the password');
   if (pw !== $('#setup-password2').value) return toast("The passwords don't match");
-  if (!confirm(`Turn on sign-in with “${name.toLowerCase()}” as admin? Everyone, including you, will need to sign in from now on, starting right after this.`)) return;
+  if (!(await confirmDlg(`Turn on sign-in with “${name.toLowerCase()}” as admin? Everyone, including you, will need to sign in from now on, starting right after this.`, { ok: 'Turn on sign-in' }))) return;
   await flushSave();
   try {
     const { user } = await api('POST', '/api/setup/admin', { name, password: pw });
@@ -4330,8 +4402,8 @@ ssoForm.addEventListener('submit', (e) => {
   saveSso(patch, ssoState.enabled || patch.TICKMARK_OIDC_ISSUER ? 'SSO settings saved and applied' : 'Saved');
 });
 
-$('#btn-sso-off').onclick = () => {
-  if (!confirm('Turn off single sign-on? People who only sign in with SSO won’t be able to get in until it’s back on. The client secret is kept, so encrypted settings stay readable.')) return;
+$('#btn-sso-off').onclick = async () => {
+  if (!(await confirmDlg('Turn off single sign-on? People who only sign in with SSO won’t be able to get in until it’s back on. The client secret is kept, so encrypted settings stay readable.', { ok: 'Turn off', danger: true }))) return;
   saveSso({ TICKMARK_OIDC_ISSUER: '' }, 'SSO is off');
 };
 
@@ -4512,11 +4584,11 @@ async function launchAction() {
 }
 
 // ---------------------------------------------------------------- themes and custom CSS (public/themes.js)
-const { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch } = initThemes({ $, S, api, debounce, esc, feat, setDlg, store, toast });
+const { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch } = initThemes({ $, confirmDlg, S, api, debounce, esc, feat, setDlg, store, toast });
 
 // ---------------------------------------------------------------- Calendar (public/calendar.js)
 // Set up here, after everything it uses exists (it's handed functions and values, not imported).
-const { openCalendar, loadEvents } = initCalendar({ $, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });
+const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });
 
 // ---------------------------------------------------------------- boot
 async function boot() {

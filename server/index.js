@@ -333,6 +333,18 @@ const OFF_NAMES = { calendar: 'The Calendar', api: 'The API', publicLinks: 'Publ
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
+/**
+ * What each add-on still needs before it can work here (Settings → Features greys it out with this
+ * reason until it's set up); add-ons that need nothing aren't listed.
+ */
+function featureNeeds() {
+  const out = {};
+  const blocker = DEMO ? 'Public links are off in the demo.' : shareBlocker(oidc.publicUrl);
+  if (blocker) out.publicLinks = blocker;
+  // With sign-in, people's own devices and tabs share a note live; without it, only public links do.
+  if (!MULTI && blocker) out.collab = 'Without sign-in, live collaboration only happens through public links, and they need a public URL with a domain name (TICKMARK_PUBLIC_URL).';
+  return out;
+}
 function closePublic(ws, token) { for (const c of ws.publicClients) if (c.token === token) c.res.end(); }
 
 /** Live updates for a public page: "change" whenever its note (or a note in its folder) changes. */
@@ -618,8 +630,8 @@ const routes = {
   'POST /api/folder': ({ ws }, q, body) => { ws.vault.mkdir(String(body.path)); return { ok: true }; },
   'GET /api/search': ({ ws }, q) => ws.index.search(q.get('q') || ''),
   'GET /api/backlinks': ({ ws }, q) => ws.index.backlinks(q.get('path') || ''),
-  'GET /api/config': ({ ws }) => ws.config.public(),
-  'PUT /api/config': ({ ws }, q, body) => ws.updateConfig(body),
+  'GET /api/config': ({ ws }) => ({ ...ws.config.public(), featureNeeds: featureNeeds() }),
+  'PUT /api/config': ({ ws }, q, body) => ({ ...ws.updateConfig(body), featureNeeds: featureNeeds() }),
   'POST /api/caldav/discover': async ({ ws, user }, q, body) => {
     const saved = body.accountId ? ws.config.account(body.accountId) : null;
     const client = new CalDAV({
