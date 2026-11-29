@@ -23,12 +23,26 @@ export class Vault {
 
   resolve(rel, { md = false } = {}) {
     if (typeof rel !== 'string' || !rel.trim()) throw new VaultError('Missing path');
-    const clean = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (rel.includes('\0')) throw new VaultError('Invalid path');
+    const clean = rel.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    if (!clean) throw new VaultError('That is the whole vault, not a note or folder in it');
     if (clean.split('/').some((seg) => seg === '..' || seg.startsWith('.'))) throw new VaultError('Invalid path');
     if (md && !clean.toLowerCase().endsWith('.md')) throw new VaultError('Only .md files can be written');
     const abs = path.resolve(this.root, clean);
-    if (abs !== this.root && !abs.startsWith(this.root + path.sep)) throw new VaultError('Path escapes vault');
+    if (!abs.startsWith(this.root + path.sep)) throw new VaultError('Path escapes vault');
+    this.inside(abs);
     return abs;
+  }
+
+  /** A symlink inside the vault (put there by a sync tool or a shared mount) mustn't lead out of it. */
+  inside(abs) {
+    const real = (this.realRoot ||= fs.realpathSync(this.root));
+    let p = abs;
+    const there = (q) => { try { fs.lstatSync(q); return true; } catch { return false; } };
+    while (p !== this.root && !there(p)) p = path.dirname(p);
+    let r;
+    try { r = fs.realpathSync(p); } catch { throw new VaultError('Path escapes vault'); } // a dangling link
+    if (r !== real && !r.startsWith(real + path.sep)) throw new VaultError('Path escapes vault');
   }
 
   /** Walk the vault. Returns { files: [{path, mtime, size}], folders: [path] } */

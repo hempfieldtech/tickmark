@@ -86,6 +86,8 @@ export class OIDC {
   async start(reqOrigin) {
     const doc = await this.discover();
     for (const [k, v] of this.pending) if (Date.now() - v.created > 600_000) this.pending.delete(k);
+    // Anyone can start a sign-in, so the waiting ones are capped: past 10,000 the oldest go.
+    for (const k of this.pending.keys()) { if (this.pending.size < 10_000) break; this.pending.delete(k); }
     const state = b64url(crypto.randomBytes(24));
     const nonce = b64url(crypto.randomBytes(24));
     const verifier = b64url(crypto.randomBytes(48));

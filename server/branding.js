@@ -79,7 +79,7 @@ export class Branding {
       if (patch[k] === undefined) continue;
       if (patch[k] === null || patch[k] === '') { delete next[k]; continue; }
       const m = String(patch[k]).match(/^data:([\w/+.-]+);base64,([A-Za-z0-9+/=\s]+)$/);
-      const ext = m && TYPES[m[1].toLowerCase()];
+      const ext = m && Object.hasOwn(TYPES, m[1].toLowerCase()) && TYPES[m[1].toLowerCase()];
       if (!ext) throw new BrandingError('Images must be PNG, SVG, JPEG, WebP, GIF or ICO');
       const buf = Buffer.from(m[2], 'base64');
       if (!buf.length) throw new BrandingError('That image is empty');

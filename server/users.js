@@ -189,18 +189,43 @@ export class Sessions {
 }
 
 /** Slows down password guessing: 10 failures per IP in 15 minutes locks that IP out for the rest of the window. */
+/** Failed attempts per key (an IP, or IP + user for a password change): 10 in 15 minutes locks that key out. */
 export class LoginLimiter {
-  constructor() { this.map = new Map(); }
-  check(ip) {
-    const e = this.map.get(ip);
-    if (e && Date.now() - e.start < 15 * 60_000 && e.n >= 10) throw new AuthError('Too many failed sign-ins. Try again in a few minutes.', 429);
+  constructor({ max = 10, windowMs = 15 * 60_000, message = 'Too many failed sign-ins. Try again in a few minutes.' } = {}) {
+    Object.assign(this, { map: new Map(), max, windowMs, message });
   }
-  fail(ip) {
-    const e = this.map.get(ip);
-    if (!e || Date.now() - e.start > 15 * 60_000) this.map.set(ip, { start: Date.now(), n: 1 });
+  locked(key) {
+    const e = this.map.get(key);
+    return !!e && Date.now() - e.start < this.windowMs && e.n >= this.max;
+  }
+  check(key) { if (this.locked(key)) throw new AuthError(this.message, 429); }
+  fail(key) {
+    const e = this.map.get(key);
+    if (!e || Date.now() - e.start > this.windowMs) this.map.set(key, { start: Date.now(), n: 1 });
     else e.n++;
+    // Bounded: old entries go first (a flood of keys can't grow the map without limit).
+    if (this.map.size > 10_000) for (const [k, v] of this.map) { if (this.map.size <= 9_000) break; if (Date.now() - v.start > this.windowMs || this.map.size > 10_000) this.map.delete(k); }
   }
-  ok(ip) { this.map.delete(ip); }
+  ok(key) { this.map.delete(key); }
+}
+
+/**
+ * A removed user's folders are moved aside (to `.removed-<name>-<time>` next to them) rather than left
+ * where a new user of the same name would pick them up, with the old notes and CalDAV logins. Only the
+ * default vault folder moves; a vault an admin put somewhere else is left alone. Returns what moved.
+ */
+export function archiveUserFolders(name, { dataRoot, vaultRoot, vault = null }) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const moved = [];
+  const dirs = [path.join(dataRoot, 'users', name), ...(vault ? [] : [path.join(vaultRoot, name)])];
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    let to = path.join(path.dirname(dir), `.removed-${name}-${stamp}`);
+    for (let i = 2; fs.existsSync(to); i++) to = path.join(path.dirname(dir), `.removed-${name}-${stamp}-${i}`);
+    fs.renameSync(dir, to);
+    moved.push(to);
+  }
+  return moved;
 }
 
 // ---------------------------------------------------------------- CLI
@@ -231,6 +256,7 @@ async function cli(argv) {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const DATA = path.resolve(process.env.TICKMARK_DATA || path.join(ROOT, 'data'));
   const store = new UserStore(DATA);
+  const VAULT = path.resolve(process.env.TICKMARK_VAULT || path.join(ROOT, 'vault'));
   const [cmd, name, ...rest] = argv;
   const flag = (f) => rest.includes(f);
   const opt = (f) => { const i = rest.indexOf(f); return i >= 0 ? rest[i + 1] : null; };
@@ -240,6 +266,8 @@ async function cli(argv) {
       if (!name) throw new Error('Usage: users.js add <name> [--admin] [--vault /path]');
       const pw = await readPassword(`Password for ${normName(name)}: `);
       // The first user is always an admin and inherits the existing single-user notes and settings.
+      // Folders left by an earlier user of this name (from before removal moved them aside) go aside first.
+      if (!wasEmpty && !store.get(name)) archiveUserFolders(normName(name), { dataRoot: DATA, vaultRoot: VAULT, vault: opt('--vault') });
       const u = store.add({ name, password: pw, admin: flag('--admin') || wasEmpty, vault: opt('--vault') });
       console.log(`Added ${u.name}${u.admin ? ' (admin)' : ''}.`);
       if (wasEmpty) {
@@ -254,10 +282,13 @@ async function cli(argv) {
       console.log('Password changed; existing sessions were signed out.');
       break;
     }
-    case 'remove':
+    case 'remove': {
+      const old = store.get(name);
       store.remove(name);
-      console.log(`Removed ${normName(name)}. Their notes and settings were left on disk.`);
+      const moved = archiveUserFolders(normName(name), { dataRoot: DATA, vaultRoot: VAULT, vault: old?.vault });
+      console.log(`Removed ${normName(name)}. Their notes and settings were kept on disk${moved.length ? `, moved aside to ${moved.join(' and ')}` : ''} (restart Tickmark if it's running).`);
       break;
+    }
     case 'sso-off': {
       const { ServerSettings } = await import('./server-settings.js');
       new ServerSettings(DATA).disableSso();

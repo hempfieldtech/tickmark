@@ -138,10 +138,21 @@ test('single-user mode, then switching to multi-user', async (t) => {
     assert.equal((await bob2.call('GET', '/api/tree')).status, 401);
   });
 
-  await t.test('removing a user ends their sessions and keeps their files', async () => {
+  await t.test('removing a user ends their sessions and keeps their files, moved aside', async () => {
     assert.equal((await c.call('DELETE', '/api/users?name=bob')).status, 200);
     assert.equal((await bob.call('GET', '/api/tree')).status, 401);
-    assert.ok(fs.existsSync(path.join(dir, 'vault', 'bob', 'Bob.md')));
+    assert.ok(!fs.existsSync(path.join(dir, 'vault', 'bob')), 'not where a new bob would find it');
+    const kept = fs.readdirSync(path.join(dir, 'vault')).find((n) => n.startsWith('.removed-bob-'));
+    assert.ok(kept && fs.existsSync(path.join(dir, 'vault', kept, 'Bob.md')), 'kept on disk');
+    assert.ok(fs.readdirSync(path.join(dir, 'data', 'users')).some((n) => n.startsWith('.removed-bob-')), 'settings kept too');
+    // A new user with the same name starts empty.
+    assert.equal((await c.call('POST', '/api/users', { name: 'bob', password: 'another pass 9' })).status, 200);
+    const bob2 = client(srv.base);
+    await bob2.call('POST', '/api/auth/login', { username: 'bob', password: 'another pass 9' });
+    const tree = await bob2.call('GET', '/api/tree');
+    assert.equal(tree.status, 200);
+    assert.ok(!JSON.stringify(tree.data).includes('Bob.md'), "the old bob's notes aren't there");
+    assert.equal((await c.call('DELETE', '/api/users?name=bob')).status, 200);
   });
 
   await t.test('sign out', async () => {
@@ -1179,4 +1190,45 @@ test('attachments: pasted files, served only to their owner and to links that us
     list = (await c.call('GET', '/api/attachments')).data;
     assert.deepEqual(list.map((x) => x.name).sort(), ['route-map.png', 'x.svg']);
   } finally { await srv.stop(); }
+});
+
+test('hardening: password-change lockout, forwarded host, private data, paths, symlinks, about', async () => {
+  const dir = tmp();
+  const data = path.join(dir, 'data'), vault = path.join(dir, 'vault');
+  addUser(data, 'alex', 'correct horse');
+  const srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault });
+  try {
+    const c = client(srv.base);
+    await c.call('POST', '/api/auth/login', { username: 'alex', password: 'correct horse' });
+    assert.equal((await c.call('POST', '/api/users', { name: 'bob', password: 'bobs password' })).status, 200);
+    const bob = client(srv.base);
+    await bob.call('POST', '/api/auth/login', { username: 'bob', password: 'bobs password' });
+    // Ten wrong current passwords lock password changes out, even with the right one.
+    for (let i = 0; i < 10; i++) assert.equal((await bob.call('PUT', '/api/account/password', { current: 'nope' + i, password: 'new password 1' })).status, 403);
+    assert.equal((await bob.call('PUT', '/api/account/password', { current: 'bobs password', password: 'new password 1' })).status, 429);
+    // X-Forwarded-Host doesn't make another site "own" without TICKMARK_TRUST_PROXY.
+    const forged = await fetch(srv.base + '/api/file', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join('; '), Origin: 'https://evil.example', 'X-Forwarded-Host': 'evil.example' }, body: JSON.stringify({ path: 'X.md', content: '' }) });
+    assert.equal(forged.status, 403);
+    // Data folders are private to the server's user.
+    await c.call('GET', '/api/tree'); // opens alex's workspace (and folders)
+    assert.equal(fs.statSync(data).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(path.join(data, 'users', 'alex')).mode & 0o777, 0o700);
+    // Odd paths are clean 400s; the vault root can't be trashed or moved.
+    assert.equal((await c.call('GET', '/api/file?path=' + encodeURIComponent('A.md\0.md'))).status, 400);
+    assert.equal((await c.call('DELETE', '/api/file?path=/')).status, 400);
+    assert.equal((await c.call('POST', '/api/rename', { from: '/', to: 'x' })).status, 400);
+    // A symlink in the vault can't lead out of it.
+    fs.writeFileSync(path.join(dir, 'outside.md'), 'secret');
+    fs.symlinkSync(path.join(dir, 'outside.md'), path.join(vault, 'alex', 'link.md'));
+    fs.symlinkSync(dir, path.join(vault, 'alex', 'out'));
+    assert.equal((await c.call('GET', '/api/file?path=link.md')).status, 400);
+    assert.equal((await c.call('GET', '/api/file?path=out/outside.md')).status, 400);
+    assert.equal((await c.call('PUT', '/api/file?path=link.md', { content: 'x' })).status, 400);
+    assert.equal(fs.readFileSync(path.join(dir, 'outside.md'), 'utf8'), 'secret');
+    // The raw share page isn't served outside /s/<token>; runtime details are for admins.
+    assert.equal((await c.call('GET', '/share.html')).status, 404);
+    assert.ok((await c.call('GET', '/api/about')).data.node, 'admin sees the runtime');
+    const about = (await bob.call('GET', '/api/about')).data;
+    assert.equal(about.version !== undefined && about.node === undefined && about.os === undefined, true);
+  } finally { await srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

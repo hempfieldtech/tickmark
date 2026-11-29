@@ -23,7 +23,7 @@ import net from 'node:net';
 import { CalDAV, CalDAVError, destinationPolicy, refusePrivate } from './caldav.js';
 import { eventsFromICS, buildEvent, changeEvent } from './events.js';
 import { Workspace } from './workspace.js';
-import { UserStore, Sessions, LoginLimiter, AuthError, normName } from './users.js';
+import { UserStore, Sessions, LoginLimiter, AuthError, normName, archiveUserFolders } from './users.js';
 import { OIDC, OIDCError } from './oidc.js';
 import { settingsCipher } from './secrets.js';
 import { ServerSettings, SSO_FIELDS } from './server-settings.js';
@@ -64,6 +64,10 @@ function ensureWritable(dir) {
   }
 }
 try { ensureWritable(DATA); ensureWritable(VAULT); } catch (e) { console.error(e.message); process.exit(1); }
+/** Settings, the search index (full note text), history and users are only for the user Tickmark runs as. */
+const privateDir = (dir) => { try { fs.chmodSync(dir, 0o700); } catch {} };
+privateDir(DATA);
+privateDir(path.join(DATA, 'users'));
 
 const users = new UserStore(DATA);
 const serverSettings = new ServerSettings(DATA);
@@ -71,6 +75,9 @@ const branding = new Branding(DATA);
 const tokens = new Tokens(DATA);
 const shares = new Shares(DATA);
 const limiter = new LoginLimiter();
+// Password changes (per IP and user) and Basic auth (per IP) are limited the same way as sign-ins.
+const pwLimiter = new LoginLimiter({ message: 'Too many wrong passwords. Try again in a few minutes.' });
+const basicLimiter = new LoginLimiter();
 const workspaces = new Map();
 let single = null;
 
@@ -159,6 +166,7 @@ function workspaceFor(name) {
     }
   }
   ensureWritable(p.data);
+  privateDir(p.data);
   ensureWritable(p.vault);
   ws = new Workspace({ name, dataDir: p.data, vaultDir: p.vault, cipher });
   workspaces.set(name, ws);
@@ -271,6 +279,7 @@ function serveStatic(req, res, pathname) {
     return;
   }
   if (rel === '/' || !path.extname(rel)) rel = '/index.html';
+  if (rel === '/share.html') return json(res, 404, { error: 'Not found' }); // only served for /s/<token>, with its own headers
   // The app shell and manifest carry the server's branding.
   if (rel === '/index.html' || rel === '/manifest.webmanifest') {
     return fs.readFile(path.join(PUBLIC, rel), 'utf8', (err, src) => {
@@ -312,7 +321,7 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300;
+const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300, PUBLIC_STREAMS_PER_IP = 4;
 /** End the live pages of a link that was removed or changed, so they reconnect with what it allows now. */
 function closePublic(ws, token) { for (const c of ws.publicClients) if (c.token === token) c.res.end(); }
 
@@ -323,15 +332,17 @@ function publicEvents(req, res, token, sub) {
     const s = shares.get(token);
     publicShare(token, sub); // validates the token and the path
     ws = workspaceFor(s.owner ?? undefined);
-    entry = { res, token, kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit };
+    entry = { res, token, ip: clientIp(req), kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit };
     if (s.kind === 'folder' && sub) entry.kind = 'note';
     // An editable link's page has an id, so its caret shows to others (see POST …/presence).
     const pid = String(req.url && new URL(req.url, 'http://x').searchParams.get('pid') || '').slice(0, 64);
     if (pid && entry.edit) entry.pid = 'g-' + pid;
   } catch (e) { return json(res, e.status || 404, { error: e.message }); }
   // Anyone with the link can open these, so there are only so many per link and in all.
-  let perLink = 0, all = 0;
-  for (const w of MULTI ? workspaces.values() : [single]) for (const c of w.publicClients) { all++; if (c.token === token) perLink++; }
+  // One address gets a few (tabs), so a single client can't take every place on a link.
+  let perLink = 0, all = 0, perIp = 0;
+  for (const w of MULTI ? workspaces.values() : [single]) for (const c of w.publicClients) { all++; if (c.token === token) { perLink++; if (c.ip === entry.ip) perIp++; } }
+  if (perIp >= PUBLIC_STREAMS_PER_IP) return json(res, 429, { error: 'This page is open in too many tabs here: close one and reload' });
   if (perLink >= PUBLIC_STREAMS_PER_LINK || all >= PUBLIC_STREAMS_TOTAL) return json(res, 429, { error: 'Too many people have this page open right now' });
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Robots-Tag': 'noindex' });
   res.write(': hi\n\n');
@@ -360,7 +371,7 @@ function serveShareShell(res) {
   fs.readFile(path.join(PUBLIC, 'share.html'), 'utf8', (err, src) => {
     if (err) return json(res, 404, { error: 'Not found' });
     res.writeHead(200, {
-      'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer',
+      'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
       'Content-Security-Policy': "default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     });
     res.end(branding.html(src));
@@ -388,7 +399,9 @@ const clientIp = (req) => {
 };
 /** Host names that are this server's, for requests to change something (see sameOrigin). */
 function ownHosts(req) {
-  const out = new Set([req.headers.host, ...String(req.headers['x-forwarded-host'] || '').split(',')].map((h) => String(h || '').trim().toLowerCase()).filter(Boolean));
+  // X-Forwarded-Host counts only behind a proxy you've said to trust (anyone can send the header).
+  const fwd = TRUST_PROXY ? String(req.headers['x-forwarded-host'] || '').split(',') : [];
+  const out = new Set([req.headers.host, ...fwd].map((h) => String(h || '').trim().toLowerCase()).filter(Boolean));
   if (oidc.publicUrl) out.add(new URL(oidc.publicUrl).host.toLowerCase());
   return out;
 }
@@ -410,7 +423,7 @@ function allowedHost(req) {
   if (oidc.publicUrl && new URL(oidc.publicUrl).hostname.toLowerCase() === host) return true;
   return /\.(local|lan|home|home\.arpa|internal|localdomain|localhost|ts\.net)$/.test(host);
 }
-const origin = (req) => `${isHttps(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+const origin = (req) => `${isHttps(req) ? 'https' : 'http'}://${(TRUST_PROXY && String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()) || req.headers.host}`;
 
 /** Basic auth in single-user mode (TICKMARK_USER/PASS). */
 function checkBasic(req) {
@@ -418,7 +431,13 @@ function checkBasic(req) {
   const h = req.headers.authorization || '';
   const [user, ...rest] = Buffer.from(h.replace(/^Basic\s+/i, ''), 'base64').toString().split(':');
   const ok = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  return !!(h && ok(user, AUTH_USER) && ok(rest.join(':'), AUTH_PASS || ''));
+  if (!h) return false;
+  // Wrong passwords count against the address; after 10 in 15 minutes even the right one is refused for a while.
+  const ip = clientIp(req);
+  if (basicLimiter.locked(ip)) return false;
+  const good = ok(user, AUTH_USER) && ok(rest.join(':'), AUTH_PASS || '');
+  if (good) basicLimiter.ok(ip); else basicLimiter.fail(ip);
+  return good;
 }
 
 /** The signed-in user for a request in multi-user mode, or null. */
@@ -461,6 +480,7 @@ async function oidcSignIn(claims) {
     const first = users.list().length === 0;
     let name = oidc.username(claims);
     for (let i = 2; users.get(name); i++) name = `${oidc.username(claims).slice(0, 29)}-${i}`;
+    if (!first) archiveUserFolders(normName(name), { dataRoot: DATA, vaultRoot: VAULT }); // leftovers of an earlier user of that name
     u = users.add({ name, admin: admin ?? first, oidc: link });
     if (first) adoptLegacy(u);
     console.log(`Created user ${u.name} from SSO sign-in`);
@@ -524,9 +544,9 @@ const routes = {
   'GET /api/about': async ({ ws, user }) => {
     const list = ws.vault.list();
     return {
-      version: PKG.version, build: BUILD, node: process.versions.node,
-      ...(DEMO ? {} : { os: `${os.type()} ${os.release()}`, arch: process.arch, docker: fs.existsSync('/.dockerenv') }),
-      startedAt: STARTED_AT, uptime: Math.round(process.uptime()),
+      version: PKG.version, build: BUILD,
+      // What the server runs on is for whoever runs it: admins, or the only user.
+      ...(!DEMO && (!MULTI || user?.admin) ? { node: process.versions.node, os: `${os.type()} ${os.release()}`, arch: process.arch, docker: fs.existsSync('/.dockerenv'), startedAt: STARTED_AT, uptime: Math.round(process.uptime()) } : {}),
       mode: DEMO ? 'demo' : MULTI ? 'multi' : 'single', users: MULTI && user?.admin ? users.list().length : null,
       sso: oidc.enabled, passwordSignIn: MULTI ? LOCAL_LOGIN : null, publicUrl: !DEMO && !shareBlocker(oidc.publicUrl),
       history: await ws.history.init(),
@@ -671,7 +691,10 @@ const routes = {
   // ---- signed-in user
   'PUT /api/account/password': ({ user, req, res }, q, body) => {
     if (!LOCAL_LOGIN) throw new AuthError('Password sign-in is turned off on this server');
-    if (user.hash && !users.verify(user.name, String(body.current || ''))) throw new AuthError('Current password is wrong', 403);
+    const key = `${clientIp(req)}|${user.name}`;
+    pwLimiter.check(key);
+    if (user.hash && !users.verify(user.name, String(body.current || ''))) { pwLimiter.fail(key); throw new AuthError('Current password is wrong', 403); }
+    pwLimiter.ok(key);
     users.update(user.name, { password: String(body.password || '') }); // signs out every other session…
     res.setHeader('Set-Cookie', sessionCookie(req, sessions.create(user.name))); // …but keeps this one
     return { ok: true };
@@ -741,6 +764,7 @@ const routes = {
   'POST /api/users': ({ user }, q, body) => {
     admin(user);
     if (!body.password && !oidc.enabled) throw new AuthError('Set a password (SSO is not configured, so it is the only way to sign in)');
+    if (!users.get(normName(body.name))) archiveUserFolders(normName(body.name), { dataRoot: DATA, vaultRoot: VAULT }); // leftovers of an earlier user of that name
     const u = users.add({ name: body.name, password: body.password || null, admin: !!body.admin });
     return publicUser(u);
   },
@@ -779,11 +803,15 @@ const routes = {
     admin(user);
     const name = normName(q.get('name'));
     if (name === user.name) throw new AuthError("You can't remove yourself");
+    const old = users.get(name);
     users.remove(name);
     sessions.destroyUser(name);
     shares.removeOwner(name);
     tokens.removeOwner(name);
     closeWorkspace(name);
+    // Kept, but moved aside, so a new user with this name starts empty.
+    const moved = archiveUserFolders(name, { dataRoot: DATA, vaultRoot: VAULT, vault: old?.vault });
+    if (moved.length) console.log(`Removed user ${name}; their folders were moved to ${moved.join(', ')}`);
     return { ok: true };
   },
 };
@@ -988,7 +1016,8 @@ const server = http.createServer(async (req, res) => {
     // Someone editing through an editable link: where their caret is, so others see it (as a guest).
     try {
       const { ws, rel, edit } = publicShare(pubPresence[1], url.searchParams.get('path'));
-      if (!edit || !rel) throw Object.assign(new Error('This link is read-only'), { status: 403 });
+      if (!edit) throw Object.assign(new Error('This link is read-only'), { status: 403 });
+      if (!rel) throw Object.assign(new Error('Open one of the folder\'s notes first'), { status: 400 });
       const body = await readBody(req, 4096);
       const id = String(body.id || '').slice(0, 64);
       if (!id) throw Object.assign(new Error('Missing id'), { status: 400 });
@@ -1008,7 +1037,8 @@ const server = http.createServer(async (req, res) => {
       const { ws, rel, ...data } = publicShare(pub[1], url.searchParams.get('path'));
       if (req.method === 'PUT') {
         // An editable link: save the shared note (merged with changes made meanwhile), nothing else.
-        if (!data.edit || !rel) throw Object.assign(new Error('This link is read-only'), { status: 403 });
+        if (!data.edit) throw Object.assign(new Error('This link is read-only'), { status: 403 });
+        if (!rel) throw Object.assign(new Error('Open one of the folder\'s notes first'), { status: 400 });
         const body = await readBody(req, 6 * 1024 * 1024);
         const content = String(body.content ?? '');
         if (content.length > 2 * 1024 * 1024) throw Object.assign(new Error('That note is too large'), { status: 413 });
