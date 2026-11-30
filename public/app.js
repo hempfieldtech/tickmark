@@ -4648,12 +4648,17 @@ addEventListener('tickmark-theme', (e) => savePref('theme', e.detail));
 // ---------------------------------------------------------------- launching from the installed app
 // The manifest's shortcuts open /?action=new|search|palette (long-press the app icon), and sharing
 // text or a link to Tickmark from another app opens /?share_title=…&share_text=…&share_url=….
-async function launchAction() {
-  const q = new URLSearchParams(location.search);
+async function launchAction(q = new URLSearchParams(location.search), { first = true } = {}) {
   const action = q.get('action');
   const shared = ['share_title', 'share_text', 'share_url'].some((k) => q.has(k));
-  if (!action && !shared) return false;
-  history.replaceState(null, '', location.pathname + location.hash);
+  const openPath = q.get('open'); // ?open=<note>&line=<n>: a note (at a line), e.g. from a desktop widget
+  if (!action && !shared && !openPath) return false;
+  if (first) history.replaceState(null, '', location.pathname + location.hash);
+  if (openPath) {
+    if (!S.files.some((f) => f.path === openPath)) { toast(`No note “${openPath.replace(/\.md$/i, '')}”`); return false; }
+    await open(openPath, { line: q.has('line') ? +q.get('line') : null });
+    return true;
+  }
   if (action === 'new') { setVaultOpen(true); await newNote(''); return true; }
   if (action === 'search') {
     if (mobile.matches) el.app.classList.add('sidebar-open');
@@ -4742,6 +4747,16 @@ async function boot() {
   if (syncConfigured()) setTimeout(() => runSync(), 1500);
 }
 window.tickmarkStarted = true; // every file loaded and ran: theme.js's start-up check is satisfied
+// Launched again while already open: the manifest's launch_handler (navigate-existing) reuses this
+// window and loads the new address, which boot() handles; a browser that instead focuses the window
+// and hands the address over (focus-existing) lands here.
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer((params) => {
+    if (!S.booted || !params?.targetURL) return; // the first launch is this page load: boot() handles it
+    const u = new URL(params.targetURL);
+    if (u.origin === location.origin) launchAction(u.searchParams, { first: false });
+  });
+}
 // If starting up fails part way (the server stopped answering, say), say so and offer a clean reload,
 // rather than leave a half-started app with no notes.
 boot().catch((e) => {
