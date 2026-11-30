@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines, itemNotes, notesLines, normNotes, modelsEqual } from '../public/shared/tasks.js';
+import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines, itemNotes, notesLines, normNotes, modelsEqual, escapeNotes, unescapeNotes } from '../public/shared/tasks.js';
 import { buildTodo, todoModel, findTodo, parseICS, joinDescription } from '../server/ical.js';
 import { merge3, hasConflictMarkers } from '../server/merge.js';
 import fs from 'node:fs';
@@ -646,4 +646,24 @@ test('item notes: the plain lines under an item, synced as its description', () 
   const none = buildTodo({ existing: changed, uid: 'u1', model: { ...back.model, notes: '' } });
   assert.match(none.replace(/\r\n /g, ''), /DESCRIPTION:From note: Testing.md/);
   assert.equal(joinDescription('', ''), '');
+});
+
+test('notes from a task app cannot change how the rest of the note reads', () => {
+  const item = '- [ ] Item #task ^tabc1234', after = '- [ ] Later task #task ^tdef5678';
+  const read = (desc) => { const text = ['# N', item, ...notesLines(item, desc), after, ''].join('\n'); return { text, tasks: parseTasks(text) }; };
+  // An unmatched code fence would hide every later task (and sync would then delete them).
+  let r = read('```js\nconst x = 1');
+  assert.deepEqual(r.tasks.map((t) => t.title), ['Item', 'Later task'], 'later tasks still seen');
+  assert.match(r.text, /\n    \\```js\n/);
+  assert.equal(normNotes(r.tasks[0].notes), '```js\nconst x = 1', 'read back as the task app wrote it');
+  // A checkbox line would become a real sub-item.
+  r = read('- [ ] sneaky #task\n- [x] done one');
+  assert.equal(r.tasks.length, 2, 'no sub-items made');
+  assert.equal(normNotes(r.tasks[0].notes), '- [ ] sneaky #task\n- [x] done one');
+  // A balanced code block's fences are left alone; a checkbox line in it is escaped too (else it would cut the notes short).
+  r = read('```\n- [ ] in code\n```\n- [ ] outside');
+  assert.match(r.text, /\n    ```\n    - \\\[ \] in code\n    ```\n    - \\\[ \] outside\n/);
+  assert.deepEqual(r.tasks.map((t) => t.title), ['Item', 'Later task']);
+  assert.equal(normNotes(r.tasks[0].notes), '```\n- [ ] in code\n```\n- [ ] outside');
+  assert.equal(unescapeNotes(escapeNotes('plain\n- a bullet\n1. [x] numbered box')), 'plain\n- a bullet\n1. [x] numbered box');
 });

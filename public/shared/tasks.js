@@ -237,6 +237,22 @@ export function modelsEqual(a, b) {
 export function normNotes(text) {
   return String(text || '').split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim()).join('\n');
 }
+// Notes come from task apps too (the description), so what's written into the note must not change
+// how the rest of the note reads: an unmatched code fence would hide every later task (and sync would
+// then delete them), and a checkbox line would become a real sub-item (or, inside a code block, cut
+// the notes short). Those lines get a backslash, which Markdown shows as plain text; reading the notes
+// back takes it off again, so the task app keeps exactly what it had. A balanced fence is left alone.
+const NOTE_FENCE = /^(\s*)(`{3,}|~{3,})/;
+const NOTE_BOX = /^(\s*(?:[-*+]|\d+[.)])\s+)\[/;
+export function escapeNotes(text) {
+  const lines = String(text || '').split('\n');
+  const unbalanced = lines.filter((l) => NOTE_FENCE.test(l)).length % 2 === 1;
+  return lines.map((l) => (NOTE_FENCE.test(l) ? (unbalanced ? l.replace(NOTE_FENCE, '$1\\$2') : l) : l.replace(NOTE_BOX, '$1\\['))).join('\n');
+}
+export function unescapeNotes(text) {
+  return String(text || '').split('\n').map((l) => l.replace(/^(\s*)\\(`{3,}|~{3,})/, '$1$2').replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\\\[/, '$1[')).join('\n');
+}
+
 /** The notes under item line `i`: { start, end } (lines [start, end)) and their text, common indent removed. */
 export function itemNotes(lines, i) {
   const ind = /^\s*/.exec(lines[i])[0].length;
@@ -244,12 +260,12 @@ export function itemNotes(lines, i) {
   while (j < lines.length && lines[j].trim() && /^\s*/.exec(lines[j])[0].length > ind && !TASK_LINE.test(lines[j])) j++;
   const body = lines.slice(i + 1, j);
   const cut = body.length ? Math.min(...body.map((l) => /^\s*/.exec(l)[0].length)) : 0;
-  return { start: i + 1, end: j, text: body.map((l) => l.slice(cut)).join('\n') };
+  return { start: i + 1, end: j, text: unescapeNotes(body.map((l) => l.slice(cut)).join('\n')) };
 }
 /** Notes text as lines to put under an item line (indented one level under it). */
 export function notesLines(itemLine, notes) {
   const pad = /^\s*/.exec(itemLine)[0] + '    ';
-  return normNotes(notes).split('\n').filter(Boolean).map((l) => pad + l);
+  return escapeNotes(normNotes(notes)).split('\n').filter(Boolean).map((l) => pad + l);
 }
 
 /** Rebuild a checklist line from a parsed task and a (possibly changed) model. */

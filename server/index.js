@@ -546,7 +546,10 @@ const routes = {
   // ---- "still typing here": sync leaves the note alone until Save or leaving it (see Workspace.holds)
   'POST /api/hold': ({ ws }, q, body) => {
     const rel = ws.vault.rel(ws.vault.resolve(String(body.path || ''), { md: true }));
-    if (body.on) ws.holds.set(rel, Date.now() + 10 * 60000); else ws.holds.delete(rel);
+    if (body.on) {
+      if (!ws.holds.has(rel) && ws.holds.size >= 100) throw Object.assign(new Error('Too many notes held at once'), { status: 429 });
+      ws.holds.set(rel, Date.now() + 10 * 60000);
+    } else ws.holds.delete(rel);
     return { ok: true, held: [...ws.holds.keys()] };
   },
   // ---- version history of a note (git, in the data folder)
