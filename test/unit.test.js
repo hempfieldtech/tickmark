@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parseTasks, buildTaskLine, taskModel, toggleLine, checkboxLines, itemNotes, notesLines, normNotes, modelsEqual, escapeNotes, unescapeNotes } from '../public/shared/tasks.js';
 import { buildTodo, todoModel, findTodo, parseICS, joinDescription } from '../server/ical.js';
 import { merge3, hasConflictMarkers } from '../server/merge.js';
+import { updateCheck, cmpVersions, latestTag } from '../server/update-check.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -666,4 +667,33 @@ test('notes from a task app cannot change how the rest of the note reads', () =>
   assert.deepEqual(r.tasks.map((t) => t.title), ['Item', 'Later task']);
   assert.equal(normNotes(r.tasks[0].notes), '```\n- [ ] in code\n```\n- [ ] outside');
   assert.equal(unescapeNotes(escapeNotes('plain\n- a bullet\n1. [x] numbered box')), 'plain\n- a bullet\n1. [x] numbered box');
+});
+
+test('update check: the highest version tag on GitHub, at most every 12 hours, and it can be turned off', async () => {
+  assert.ok(cmpVersions('0.23.10', '0.23.9') > 0, 'numbers, not text');
+  assert.equal(latestTag([{ name: 'v0.9.0' }, { name: 'v0.23.2' }, { name: 'v0.23.10' }, { name: 'nightly' }]), '0.23.10');
+  let calls = 0, t = 1_000_000, reply = [{ name: 'v0.24.0' }, { name: 'v0.23.2' }];
+  const fetchFn = async (url, opts) => {
+    calls++;
+    assert.match(url, /^https:\/\/api\.github\.com\/repos\/hempfieldtech\/tickmark\/tags/);
+    assert.equal(opts.headers['User-Agent'], 'Tickmark update check', 'a generic user agent, nothing about the server');
+    return { ok: true, json: async () => reply };
+  };
+  const u = updateCheck({ current: '0.23.2', env: {}, fetchFn, now: () => t });
+  await u.refresh();
+  let s = u.status();
+  assert.deepEqual([s.enabled, s.latest, s.available], [true, '0.24.0', true]);
+  t += 3600 * 1000; u.status(); await u.refresh();
+  assert.equal(calls, 1, 'not again within 12 hours');
+  t += 12 * 3600 * 1000; reply = [{ name: 'v0.23.2' }]; await u.refresh();
+  assert.equal(calls, 2);
+  assert.equal(u.status().available, false, 'up to date');
+  const down = updateCheck({ current: '0.23.2', env: {}, fetchFn: async () => { throw new Error('offline'); }, now: () => t });
+  await down.refresh();
+  assert.deepEqual([down.status().available, down.status().error], [false, 'offline']);
+  let none = 0;
+  const off = updateCheck({ current: '0.23.2', env: { TICKMARK_UPDATE_CHECK: 'off' }, fetchFn: async () => { none++; return { ok: true, json: async () => [] }; } });
+  await off.refresh(); off.status();
+  assert.equal(none, 0, 'off: GitHub is never asked');
+  assert.equal(off.status().enabled, false);
 });

@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function startServer(env) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   // Test setups start with every add-on on (Settings → Features), unless a test says otherwise.
-  const proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, TICKMARK_FEATURES: 'all', PORT: String(port), HOST: '127.0.0.1', ...env } });
+  const proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, TICKMARK_FEATURES: 'all', TICKMARK_UPDATE_CHECK: 'off', PORT: String(port), HOST: '127.0.0.1', ...env } });
   let out = '';
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('server did not start:\n' + out)), 8000);

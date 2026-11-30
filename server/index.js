@@ -31,6 +31,7 @@ import { Branding } from './branding.js';
 import { Tokens } from './tokens.js';
 import { apiEndpoint } from './api.js';
 import { AttachmentError } from './attachments.js';
+import { updateCheck } from './update-check.js';
 import { Shares, shareBlocker } from './shares.js';
 import { lineDiff } from './history.js';
 import { DEMO, DemoSessions, demoBlocked } from './demo.js';
@@ -234,6 +235,9 @@ const SHELL_FILES = (() => {
 })();
 const PKG = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); } catch { return { version: '?' }; } })();
 const STARTED_AT = new Date().toISOString();
+// Is a newer version published on GitHub? (server/update-check.js; TICKMARK_UPDATE_CHECK=off turns it off)
+const updates = updateCheck({ current: PKG.version, off: DEMO });
+const updateStatus = () => updates.status();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -577,6 +581,8 @@ const routes = {
     return {
       version: PKG.version, build: BUILD,
       // What the server runs on is for whoever runs it: admins, or the only user.
+      // A newer version, for whoever can update the server.
+      ...(!DEMO && (!MULTI || user?.admin) ? { update: updateStatus() } : {}),
       ...(!DEMO && (!MULTI || user?.admin) ? { node: process.versions.node, os: `${os.type()} ${os.release()}`, arch: process.arch, docker: fs.existsSync('/.dockerenv'), startedAt: STARTED_AT, uptime: Math.round(process.uptime()) } : {}),
       mode: DEMO ? 'demo' : MULTI ? 'multi' : 'single', users: MULTI && user?.admin ? users.list().length : null,
       sso: oidc.enabled, passwordSignIn: MULTI ? LOCAL_LOGIN : null, publicUrl: !DEMO && !shareBlocker(oidc.publicUrl),
@@ -1179,6 +1185,7 @@ process.on('SIGUSR2', async () => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Tickmark on http://${HOST}:${PORT}`);
+  setTimeout(() => updates.refresh(), 15000).unref?.(); // first look for a newer version, shortly after start
   console.log(`  vault: ${VAULT}${MULTI ? '/<user>' : ''}`);
   console.log(`  data:  ${DATA}`);
   if (DEMO) {

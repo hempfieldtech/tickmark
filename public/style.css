@@ -1015,6 +1015,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #features-list .unmet .check-title, #features-list .unmet > span > .note:not(.warn-note) { opacity: .55; }
 #features-list .unmet .warn-note { display: block; margin-top: 2px; }
 #confirm-text { margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
+.about-update { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); line-height: 1.5; }
+.about-update[hidden] { display: none; }
 .save-btn { padding: 4px 12px; font-size: 13px; }
 .save-btn.pending, .fab.pending { border-color: var(--accent); color: var(--accent); }
 .save-btn.pending::before { content: '●'; font-size: 9px; margin-right: 6px; vertical-align: 2px; }

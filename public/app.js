@@ -3124,7 +3124,19 @@ async function loadAbout() {
     ['Your notes', `${plural(a.notes, 'note')} in ${plural(a.folders, 'folder')}`],
     ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
     ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline' : 'online only'}`],
+    ...(a.update ? [['Updates', !a.update.enabled ? 'Not checked (TICKMARK_UPDATE_CHECK=off)'
+      : a.update.available ? `${a.update.latest} is available`
+        : a.update.latest ? `Up to date${a.update.checkedAt ? ` (checked ${new Date(a.update.checkedAt).toLocaleString()})` : ''}`
+          : a.update.error ? `Couldn't check GitHub: ${a.update.error}` : 'Checking…']] : []),
   ];
+  // A newer version published: say so at the top, with how to get it.
+  const up = a.update?.available ? a.update : null;
+  $('#about-update').hidden = !up;
+  if (up) {
+    $('#about-update').innerHTML = `<b>Tickmark ${esc(up.latest)} is available</b> (this server runs ${esc(up.current)}). ` +
+      `To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. ` +
+      `<a href="https://github.com/hempfieldtech/tickmark/tags" target="_blank" rel="noopener">See versions</a>`;
+  }
   dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
     `<dt>Source</dt><dd><a href="https://github.com/hempfieldtech/tickmark" target="_blank" rel="noopener">github.com/hempfieldtech/tickmark</a></dd>`;
 }
