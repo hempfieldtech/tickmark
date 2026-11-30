@@ -311,7 +311,7 @@ function serveStatic(req, res, pathname) {
     return fs.readFile(abs, 'utf8', (err, src) => {
       if (err) return json(res, 404, { error: 'Not found' });
       res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-      res.end(versionImports(src));
+      res.end(versionImports(src).replace(/'__TICKMARK_BUILD__'/g, JSON.stringify(BUILD)));
     });
   }
   fs.stat(abs, (err, st) => {

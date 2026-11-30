@@ -13,6 +13,17 @@ import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.j
 import { initCalendar } from './calendar.js';
 import { initThemes } from './themes.js';
 
+// ---------------------------------------------------------------- the right page for this code
+// The server stamps each module with the build it belongs to. If this app.js finds itself on a page
+// from another build (a cached old page after an update, say), parts it needs are missing and it
+// would only half start: no notes, every Settings section. Start over from the server instead.
+const SELF_BUILD = '__TICKMARK_BUILD__';
+const PAGE_BUILD = document.querySelector('meta[name="tickmark-build"]')?.content;
+if (PAGE_BUILD && PAGE_BUILD !== 'dev' && !SELF_BUILD.startsWith('__') && SELF_BUILD !== PAGE_BUILD) window.tickmarkHeal?.(true);
+if (new URLSearchParams(location.search).has('fresh')) { // back from tickmarkHeal: tidy the address
+  const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+}
+
 // ---------------------------------------------------------------- utilities
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1931,7 +1942,9 @@ $('#scrim').onclick = () => el.app.classList.remove('sidebar-open');
 if (store.get('noSidebar')) el.app.classList.add('no-sidebar');
 
 // ---------------------------------------------------------------- file tree
+/** The note list from the server (or, offline, the copy kept on this device). False if there's neither. */
 async function loadTree() {
+  let ok = true;
   try {
     const t = await api('GET', '/api/tree');
     S.files = t.files;
@@ -1940,11 +1953,12 @@ async function loadTree() {
     store.set('tree', t);
   } catch {
     const t = store.get('tree');
-    if (t) { S.files = t.files; S.folders = t.folders; }
+    if (t) { S.files = t.files; S.folders = t.folders; } else ok = false;
   }
   renderTree();
   updateTrashCount();
   loadShareIndex();
+  return ok;
 }
 const scheduleTree = debounce(loadTree, 200);
 
@@ -4594,7 +4608,11 @@ const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_L
 async function boot() {
   api('GET', '/api/branding').then(applyBranding).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  try { S.me = await api('GET', '/api/auth/me'); store.set('me', S.me); } catch { S.me = store.get('me'); /* offline */ }
+  try { S.me = await api('GET', '/api/auth/me'); store.set('me', S.me); } catch (e) {
+    S.me = store.get('me'); // offline: who signed in here last
+    // Not knowing who you are would show the wrong notes and settings: stop and offer a reload instead.
+    if (!S.me) throw new Error(`couldn't reach the server: ${e.message}`);
+  }
   if (S.me?.mode === 'multi') {
     const err = new URLSearchParams(location.search).get('login_error');
     if (err) history.replaceState(null, '', location.pathname + location.hash);
@@ -4625,7 +4643,7 @@ async function boot() {
     d.querySelector('.mins').textContent = S.me.demo.idleMinutes >= 120 ? `${Math.round(S.me.demo.idleMinutes / 60)} hours` : `${S.me.demo.idleMinutes} minutes`;
   }
   try { S.sync = await api('GET', '/api/sync'); } catch {}
-  await loadTree();
+  if (!(await loadTree())) throw new Error("couldn't load your notes from the server");
   connectEvents();
   setupSyncTimer();
   renderSync();
@@ -4643,4 +4661,12 @@ async function boot() {
   if (syncConfigured()) setTimeout(() => runSync(), 1500);
 }
 window.tickmarkStarted = true; // every file loaded and ran: theme.js's start-up check is satisfied
-boot();
+// If starting up fails part way (the server stopped answering, say), say so and offer a clean reload,
+// rather than leave a half-started app with no notes.
+boot().catch((e) => {
+  console.error('Tickmark did not start:', e);
+  const bar = $('#start-failed');
+  bar.querySelector('.why').textContent = e?.message || String(e);
+  bar.hidden = false;
+});
+$('#start-failed button').onclick = () => (window.tickmarkHeal ? window.tickmarkHeal(true) : location.reload());

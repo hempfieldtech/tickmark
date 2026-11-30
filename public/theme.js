@@ -96,15 +96,23 @@
 // and new files in the offline cache, drop that cache and the service worker and reload, once.
 (() => {
   if (/^\/s\//.test(location.pathname) || !document.querySelector('meta[name="tickmark-build"]')) return;
-  addEventListener('load', () => setTimeout(async () => {
-    if (window.tickmarkStarted || !navigator.onLine) return;
+  // Start over from the server: drop the offline copy (service worker and its caches) and load the
+  // page with a fresh address, so nothing can answer it from an old cache. Once per two minutes.
+  window.tickmarkHeal = async (force = false) => {
     const KEY = 'tickmark:healedAt';
     let last = 0;
     try { last = +sessionStorage.getItem(KEY) || 0; } catch {}
-    if (Date.now() - last < 120000) return; // already tried just now: don't loop
+    if (!force && Date.now() - last < 120000) return false; // already tried just now: don't loop
     try { sessionStorage.setItem(KEY, String(Date.now())); } catch {}
     try { for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister(); } catch {}
     try { for (const k of await caches.keys()) if (k.startsWith('tickmark-')) await caches.delete(k); } catch {}
-    location.reload();
+    const u = new URL(location.href);
+    u.searchParams.set('fresh', Date.now().toString(36));
+    location.replace(u.href);
+    return true;
+  };
+  addEventListener('load', () => setTimeout(() => {
+    if (window.tickmarkStarted || !navigator.onLine) return;
+    window.tickmarkHeal();
   }, 2500));
 })();

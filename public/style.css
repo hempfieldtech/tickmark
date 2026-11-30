@@ -1006,6 +1006,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #features-list .unmet .check-title, #features-list .unmet > span > .note:not(.warn-note) { opacity: .55; }
 #features-list .unmet .warn-note { display: block; margin-top: 2px; }
 #confirm-text { margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
+.start-failed { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 1000; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgba(0,0,0,.25); border: 1px solid var(--danger); }
+.start-failed[hidden] { display: none; }
 #dlg-card { width: min(520px, calc(100vw - 32px)); }
 .card-form { display: grid; gap: 10px; }
 .card-form h3 { margin: 0; }
