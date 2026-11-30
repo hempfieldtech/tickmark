@@ -1249,7 +1249,8 @@ test('hardening: password-change lockout, forwarded host, private data, paths, s
     assert.ok((await c.call('GET', '/api/about')).data.node, 'admin sees the runtime');
     const about = (await bob.call('GET', '/api/about')).data;
     assert.equal(about.version !== undefined && about.node === undefined && about.os === undefined, true);
-    assert.equal((await bob.call('POST', '/api/about/update-check', {})).status, 403, 'Check now is for admins');
+    assert.ok(about.update, 'everyone sees whether a newer version is out');
+    assert.equal((await bob.call('POST', '/api/about/update-check', {})).status, 200, 'and can press Check now');
   } finally { await srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

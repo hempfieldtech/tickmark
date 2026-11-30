@@ -3134,7 +3134,8 @@ async function loadAbout() {
   $('#about-update').hidden = !up;
   if (up) {
     $('#about-update').innerHTML = `<b>Tickmark ${esc(up.latest)} is available</b> (this server runs ${esc(up.current)}). ` +
-      `To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. ` +
+      (!isMulti() || isAdmin() ? `To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. `
+        : 'Whoever runs this server can update it. ') +
       `<a href="https://github.com/hempfieldtech/tickmark/tags" target="_blank" rel="noopener">See versions</a>`;
   }
   // Check now asks GitHub straight away (the server otherwise checks every 12 hours).

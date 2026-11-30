@@ -581,8 +581,9 @@ const routes = {
     return {
       version: PKG.version, build: BUILD,
       // What the server runs on is for whoever runs it: admins, or the only user.
-      // A newer version, for whoever can update the server.
-      ...(!DEMO && (!MULTI || user?.admin) ? { update: updateStatus() } : {}),
+      // A newer version, for everyone (the version is shown to all anyway); only those who can
+      // update the server get told how.
+      ...(!DEMO ? { update: updateStatus() } : {}),
       ...(!DEMO && (!MULTI || user?.admin) ? { node: process.versions.node, os: `${os.type()} ${os.release()}`, arch: process.arch, docker: fs.existsSync('/.dockerenv'), startedAt: STARTED_AT, uptime: Math.round(process.uptime()) } : {}),
       mode: DEMO ? 'demo' : MULTI ? 'multi' : 'single', users: MULTI && user?.admin ? users.list().length : null,
       sso: oidc.enabled, passwordSignIn: MULTI ? LOCAL_LOGIN : null, publicUrl: !DEMO && !shareBlocker(oidc.publicUrl),
@@ -591,10 +592,10 @@ const routes = {
       accounts: ws.config.get().accounts.filter((a) => a.url && a.calendarUrl).length,
     };
   },
-  // Check now, from Settings → About: for whoever can update the server (as above).
-  'POST /api/about/update-check': async ({ user }) => {
+  // Check now, from Settings → About: anyone signed in; GitHub is still asked at most once a
+  // minute for the whole server (FORCED_GAP), however many people press it.
+  'POST /api/about/update-check': async () => {
     if (DEMO) throw new AuthError('Not in the demo', 403);
-    if (MULTI) admin(user);
     await updates.refresh({ force: true });
     return updateStatus();
   },

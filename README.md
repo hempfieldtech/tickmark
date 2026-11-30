@@ -148,7 +148,7 @@ An add-on that can't work on this server yet is greyed out with what it needs (P
 
 ## Update check
 
-**Settings → About** tells admins (or, without sign-in, the only user) when a newer Tickmark is published, with how to update. To know, the server contacts GitHub: shortly after it starts, and then at most every 12 hours, it asks GitHub's public API for this project's version tags (`https://api.github.com/repos/hempfieldtech/tickmark/tags`). The request carries nothing about your server, your users or your notes, just a generic user agent, though GitHub of course sees the server's IP address. Set `TICKMARK_UPDATE_CHECK=off` to turn it off; the demo never checks.
+**Settings → About** tells everyone when a newer Tickmark is published (admins, or without sign-in the only user, also get how to update), and has a Check now button. To know, the server contacts GitHub: shortly after it starts, and then at most every 12 hours, it asks GitHub's public API for this project's version tags (`https://api.github.com/repos/hempfieldtech/tickmark/tags`). The request carries nothing about your server, your users or your notes, just a generic user agent, though GitHub of course sees the server's IP address. Set `TICKMARK_UPDATE_CHECK=off` to turn it off; the demo never checks.
 
 ## Demo mode
 
