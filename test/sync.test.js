@@ -183,6 +183,20 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.ok((await byTitle('From phone')).tickmarkId);
   });
 
+  await t.test('a note being typed in (held) is left alone until it is released', async () => {
+    write('Held.md', '# Held\n- [ ] Half-typ #task\n');
+    engine.getHolds = () => ['Held.md'];
+    try {
+      const r = await engine.run();
+      assert.equal(r.created, 0, 'not sent while held');
+      assert.doesNotMatch(read('Held.md'), /\^t/, 'and not given an id yet');
+      assert.ok(!r.errors.some((e) => /Held\.md/.test(e)), 'a hold is quiet, unlike conflict markers');
+    } finally { engine.getHolds = () => []; }
+    write('Held.md', '# Held\n- [ ] Half-typed, now finished #task\n');
+    assert.equal((await engine.run()).created, 1);
+    assert.ok(await byTitle('Half-typed, now finished'));
+  });
+
   await t.test('a linked todo whose X-TICKMARK-ID another Tickmark changed is not rewritten on every sync', async () => {
     write('Shared.md', '# Shared\n- [ ] Shared list item #task\n');
     await engine.run();

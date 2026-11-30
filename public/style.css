@@ -389,8 +389,10 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 .dlg fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px 14px; display: grid; gap: 10px; margin: 0; }
 .dlg legend { font-weight: 600; padding: 0 4px; font-size: 14px; }
 .dlg label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-.dlg input, .dlg select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); width: 100%; min-width: 0; outline: none; }
-.dlg input:focus, .dlg select:focus { border-color: var(--accent); }
+.dlg input, .dlg select, .dlg textarea { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); width: 100%; min-width: 0; outline: none; }
+.dlg input:focus, .dlg select:focus, .dlg textarea:focus { border-color: var(--accent); }
+/* Description boxes (a card's, a new event's): like the other fields, a few lines tall, taller on demand. */
+.dlg textarea { display: block; line-height: 1.5; resize: vertical; min-height: 4.5em; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > label { flex: 1 1 180px; }
 .row.end { align-items: flex-end; }
@@ -1008,9 +1010,20 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .kb-subs li.done span, .kb-subs li.cancelled span { color: var(--muted); text-decoration: line-through; }
 .kb-subs input { margin: 2px 0 0; accent-color: var(--accent); }
 .kb-subs .sync-mark { margin: 1px 0 0 auto; flex: none; vertical-align: 0; }
+/* Each add-on's name on its own line, what it does underneath. */
+#features-list label.check .note { display: block; margin-top: 2px; }
 #features-list .unmet .check-title, #features-list .unmet > span > .note:not(.warn-note) { opacity: .55; }
 #features-list .unmet .warn-note { display: block; margin-top: 2px; }
 #confirm-text { margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
+.save-btn { padding: 4px 12px; font-size: 13px; }
+.save-btn.pending, .fab.pending { border-color: var(--accent); color: var(--accent); }
+.save-btn.pending::before { content: '●'; font-size: 9px; margin-right: 6px; vertical-align: 2px; }
+.fab { position: fixed; z-index: 20; right: 18px; bottom: calc(64px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, .25); display: grid; place-items: center; padding: 0; }
+.fab[hidden] { display: none; }
+.fab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.fab.pending { background: var(--accent); color: #fff; border-color: var(--accent); }
+@media (max-width: 760px) { .save-btn { display: none; } }
 .start-failed { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 1000; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgba(0,0,0,.25); border: 1px solid var(--danger); }
 .start-failed[hidden] { display: none; }
 #dlg-card { width: min(520px, calc(100vw - 32px)); }

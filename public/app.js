@@ -1139,7 +1139,7 @@ el.editor.addEventListener('drop', (e) => {
 });
 
 function onEdited({ now = false } = {}) {
-  if (!now) S.lastInputAt = Date.now();
+  if (!now) { S.lastInputAt = Date.now(); holdNote(); } else releaseHold(); // typing waits for Save; a click syncs as before
   updateSaveState();
   if (now) saveSoon(); else scheduleSave();
   schedulePreview();
@@ -1491,7 +1491,7 @@ const renderCursorsSoon = (() => { let raf = 0; return () => { cancelAnimationFr
 const vim = new Vim(el.editor, {
   replace: (s0, e0, t) => replaceRange(s0, e0, t),
   // :w saves and then syncs straight away (no waiting for the typing pause), like Sync now.
-  save: async () => { await save(); if (syncConfigured()) await runSync({ manual: true }); },
+  save: () => saveAndSync(),
   quit: () => closeNote(),
   open: (name) => openLink(name),
   help: () => openKeys('vim'),
@@ -1645,7 +1645,7 @@ async function save() {
       }
       S.savedAt = Date.now();
       updateSaveState();
-      scheduleSync(250);
+      if (S.hold !== path) scheduleSync(250); // a note being typed in syncs on Save (or when you leave it)
     } catch (e) {
       if (e.status && e.status !== 401) { updateSaveState('error'); toast(`Couldn't save: ${e.message}`); }
       else { // offline, or signed out: keep the edit on this device until it can be saved
@@ -1737,6 +1737,7 @@ async function open(path, { line = null, push = true, find = null } = {}) {
   if (!path) return;
   if (path !== S.path && !(await closeProps())) return;
   await flushSave();
+  if (path !== S.path) releaseHold({ left: true });
   let file;
   try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
     const pend = store.get(pendingKey(path));
@@ -1820,9 +1821,58 @@ function revealText(q) {
   }
 }
 
+// ---- Save (and sync): typing saves as you pause, as always, but the note's tasks only go to your
+// task app when you press Save (Ctrl+S, the floating button on a phone) or leave the note. Meanwhile
+// the server holds the note back from every sync (POST /api/hold, renewed every two minutes while it's
+// open; it runs out by itself), so you can stop mid-sentence as long as you like.
+S.hold = null;
+let holdTimer = null;
+function holdNote() {
+  if (S.mode !== 'note' || !S.path || !syncConfigured()) return;
+  if (S.hold === S.path) return;
+  releaseHold({ sync: true });
+  S.hold = S.path;
+  api('POST', '/api/hold', { path: S.hold, on: true }).catch(() => {});
+  holdTimer = setInterval(() => { if (S.hold) api('POST', '/api/hold', { path: S.hold, on: true }).catch(() => {}); }, 120000);
+  renderSaveButtons();
+}
+/** Let sync have the held note again; with `sync`, sync it soon (leaving the note, a click). */
+function releaseHold({ sync = true, keepalive = false, left = false } = {}) {
+  if (!S.hold) return;
+  if (left) S.lastInputAt = 0; // you've left the note, so you're not typing in it: no need to wait for a pause
+  const path = S.hold;
+  S.hold = null;
+  clearInterval(holdTimer);
+  const body = JSON.stringify({ path, on: false });
+  if (keepalive) fetch('/api/hold', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+  else api('POST', '/api/hold', { path, on: false }).catch(() => {});
+  if (sync) scheduleSync(800);
+  renderSaveButtons();
+}
+async function saveAndSync() {
+  if (S.mode !== 'note' || !S.path) return;
+  releaseHold({ sync: false });
+  await flushSave();
+  if (syncConfigured()) await runSync({ manual: true }); else toast('Saved');
+}
+/** The Save button beside "Saved …", and on a phone a floating one in the source view. Marked while
+ *  the note has changes that haven't gone to the task app yet. */
+function renderSaveButtons() {
+  const note = S.mode === 'note' && !!S.path;
+  $('#btn-save').hidden = !note;
+  $('#btn-save-fab').hidden = !(note && mobile.matches && effectiveView() === 'edit');
+  for (const b of [$('#btn-save'), $('#btn-save-fab')]) {
+    b.classList.toggle('pending', !!S.hold);
+    b.title = S.hold ? 'Save and sync (Ctrl+S): your changes here go to your task app when you save or leave the note' : 'Save and sync (Ctrl+S)';
+  }
+}
+$('#btn-save').onclick = () => saveAndSync();
+$('#btn-save-fab').onclick = () => saveAndSync();
+addEventListener('pagehide', () => releaseHold({ sync: false, keepalive: true }));
+
 /** No note open (Vim's :q), also how the Calendar is left. */
 async function closeNote({ push = true } = {}) {
-  if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
+  if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); releaseHold({ left: true }); }
   else if (S.mode !== 'calendar') return;
   S.path = null; S.mode = 'empty';
   el.title.value = ''; el.crumbs.textContent = '';
@@ -1890,6 +1940,8 @@ function applyView() {
   $('#btn-calendar').classList.toggle('active', S.mode === 'calendar');
   $('#btn-calendar').setAttribute('aria-pressed', S.mode === 'calendar');
   $('#btn-more').hidden = !note; // its menu is only about the open note
+  if (S.hold && S.hold !== S.path) releaseHold({ left: true }); // left the note (the Calendar, say): it syncs now
+  renderSaveButtons();
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
   document.querySelectorAll('#topbar .seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
   if (note && effectiveView() !== 'edit') schedulePreview();
@@ -4549,7 +4601,7 @@ document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (!mod) return;
   const k = e.key.toLowerCase();
-  if (k === 's') { e.preventDefault(); save(); }
+  if (k === 's') { e.preventDefault(); saveAndSync(); }
   else if (k === 'p' && e.shiftKey) { e.preventDefault(); openPalette(); }
   else if (k === 'p' || k === 'o') { e.preventDefault(); openSwitcher(); }
   else if (k === '/' || k === '?') { e.preventDefault(); openKeys(); }

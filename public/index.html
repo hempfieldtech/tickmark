@@ -77,6 +77,7 @@
         </div>
         <span id="presence" aria-live="polite"></span>
         <span id="save-state"></span>
+        <button type="button" class="btn save-btn" id="btn-save" hidden>Save</button>
         <div class="seg" role="tablist" aria-label="View">
           <button data-view="edit" title="Source (Ctrl+E cycles)">Source</button>
           <button data-view="split" class="split-only">Split</button>
@@ -714,6 +715,9 @@
     </div>
   </dialog>
 
+  <button type="button" class="fab" id="btn-save-fab" aria-label="Save and sync" hidden>
+    <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg></button>
+
   <div id="start-failed" class="start-failed" role="alert" hidden>
     Tickmark didn't finish starting (<span class="why"></span>). <button type="button" class="btn primary">Reload</button>
   </div>
@@ -726,7 +730,7 @@
         <textarea id="card-notes" rows="4" spellcheck="true"></textarea></label>
       <div class="row card-due">
         <label>Due <input id="card-date" type="date"></label>
-        <label>Time <span class="note">(optional)</span> <input id="card-time" type="time"></label>
+        <label><span>Time <span class="note">(optional)</span></span> <input id="card-time" type="time"></label>
         <button type="button" class="btn ghost" id="card-clear-due">No date</button>
       </div>
       <p class="note err" id="card-msg"></p>

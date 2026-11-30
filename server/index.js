@@ -543,6 +543,12 @@ const routes = {
     return { allowed: true };
   },
   'DELETE /api/presence': ({ ws }, q) => { ws.dropPresence(String(q.get('id') || '')); return { ok: true }; },
+  // ---- "still typing here": sync leaves the note alone until Save or leaving it (see Workspace.holds)
+  'POST /api/hold': ({ ws }, q, body) => {
+    const rel = ws.vault.rel(ws.vault.resolve(String(body.path || ''), { md: true }));
+    if (body.on) ws.holds.set(rel, Date.now() + 10 * 60000); else ws.holds.delete(rel);
+    return { ok: true, held: [...ws.holds.keys()] };
+  },
   // ---- version history of a note (git, in the data folder)
   'GET /api/history': async ({ ws }, q) => {
     const versions = await ws.history.versions(String(q.get('path') || ''));

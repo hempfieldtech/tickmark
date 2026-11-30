@@ -62,9 +62,14 @@ export class Workspace {
       console.warn(`File watching unavailable for ${vaultDir}, external edits need a reload:`, e.message);
     }
 
+    // Notes someone is typing in (path → when the hold runs out): sync leaves them alone until they
+    // press Save or leave the note, so half-typed items aren't sent. The app renews a hold every two
+    // minutes while the note is open; one that isn't renewed (a closed laptop) runs out by itself.
+    this.holds = new Map();
     this.sync = new SyncEngine({
       vault: this.vault, index: this.index,
       getConfig: () => this.config.get(),
+      getHolds: () => { const now = Date.now(); for (const [p, t] of this.holds) if (t < now) this.holds.delete(p); return [...this.holds.keys()]; },
       owner: name,
       onStatus: (s) => this.broadcast('sync', s),
       log: (...a) => console.log(name ? `[${name}]` : '', ...a),

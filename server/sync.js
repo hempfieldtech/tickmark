@@ -64,8 +64,8 @@ function changes(from, to) {
 const COUNTS = ['pushed', 'pulled', 'created', 'imported', 'deletedRemote', 'deletedLocal', 'trashed'];
 
 export class SyncEngine {
-  constructor({ vault, index, getConfig, onStatus = () => {}, log = console.log, owner = null }) {
-    Object.assign(this, { vault, index, getConfig, onStatus, log, owner });
+  constructor({ vault, index, getConfig, onStatus = () => {}, log = console.log, owner = null, getHolds = () => [] }) {
+    Object.assign(this, { vault, index, getConfig, onStatus, log, owner, getHolds });
     // `reach`: whether the CalDAV servers answered the last check (see ping), null before the first.
     this.status = { state: 'idle', lastRun: null, lastError: null, lastResult: null, needsForce: false, reach: null };
     this.running = null;
@@ -162,7 +162,9 @@ export class SyncEngine {
     // A note with unresolved merge conflict markers holds each clashing item twice. Syncing it would
     // give the copies new ids (new todos on the server) or read a half-resolved edit as deletions, so
     // its tasks wait, unchanged on both sides, until the markers are gone.
-    const held = new Set(all.filter((p) => { try { return hasConflictMarkers(this.vault.read(p).content); } catch { return false; } }));
+    const conflicted = new Set(all.filter((p) => { try { return hasConflictMarkers(this.vault.read(p).content); } catch { return false; } }));
+    // Notes being typed in (Workspace.holds) wait the same way, quietly, until Save or leaving the note.
+    const held = new Set([...conflicted, ...this.getHolds()]);
     const paths = all.filter((p) => !held.has(p));
     const seen = new Set();
     const today = localDate(new Date());
@@ -227,7 +229,7 @@ export class SyncEngine {
       total.importedNotes = [...new Set([...total.importedNotes, ...r.importedNotes])];
       total.errors.push(...r.errors.map((x) => (accounts.length > 1 ? `${a.name}: ${x}` : x)));
     }
-    for (const p of held) total.errors.push(`${p} has merge conflict markers: its tasks sync again once you resolve them`);
+    for (const p of conflicted) total.errors.push(`${p} has merge conflict markers: its tasks sync again once you resolve them`);
     this.index.pruneDeleted();
     if (total.errors.length) this.log('[sync] errors:', total.errors);
     return total;
