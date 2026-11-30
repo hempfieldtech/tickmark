@@ -688,6 +688,10 @@ test('update check: the highest version tag on GitHub, at most every 12 hours, a
   t += 12 * 3600 * 1000; reply = [{ name: 'v0.23.2' }]; await u.refresh();
   assert.equal(calls, 2);
   assert.equal(u.status().available, false, 'up to date');
+  await u.refresh({ force: true });
+  assert.equal(calls, 2, 'Check now right after a check: not again within a minute');
+  t += 61 * 1000; await u.refresh({ force: true });
+  assert.equal(calls, 3, 'Check now asks GitHub even inside the 12 hours');
   const down = updateCheck({ current: '0.23.2', env: {}, fetchFn: async () => { throw new Error('offline'); }, now: () => t });
   await down.refresh();
   assert.deepEqual([down.status().available, down.status().error], [false, 'offline']);

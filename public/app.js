@@ -3137,9 +3137,21 @@ async function loadAbout() {
       `To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. ` +
       `<a href="https://github.com/hempfieldtech/tickmark/tags" target="_blank" rel="noopener">See versions</a>`;
   }
-  dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
+  // Check now asks GitHub straight away (the server otherwise checks every 12 hours).
+  const checkBtn = a.update?.enabled ? ' <button type="button" class="link-btn" id="about-check">Check now</button>' : '';
+  dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${k === 'Updates' ? checkBtn : ''}</dd>`).join('') +
     `<dt>Source</dt><dd><a href="https://github.com/hempfieldtech/tickmark" target="_blank" rel="noopener">github.com/hempfieldtech/tickmark</a></dd>`;
 }
+$('#about-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('#about-check');
+  if (!b) return;
+  b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const u = await api('POST', '/api/about/update-check', {});
+    await loadAbout();
+    toast(u.error ? `Couldn't check GitHub: ${u.error}` : u.available ? `Tickmark ${u.latest} is available` : `Up to date (newest published: ${u.latest || 'none'})`);
+  } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Check now'; }
+});
 
 // ---- Settings → Tasks: every checklist item across your notes, by state
 const AT_STATES = [['all', 'All'], ['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['cancelled', 'Cancelled']];
@@ -3228,6 +3240,17 @@ setDlg.querySelector('.set-nav').addEventListener('click', (e) => { if (e.target
 setDlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopPropagation(); setDrawer(false); } }, true);
 setDlg.addEventListener('cancel', (e) => { if (setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopImmediatePropagation(); setDrawer(false); } });
 setDlg.addEventListener('close', () => setDrawer(false));
+// A click outside Settings (on the dimmed backdrop) closes it, the way Esc does. Only when the press
+// started outside too, so dragging to select text and letting go outside doesn't close it.
+let setDownOutside = false;
+const outsideSet = (e) => { const r = setDlg.getBoundingClientRect(); return e.target === setDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+setDlg.addEventListener('pointerdown', (e) => { setDownOutside = outsideSet(e); });
+setDlg.addEventListener('click', (e) => {
+  if (!setDownOutside || !outsideSet(e)) return;
+  setDownOutside = false;
+  if (setDlg.requestClose) setDlg.requestClose(); // fires cancel: the template editor's unsaved check
+  else if (setDlg.dispatchEvent(new Event('cancel', { cancelable: true }))) setDlg.close();
+});
 setDlg.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showSection(g.dataset.goto); } });
 
 function openSettings(sec) {

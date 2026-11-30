@@ -591,6 +591,13 @@ const routes = {
       accounts: ws.config.get().accounts.filter((a) => a.url && a.calendarUrl).length,
     };
   },
+  // Check now, from Settings → About: for whoever can update the server (as above).
+  'POST /api/about/update-check': async ({ user }) => {
+    if (DEMO) throw new AuthError('Not in the demo', 403);
+    if (MULTI) admin(user);
+    await updates.refresh({ force: true });
+    return updateStatus();
+  },
   'GET /api/tasks/all': ({ ws }) => ws.index.allTasks(),
   // ---- the README, for Help
   'GET /api/readme': () => {

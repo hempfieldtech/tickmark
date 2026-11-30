@@ -810,6 +810,10 @@ test('About and sync history', async (t) => {
       assert.match(r.data.build, /^[0-9a-f]{12}$/);
       assert.equal(r.data.mode, 'single');
       assert.equal(typeof r.data.notes, 'number');
+      // Check now: with the check off (as in every test), GitHub isn't asked and About says so.
+      const u = await c.call('POST', '/api/about/update-check', {});
+      assert.equal(u.status, 200);
+      assert.equal(u.data.enabled, false);
     });
     await t.test('sync history is per account and unknown accounts are refused', async () => {
       assert.equal((await c.call('GET', '/api/sync/history?account=nope')).status, 404);
@@ -1245,6 +1249,7 @@ test('hardening: password-change lockout, forwarded host, private data, paths, s
     assert.ok((await c.call('GET', '/api/about')).data.node, 'admin sees the runtime');
     const about = (await bob.call('GET', '/api/about')).data;
     assert.equal(about.version !== undefined && about.node === undefined && about.os === undefined, true);
+    assert.equal((await bob.call('POST', '/api/about/update-check', {})).status, 403, 'Check now is for admins');
   } finally { await srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

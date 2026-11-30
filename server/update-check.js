@@ -7,6 +7,7 @@
 
 export const REPO = 'hempfieldtech/tickmark';
 const EVERY = 12 * 3600 * 1000;
+const FORCED_GAP = 60 * 1000; // Check now in About: GitHub is asked at most once a minute
 
 /** "0.23.2" / "v0.23.2" as [0, 23, 2], or null. */
 const parse = (v) => {
@@ -42,11 +43,12 @@ export function updateCheck({ current, env = process.env, fetchFn = globalThis.f
       last = { at: now(), latest: last?.latest ?? null, error: e.message || String(e) };
     }
   }
-  /** Check now unless one ran in the last 12 hours (or is running). */
+  /** Check now unless one ran in the last 12 hours (or is running). `force` (Check now in About)
+   *  asks GitHub even so, but not if it was asked in the last minute. */
   function refresh({ force = false } = {}) {
     if (disabled) return Promise.resolve();
     if (running) return running;
-    if (!force && last && now() - last.at < EVERY) return Promise.resolve();
+    if (last && now() - last.at < (force ? FORCED_GAP : EVERY)) return Promise.resolve();
     running = check().finally(() => { running = null; });
     return running;
   }
