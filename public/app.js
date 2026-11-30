@@ -3145,6 +3145,22 @@ $('#at-list').addEventListener('click', (e) => {
 });
 
 setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => (b.onclick = () => showSection(b.dataset.sec)));
+// On a phone the sections are a drawer (CSS, max-width 760px): the hamburger opens it; picking a
+// section or one of its headings, tapping outside, or Esc closes it.
+const setWrap = setDlg.querySelector('.set-wrap'), setMenuBtn = setDlg.querySelector('.set-menu-btn');
+function setDrawer(open) {
+  setWrap.classList.toggle('nav-open', open);
+  setMenuBtn.setAttribute('aria-expanded', open);
+  if (open) setDlg.querySelector('.set-nav .active')?.focus({ focusVisible: false });
+}
+setMenuBtn.onclick = () => setDrawer(!setWrap.classList.contains('nav-open'));
+setDlg.querySelector('.set-scrim').onclick = () => setDrawer(false);
+setDlg.querySelector('.set-nav').addEventListener('click', (e) => { if (e.target.closest('button') && mobile.matches) setTimeout(() => setDrawer(false), 120); });
+// Esc with the drawer open closes just the drawer: caught at the key, before the dialog's own close
+// request (a browser may close a dialog anyway when its cancel event is refused).
+setDlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopPropagation(); setDrawer(false); } }, true);
+setDlg.addEventListener('cancel', (e) => { if (setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopImmediatePropagation(); setDrawer(false); } });
+setDlg.addEventListener('close', () => setDrawer(false));
 setDlg.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showSection(g.dataset.goto); } });
 
 function openSettings(sec) {

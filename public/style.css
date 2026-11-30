@@ -415,6 +415,7 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 /* ---------- settings pane ---------- */
 .dlg.settings { width: min(960px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); max-height: none; overflow: hidden; }
 .set-wrap { display: grid; grid-template-columns: 210px 1fr; height: 100%; }
+.set-menu-btn, .set-scrim { display: none; }
 .set-nav { background: var(--panel); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .set-nav h2 { font-size: 16px; margin: 4px 10px 12px; }
 .set-nav button { text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; color: var(--text); font-size: 14px; }
@@ -460,13 +461,18 @@ details.card[open] summary { margin-bottom: 4px; }
 .dlg input:disabled { opacity: .7; }
 @media (max-width: 760px) {
   .dlg.settings { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; border: 0; }
-  .set-wrap { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  /* Wrap the sections onto extra rows rather than a sideways-scrolling strip: on a phone a tap on a
-     half-hidden button in a scroller can be taken as a swipe, leaving the old section selected. */
-  .set-nav { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow: visible; gap: 4px; }
-  .set-nav h2 { display: none; }
-  .set-nav button { white-space: nowrap; flex: none; padding: 6px 10px; touch-action: manipulation; }
-  .set-nav .set-sub, .set-nav button[data-sec]::after { display: none; }
+  /* On a phone the sections are a drawer from the left (the hamburger at the top left), styled as on
+     a desktop, so the section itself gets the whole screen. */
+  .set-wrap { grid-template-columns: 1fr; position: relative; overflow: hidden; }
+  .set-nav { position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; width: min(290px, 84vw); transform: translateX(-102%); transition: transform .2s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, .18); padding-top: max(16px, env(safe-area-inset-top)); }
+  .set-nav button { touch-action: manipulation; }
+  .set-wrap.nav-open .set-nav { transform: none; }
+  .set-scrim { display: block; position: absolute; inset: 0; z-index: 2; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+  .set-wrap.nav-open .set-scrim { opacity: 1; pointer-events: auto; }
+  .set-menu-btn { display: inline-grid !important; margin-right: 4px; }
+  .set-head { padding-left: 10px; gap: 4px; justify-content: flex-start; }
+  .set-head [data-close] { margin-left: auto; }
   .set-body { padding: 14px 16px; }
   .set-foot { margin: 4px -16px 0; padding: 10px 16px 14px; }
 }
@@ -800,7 +806,6 @@ details.card[open] summary { margin-bottom: 4px; }
 .at-task .meta.overdue { color: var(--danger); }
 .set-nav .nav-logout { margin-top: auto; color: var(--danger); }
 .set-nav .nav-logout[hidden] { display: none; }
-@media (max-width: 760px) { .set-nav .nav-logout { margin-top: 0; margin-left: auto; } }
 .dlg label.check .note { display: inline; }
 .dlg label.check > span { min-width: 0; }
 .dlg label.check .check-title { white-space: nowrap; }
