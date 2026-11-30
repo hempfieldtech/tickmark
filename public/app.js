@@ -2764,7 +2764,7 @@ async function discover(box) {
 // the others act immediately (account, users) or have their own Save (single sign-on).
 const SECTIONS = {
   about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
-  features: 'Features', shares: 'Public links', sso: 'Single sign-on', templates: 'Templates', users: 'Users',
+  features: 'Features', shares: 'Public links', sso: 'Single sign-on', tasks: 'Tasks', templates: 'Templates', users: 'Users',
 };
 const setDlg = $('#dlg-settings');
 
@@ -2843,7 +2843,8 @@ function showSection(sec) {
   if (sec === 'shares') loadShares();
   if (sec === 'deleted') loadDeleted('set');
   if (sec === 'templates') renderTemplates();
-  if (sec === 'about') { loadAbout(); loadAboutTasks(); }
+  if (sec === 'about') loadAbout();
+  if (sec === 'tasks') loadAboutTasks();
   if (sec === 'api') loadApi();
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
@@ -3128,7 +3129,7 @@ async function loadAbout() {
     `<dt>Source</dt><dd><a href="https://github.com/hempfieldtech/tickmark" target="_blank" rel="noopener">github.com/hempfieldtech/tickmark</a></dd>`;
 }
 
-// ---- Settings → About → Tasks: every checklist item across your notes, by state
+// ---- Settings → Tasks: every checklist item across your notes, by state
 const AT_STATES = [['all', 'All'], ['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['cancelled', 'Cancelled']];
 const atBox = (inner) => `<svg viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="3"/>${inner}</svg>`;
 const AT_ICON = {
