@@ -3159,11 +3159,13 @@ async function loadAboutTasks() {
   renderAboutTasks();
 }
 function renderAboutTasks() {
-  const count = (k) => (k === 'all' ? at.tasks.length : at.tasks.filter((t) => t.state === k).length);
+  // The counts follow the search too: each chip says how many of the matching tasks are in that state.
+  const q = at.q.toLowerCase();
+  const matching = q ? at.tasks.filter((t) => t.title.toLowerCase().includes(q) || t.path.toLowerCase().includes(q)) : at.tasks;
+  const count = (k) => (k === 'all' ? matching.length : matching.filter((t) => t.state === k).length);
   $('#at-chips').innerHTML = AT_STATES.map(([k, label]) =>
     `<button type="button" role="radio" data-f="${k}" aria-checked="${k === at.filter}">${esc(label)}<b>${count(k)}</b></button>`).join('');
-  const q = at.q.toLowerCase();
-  const shown = at.tasks.filter((t) => (at.filter === 'all' || t.state === at.filter) && (!q || t.title.toLowerCase().includes(q) || t.path.toLowerCase().includes(q)));
+  const shown = matching.filter((t) => at.filter === 'all' || t.state === at.filter);
   if (!shown.length) {
     $('#at-list').innerHTML = `<p class="note">${at.tasks.length ? 'No tasks match.' : 'No checklist items in your notes yet.'}</p>`;
     return;
