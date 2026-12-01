@@ -14,6 +14,19 @@
   const themeCss = (list) => (Array.isArray(list) ? list : []).filter((t) => /^(my-[a-z0-9]{4,16}|__draft)$/.test(t?.id || ''))
     .map((t) => `[data-theme="${t.id}"] { ${Object.entries(VARS).map(([k, v]) => hex(t.colors?.[k]) ? `--${v}: ${t.colors[k]};` : '').join(' ')} ` +
       `color-scheme: ${t.dark ? 'dark' : 'light'}; }`).join('\n');
+  // The theme's background, remembered on this device, painted on the page itself before the
+  // stylesheet has loaded: a reload (after an update, say) otherwise shows the browser's own white
+  // for a moment, which flashes on a dark theme. It comes off once the stylesheet is there.
+  const PAINT_KEY = 'tickmark:paint';
+  try {
+    const p = JSON.parse(localStorage.getItem(PAINT_KEY) || 'null');
+    if (p && /^#[0-9a-f]{6}$/i.test(p.bg)) {
+      root.style.backgroundColor = p.bg;
+      root.style.colorScheme = p.dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p.bg);
+    }
+  } catch {}
+  addEventListener('load', () => { root.style.removeProperty('background-color'); root.style.removeProperty('color-scheme'); themeColor(); });
   let customThemes = [];
   const themeStyle = document.createElement('style');
   themeStyle.id = 'custom-themes';
@@ -50,6 +63,13 @@
     if (meta) meta.content = bg;
     const m = bg.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
     const link = document.querySelector('link[rel="manifest"]');
+    const clear = /^rgba\(.*,\s*0\)$/.test(bg) || bg === 'transparent'; // the stylesheet isn't there yet
+    if (m && !clear) {
+      // Remembered for the next page load (see PAINT_KEY), with whether it's a dark background.
+      const hexBg = '#' + m.slice(1, 4).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+      const dark = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.5;
+      if (document.readyState !== 'loading') try { localStorage.setItem(PAINT_KEY, JSON.stringify({ bg: hexBg, dark })); } catch {}
+    }
     if (m && link) {
       const hex = m.slice(1, 4).map((n) => (+n).toString(16).padStart(2, '0')).join('');
       const href = `/manifest.webmanifest?bg=${hex}`;
