@@ -21,7 +21,7 @@ import { initThemes } from './themes.js';
 // would only half start: no notes, every Settings section. Start over from the server instead.
 const SELF_BUILD = '__TICKMARK_BUILD__';
 const PAGE_BUILD = document.querySelector('meta[name="tickmark-build"]')?.content;
-if (PAGE_BUILD && PAGE_BUILD !== 'dev' && !SELF_BUILD.startsWith('__') && SELF_BUILD !== PAGE_BUILD) window.tickmarkHeal?.(true);
+if (PAGE_BUILD && PAGE_BUILD !== 'dev' && !SELF_BUILD.startsWith('__') && SELF_BUILD !== PAGE_BUILD) window.tickmarkHeal?.(true, `the page (${PAGE_BUILD}) and the app (${SELF_BUILD}) came from different versions`);
 if (new URLSearchParams(location.search).has('fresh')) { // back from tickmarkHeal: tidy the address
   const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
 }
@@ -1467,6 +1467,7 @@ document.addEventListener('visibilitychange', () => {
 // ---- staying current: an installed app (on a phone especially) can sit open for days. When you come
 // back to it, ask the server which version it runs, and reload into it if that's not this one.
 const BUILD = document.querySelector('meta[name="tickmark-build"]')?.content || 'dev';
+const reloadFor = (reason) => (window.tickmarkReload ? window.tickmarkReload(reason) : location.reload());
 async function checkForUpdate() {
   if (BUILD === 'dev' || Date.now() - (checkForUpdate.at || 0) < 30000) return;
   checkForUpdate.at = Date.now();
@@ -1481,7 +1482,7 @@ async function checkForUpdate() {
   await flushSave();
   if (S.mode === 'note' && el.editor.value !== S.base) return; // couldn't save (offline): try again later
   try { sessionStorage.setItem('tickmark:reloadedFor', build); } catch {}
-  location.reload();
+  reloadFor(`the server runs a newer version (${build}, this page is ${BUILD})`);
 }
 addEventListener('pagehide', () => {
   if (S.mode === 'note' && S.path && el.editor.value !== S.base) {
@@ -3012,6 +3013,13 @@ $('#btn-api-send').onclick = async () => {
 };
 
 // ---- Settings → About
+/** The reloads the app did by itself on this device in the last day (see tickmarkReload in theme.js). */
+function recentReloads() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('tickmark:reloads') || '[]'); } catch {}
+  list = list.filter((r) => Date.now() - Date.parse(r.at) < 86400000);
+  return list.length ? [['Reloaded itself', list.map((r) => `${new Date(r.at).toLocaleString()}: ${r.reason}`).join('\n')]] : [];
+}
 async function loadAbout() {
   const dl = $('#about-list');
   let a;
@@ -3030,6 +3038,7 @@ async function loadAbout() {
     ['Your notes', `${plural(a.notes, 'note')} in ${plural(a.folders, 'folder')}`],
     ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
     ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline' : 'online only'}`],
+    ...recentReloads(),
     ...(a.update ? [['Updates', !a.update.enabled ? 'Not checked (TICKMARK_UPDATE_CHECK=off)'
       : a.update.available ? `${a.update.latest} is available`
         : a.update.latest ? `Up to date${a.update.checkedAt ? ` (checked ${new Date(a.update.checkedAt).toLocaleString()})` : ''}`
@@ -4466,7 +4475,7 @@ $('#login-form').addEventListener('submit', async (e) => {
     if (S.me?.user && S.me.user.name !== user.name) { await clearApiCache(); return location.replace('/'); }
     S.me = { ...S.me, user };
     // Session ended mid-use: reload so live updates reconnect and edits held on the device get saved.
-    if (S.booted) return location.reload();
+    if (S.booted) return reloadFor('signed in again after the session ended');
     $('#login').hidden = true;
     loginWaiter = null;
     showLogin.done?.(user);
@@ -4692,4 +4701,4 @@ boot().catch((e) => {
   bar.querySelector('.why').textContent = e?.message || String(e);
   bar.hidden = false;
 });
-$('#start-failed button').onclick = () => (window.tickmarkHeal ? window.tickmarkHeal(true) : location.reload());
+$('#start-failed button').onclick = () => (window.tickmarkHeal ? window.tickmarkHeal(true, 'you pressed Reload after the app didn\'t start') : location.reload());

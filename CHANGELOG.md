@@ -8,7 +8,7 @@ tags it, which publishes `:latest` and the version tags.
 
 - **Card editor: State.** Set a card's state in its editor, by the same rules as clicking it.
 - **Card editor: Save doesn't lose your changes** when the note changed while the dialog was open (a sync, another device, even that line): only the fields you changed are put in, and the item is found again by its id or text.
-- **No white flash on reload** with a dark theme: each device remembers the theme's background and paints it before the stylesheet loads.
+- **No white flash on reload** with a dark theme: each device remembers the theme's background and paints it before the stylesheet loads. The installed app's splash screen follows the theme too, and Settings → About lists the reloads the app did by itself, with why.
 - **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing.
 
 ## 0.27.0
