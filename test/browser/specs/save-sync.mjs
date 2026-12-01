@@ -1,8 +1,9 @@
 // Save syncs the note being typed in at once, even when the hold release is slow (0.26.0's race).
 // Needs CALDAV_TEST_URL (a test CalDAV server such as Radicale with auth=none); skipped otherwise.
-import { ok, sleep, startServer, startBrowser, tab, testCalendar } from '../lib.mjs';
+import { cdpOnly, ok, sleep, startServer, startBrowser, tab, testCalendar } from '../lib.mjs';
 
 export default async function () {
+  if (cdpOnly('save-sync')) return;
   const cal = await testCalendar();
   if (!cal) return console.log('SKIP save-sync: set CALDAV_TEST_URL');
   const srv = await startServer({ notes: { 'Inbox.md': '# Inbox\n' }, config: { accounts: [cal.account], serverSyncMinutes: 0, clientSyncMinutes: 5, moveCompleted: true } });

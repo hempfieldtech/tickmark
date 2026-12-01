@@ -14,6 +14,7 @@ import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.j
 import { initCalendar } from './calendar.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
+import { needsTouchDrag, initTouchDrag } from './touch-drag.js';
 
 // ---------------------------------------------------------------- the right page for this code
 // The server stamps each module with the build it belongs to. If this app.js finds itself on a page
@@ -1010,25 +1011,40 @@ function lineBounds(v, pos) {
 
 const BID_AFTER = /^\s*\^[A-Za-z0-9-]+\s*$/; // only a block id between the caret and the end of the line
 const LIST_RE = /^(\s*(?:>\s*)*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?/;
+/** Enter in a list item starts the next item (an empty one ends the list), and never splits a block id
+ *  off its line. True when it made the line break itself. */
+function enterInList() {
+  let { selectionStart: s, selectionEnd: se, value: v } = el.editor;
+  if (s !== se) return false;
+  const [ls, le] = lineBounds(v, s);
+  // Sync may have added a block id after the caret while you typed; Enter shouldn't split it off.
+  const keepId = s < le && BID_AFTER.test(v.slice(s, le));
+  if (keepId) s = le;
+  const before = v.slice(ls, s);
+  const m = before.match(LIST_RE);
+  if (!m) { if (keepId) { replaceRange(le, le, '\n'); return true; } return false; }
+  if (before.length === m[0].length && !v.slice(s, le).trim()) {
+    replaceRange(ls, s, ''); // Enter on an empty item ends the list
+    return true;
+  }
+  const bullet = m[3] ? `${+m[3] + 1}${m[4]}` : m[2];
+  replaceRange(s, s, '\n' + m[1] + bullet + m[5] + (m[6] ? '[ ] ' : ''));
+  return true;
+}
+// Phone keyboards (Firefox for Android above all) often send Enter with no usable keydown: as key
+// "Unidentified", or while a word is still being composed. The line break itself still comes as a
+// beforeinput, so lists carry on there too. (When keydown handled it, no beforeinput follows.)
+let plainBreak = false; // Shift+Enter (or another modified Enter) stays a plain line break
+el.editor.addEventListener('beforeinput', (e) => {
+  if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+  if (plainBreak) { plainBreak = false; return; }
+  if (enterInList()) e.preventDefault();
+});
 el.editor.addEventListener('keydown', (e) => {
   const ed = el.editor, mod = e.ctrlKey || e.metaKey;
+  plainBreak = e.key === 'Enter' && (mod || e.shiftKey || e.altKey);
   if (e.key === 'Enter' && !mod && !e.shiftKey && !e.altKey && !e.isComposing) {
-    let { selectionStart: s, selectionEnd: se, value: v } = ed;
-    if (s !== se) return;
-    const [ls, le] = lineBounds(v, s);
-    // Sync may have added a block id after the caret while you typed; Enter shouldn't split it off.
-    const keepId = s < le && BID_AFTER.test(v.slice(s, le));
-    if (keepId) s = le;
-    const before = v.slice(ls, s);
-    const m = before.match(LIST_RE);
-    if (!m) { if (keepId) { e.preventDefault(); replaceRange(le, le, '\n'); } return; }
-    e.preventDefault();
-    if (before.length === m[0].length && !v.slice(s, le).trim()) {
-      replaceRange(ls, s, ''); // Enter on an empty item ends the list
-      return;
-    }
-    const bullet = m[3] ? `${+m[3] + 1}${m[4]}` : m[2];
-    replaceRange(s, s, '\n' + m[1] + bullet + m[5] + (m[6] ? '[ ] ' : ''));
+    if (enterInList()) e.preventDefault();
   } else if (e.key === 'Tab' && !mod && !e.altKey) {
     e.preventDefault();
     const { selectionStart: s, selectionEnd: se, value: v } = ed;
@@ -4682,6 +4698,8 @@ async function boot() {
   checkForUpdate();
   if (syncConfigured()) setTimeout(() => runSync(), 1500);
 }
+// Firefox for Android drags nothing with a finger: boards, the Calendar and the sidebar get it from touch-drag.js.
+if (needsTouchDrag()) initTouchDrag();
 window.tickmarkStarted = true; // every file loaded and ran: theme.js's start-up check is satisfied
 // Launched again while already open: the manifest's launch_handler (navigate-existing) reuses this
 // window and loads the new address, which boot() handles; a browser that instead focuses the window

@@ -16,6 +16,21 @@ The browser is the first of chromium, google-chrome, brave and friends on your P
 default `test`) pointing at a test CalDAV server with no password, such as Radicale with
 `auth=none`; each run makes a new task list there. Never point it at a real account.
 
+### Firefox and WebKit (Safari's engine)
+
+```sh
+TICKMARK_ENGINE=firefox TICKMARK_PLAYWRIGHT=/path/to/node_modules/playwright node test/browser/run.mjs
+TICKMARK_ENGINE=webkit  TICKMARK_PLAYWRIGHT=/path/to/node_modules/playwright node test/browser/run.mjs
+```
+
+These go through [Playwright](https://playwright.dev), which isn't a dependency of Tickmark: install it
+anywhere (`npm i playwright && npx playwright install firefox webkit`) and point `TICKMARK_PLAYWRIGHT`
+at the package. `TICKMARK_BROWSER` can name the engine's executable if it isn't in Playwright's own
+download folder. Specs that need the Chrome DevTools Protocol (request interception) say SKIP there.
+Run every engine before a release: Firefox for Android and Safari on iOS are real users' browsers.
+
 Writing a spec: a file in `specs/` whose default export is an async function, using `ok(name, cond)`
-from `lib.mjs`. Keep personal details (server addresses, accounts, paths on your machine) out of
+from `lib.mjs`. `tab(br, { mobile: true, width: 390, height: 844 })` gives a phone (touch); use
+`t.tap`/`tapOn`, `t.type`, `t.key` and `t.mouse` rather than raw CDP so the spec runs on every engine,
+and wrap CDP-only parts in `cdpOnly(name)`. Keep personal details (server addresses, accounts, paths on your machine) out of
 specs: they're published with the repo.
