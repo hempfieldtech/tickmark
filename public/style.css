@@ -450,6 +450,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); cursor
 .set-nav button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .set-nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .set-nav button[hidden] { display: none; }
+.set-nav button:disabled { opacity: .45; cursor: not-allowed; background: none; }
 /* The open section's headings, as a tree under it */
 .set-nav button[data-sec] { display: flex; align-items: center; gap: 6px; }
 .set-nav button[data-sec].has-sub::after { content: ''; margin-left: auto; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); opacity: .35; transition: transform .15s; }
