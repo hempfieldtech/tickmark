@@ -1,0 +1,409 @@
+// The sidebar's file tree: folders and notes, their menus, drag and drop, renaming, and acting on
+// several notes and folders at once (multi-select).
+// app.js calls the init function once with what this needs from the app (the `ctx` names below are its
+// whole interface) and gets back what the app uses of it.
+
+export function initFileTree(ctx) {
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
+
+
+  // ---------------------------------------------------------------- file tree
+  /** The note list from the server (or, offline, the copy kept on this device). False if there's neither. */
+  async function loadTree() {
+    let ok = true;
+    try {
+      const t = await api('GET', '/api/tree');
+      S.files = t.files;
+      S.folders = t.folders;
+      S.inbox = t.inbox;
+      store.set('tree', t);
+    } catch {
+      const t = store.get('tree');
+      if (t) { S.files = t.files; S.folders = t.folders; } else ok = false;
+    }
+    addOfflineFiles();
+    renderTree();
+    updateTrashCount();
+    loadShareIndex();
+    return ok;
+  }
+  const scheduleTree = debounce(loadTree, 200);
+
+  function buildTree() {
+    const root = { folders: new Map(), files: [] };
+    const node = (path) => {
+      let n = root;
+      if (!path) return n;
+      for (const part of path.split('/')) {
+        if (!n.folders.has(part)) n.folders.set(part, { folders: new Map(), files: [], path: n.path ? `${n.path}/${part}` : part });
+        n = n.folders.get(part);
+      }
+      return n;
+    };
+    // The Templates folder is managed in Settings → Templates, not the sidebar.
+    for (const f of S.folders) if (!isTemplateDir(f)) node(f);
+    for (const f of S.files) if (!isTemplate(f.path)) node(dirname(f.path)).files.push(f);
+    return root;
+  }
+
+ const FILE_ICON = '<svg viewBox="0 0 24 24" style="width:15px;height:15px;color:var(--muted)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+  const MORE = '<button class="icon-btn t-more" aria-label="Actions"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>';
+  function renderTree() {
+    renderCollapseBtn();
+    const html = (n) => {
+      let out = '';
+      for (const [name, f] of [...n.folders].sort((a, b) => cmp(a[0], b[0]))) {
+        const isOpen = S.openFolders.has(f.path);
+        out += `<div class="t-row folder${isOpen ? ' open' : ''}${S.sel.has('d:' + f.path) ? ' selected' : ''}" data-folder="${esc(f.path)}" draggable="true">${CHEV}<span class="name">${esc(name)}</span>${MORE}</div>`;
+        if (isOpen) out += `<div class="t-children">${html(f)}</div>`;
+      }
+      for (const f of n.files.sort((a, b) => cmp(a.path, b.path))) {
+        out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
+      }
+      return out;
+    };
+    // Drop selected rows that no longer exist (moved, deleted elsewhere).
+    for (const k of S.sel) if (!(k[0] === 'f' ? S.files.some((f) => f.path === k.slice(2)) : S.folders.includes(k.slice(2)))) S.sel.delete(k);
+    renderSelBar();
+    el.tree.innerHTML = html(buildTree()) || '<p class="note" style="padding:8px">No notes yet. Use the new note button on the Vault row to create one.</p>';
+  }
+
+  el.tree.addEventListener('click', (e) => {
+    const row = e.target.closest('.t-row');
+    if (!row) return;
+    if (e.target.closest('.t-more')) { e.stopPropagation(); return treeMenu(row, e.target.closest('.t-more')); }
+    // Ctrl/Cmd+click picks rows one by one, Shift+click a run of them; in selection mode a plain click does too.
+    // The open note counts as already picked: Ctrl+click adds to it, Shift+click runs from it.
+    const openRow = S.mode === 'note' && S.path && !S.sel.size ? 'f:' + S.path : null;
+    if (e.shiftKey && (selAnchor || openRow)) { if (openRow) S.sel.add(openRow); selectRange(selAnchor || openRow, rowKey(row)); return; }
+    if (e.ctrlKey || e.metaKey || S.selecting) { if (openRow && (e.ctrlKey || e.metaKey) && openRow !== rowKey(row)) S.sel.add(openRow); toggleSel(row); return; }
+    if (S.sel.size) clearSel();
+    selAnchor = rowKey(row);
+    if (row.dataset.folder != null) {
+      const p = row.dataset.folder;
+      S.openFolders.has(p) ? S.openFolders.delete(p) : S.openFolders.add(p);
+      store.set('openFolders', [...S.openFolders]);
+      renderTree();
+    } else open(row.dataset.path);
+  });
+  // Right-click in the file tree: a row's menu, or (on empty space) new note / folder and folding.
+  el.tree.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const row = e.target.closest('.t-row');
+    if (row) return treeMenu(row, atPointer(e));
+    const anyOpen = S.openFolders.size > 0;
+    showMenu(atPointer(e), [
+      { label: 'New note', run: () => newNote('') },
+      { label: 'New folder', run: () => newFolder('') },
+      ...(allFolders().length ? [{ label: anyOpen ? 'Collapse all folders' : 'Expand all folders', run: () => toggleAllFolders(!anyOpen) }] : []),
+      ...(S.sel.size ? [{ label: 'Clear selection', run: clearSel }] : [{ label: 'Select…', run: () => { S.selecting = true; renderTree(); } }]),
+    ]);
+  });
+  /** A copy of a note next to it ("Name copy"). */
+  async function duplicateNote(path) {
+    try {
+      await flushSave();
+      const f = await api('GET', `/api/file?path=${enc(path)}`);
+      const base = path.replace(/\.md$/i, '');
+      let to = `${base} copy.md`;
+      for (let i = 2; S.files.some((x) => x.path.toLowerCase() === to.toLowerCase()); i++) to = `${base} copy ${i}.md`;
+      await api('POST', '/api/file', { path: to, content: f.content });
+      await loadTree();
+      open(to);
+    } catch (e) { toast(e.message); }
+  }
+  const linkTo = (path) => (S.files.filter((f) => basename(f.path).toLowerCase() === basename(path).toLowerCase()).length > 1 ? path.replace(/\.md$/i, '') : basename(path));
+
+  function treeMenu(row, anchor) {
+    if (S.sel.size > 1 && S.sel.has(rowKey(row))) return showMenu(anchor, selMenuItems());
+    const folder = row.dataset.folder;
+    const path = folder ?? row.dataset.path;
+    const items = [];
+    if (folder == null) {
+      items.push({ label: 'Open', run: () => open(path) });
+      items.push({ label: 'Copy link', run: () => copyText(`[[${linkTo(path)}]]`, 'Link copied') });
+      items.push({ label: 'Duplicate', run: () => duplicateNote(path) });
+    }
+    items.push({ label: 'Move to folder…', run: () => moveToFolder(path) });
+    if (folder != null) {
+      items.push({ label: 'New folder here', run: () => newFolder(folder) });
+      items.push({ label: 'New note here', run: () => newNote(folder) });
+    }
+    items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
+    items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
+    items.push({ label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(path, folder != null) });
+    items.push({ label: 'Move to trash', danger: true, run: () => trashPath(path, folder != null) });
+    showMenu(anchor, items);
+  }
+
+  // drag & drop to move notes/folders between folders
+  let dragPath = null;
+  let dragMany = null; // dragging a selected row drags the whole selection
+  el.tree.addEventListener('dragstart', (e) => {
+    const row = e.target.closest('.t-row');
+    dragPath = row?.dataset.folder ?? row?.dataset.path ?? null;
+    dragMany = row && S.sel.size > 1 && S.sel.has(rowKey(row)) ? selPaths() : null;
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  el.tree.addEventListener('dragover', (e) => {
+    if (!dragPath) return;
+    e.preventDefault();
+    el.tree.querySelectorAll('.drop').forEach((r) => r.classList.remove('drop'));
+    (e.target.closest('.t-row.folder') || el.tree).classList.add('drop');
+  });
+  el.tree.addEventListener('dragleave', (e) => { if (!el.tree.contains(e.relatedTarget)) el.tree.querySelectorAll('.drop').forEach((r) => r.classList.remove('drop')); el.tree.classList.remove('drop'); });
+  el.tree.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    el.tree.querySelectorAll('.drop').forEach((r) => r.classList.remove('drop'));
+    el.tree.classList.remove('drop');
+    const target = e.target.closest('.t-row.folder')?.dataset.folder ?? '';
+    const from = dragPath, many = dragMany;
+    dragPath = null; dragMany = null;
+    if (many) return moveMany(many, target);
+    if (!from || dirname(from) === target || target === from || target.startsWith(from + '/')) return;
+    await movePath(from, joinPath(target, from.split('/').pop()));
+  });
+
+  /** A note made offline isn't on the server yet, so it can't be renamed or moved there. */
+  const notUploaded = (path) => !!store.get(pendingKey(path))?.create;
+  /** Trashing a note that was never uploaded just forgets it on this device. */
+  function forgetOffline(path) {
+    store.del(pendingKey(path));
+    S.files = S.files.filter((f) => f.path !== path);
+    if (S.path === path) { S.path = null; S.mode = 'empty'; el.title.value = ''; el.crumbs.textContent = ''; applyView(); updateSaveState(); }
+    renderTree();
+  }
+  async function movePath(from, to, { reload = true } = {}) {
+    if (notUploaded(from)) {
+      if (S.path === from) { el.title.value = basename(from); sizeTitle(); }
+      return toast(`${basename(from)} was made offline and isn't uploaded yet: rename or move it once you're back online`);
+    }
+    try {
+      await flushSave();
+      const r = await api('POST', '/api/rename', { from, to });
+      if (r.updated?.length) toast(`Updated links in ${r.updated.length} note${r.updated.length === 1 ? '' : 's'}`);
+      if (S.path === from || S.path?.startsWith(from + '/')) {
+        S.path = to + S.path.slice(from.length);
+        history.replaceState(null, '', '#' + enc(S.path));
+        el.title.value = basename(S.path);
+        sizeTitle();
+        el.crumbs.textContent = dirname(S.path) ? dirname(S.path).replaceAll('/', ' / ') + ' /' : '';
+      }
+      if (r.updated?.includes(S.path)) reloadIfClean();
+      if (reload) await loadTree();
+      return true;
+    } catch (e) { toast(e.message); return false; }
+  }
+
+  // ---- several notes and folders at once (multi-select in the file tree)
+  let selAnchor = null;
+  const rowKey = (row) => (row.dataset.folder != null ? 'd:' + row.dataset.folder : 'f:' + row.dataset.path);
+  /** Selected paths as [{ path, isFolder }], leaving out anything inside a selected folder (it goes with it). */
+  function selPaths() {
+    const all = [...S.sel].map((k) => ({ path: k.slice(2), isFolder: k[0] === 'd' }));
+    return all.filter((x) => !all.some((y) => y.isFolder && y !== x && x.path.startsWith(y.path + '/')));
+  }
+  function toggleSel(row) {
+    const k = rowKey(row);
+    if (S.sel.has(k)) S.sel.delete(k); else S.sel.add(k);
+    selAnchor = k;
+    renderTree();
+  }
+  function selectRange(a, b) {
+    const keys = [...el.tree.querySelectorAll('.t-row')].map(rowKey);
+    let i = keys.indexOf(a), j = keys.indexOf(b);
+    if (i < 0 || j < 0) return;
+    if (i > j) [i, j] = [j, i];
+    for (const k of keys.slice(i, j + 1)) S.sel.add(k);
+    renderTree();
+  }
+  function clearSel() { S.sel.clear(); S.selecting = false; selAnchor = null; renderTree(); }
+  const selLabel = () => { const n = selPaths().length; return `${n} item${n === 1 ? '' : 's'}`; };
+  const selMenuItems = () => [
+    { label: `Move ${selLabel()} to folder…`, run: () => moveSelTo() },
+    { label: 'Clear selection', run: () => clearSel() },
+    { label: `Move ${selLabel()} to trash`, danger: true, run: () => trashMany(selPaths()) },
+  ];
+  function renderSelBar() {
+    const bar = $('#sel-bar');
+    const n = S.sel.size;
+    bar.hidden = !n && !S.selecting;
+    if (bar.hidden) return;
+    bar.querySelector('.sel-count').textContent = n ? `${selPaths().length} selected` : 'Tap to select';
+    bar.querySelectorAll('.sel-act').forEach((b) => (b.disabled = !n));
+  }
+  async function moveSelTo() {
+    const items = selPaths();
+    if (!items.length) return;
+    const dest = await ask(`Move ${selLabel()} to folder (blank = vault root)`, '');
+    if (dest === null) return;
+    await moveMany(items, dest.replace(/^\/+|\/+$/g, ''));
+  }
+  async function moveMany(items, dir) {
+    let moved = 0;
+    for (const { path } of items) {
+      if (dirname(path) === dir) continue;
+      if (dir === path || dir.startsWith(path + '/')) { toast(`“${path}” can't go inside itself`); continue; }
+      if (await movePath(path, joinPath(dir, path.split('/').pop()), { reload: false })) moved++;
+    }
+    S.sel.clear(); S.selecting = false;
+    if (dir) { S.openFolders.add(dir); store.set('openFolders', [...S.openFolders]); }
+    await loadTree();
+    if (moved) toast(`Moved ${moved} item${moved === 1 ? '' : 's'}`);
+  }
+  async function trashMany(items) {
+    if (!items.length) return;
+    const names = items.slice(0, 5).map((x) => `“${x.isFolder ? x.path : basename(x.path)}”`).join(', ') + (items.length > 5 ? ` and ${items.length - 5} more` : '');
+    if (!(await confirmDlg(`Move ${items.length} item${items.length === 1 ? '' : 's'} (${names}) to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
+    let done = 0;
+    for (const { path } of items) {
+      if (notUploaded(path)) { forgetOffline(path); done++; continue; }
+      try {
+        await api('DELETE', `/api/file?path=${enc(path)}`);
+        done++;
+        if (S.path === path || S.path?.startsWith(path + '/')) {
+          S.path = null; S.mode = 'empty'; el.title.value = ''; el.crumbs.textContent = '';
+          store.del(pendingKey(path));
+          applyView(); updateSaveState();
+        }
+      } catch (e) { toast(`${basename(path)}: ${e.message}`); }
+    }
+    S.sel.clear(); S.selecting = false;
+    await loadTree();
+    if (done) toast(`Moved ${done} item${done === 1 ? '' : 's'} to the trash`, { label: 'Open Trash', run: openTrash });
+  }
+  $('#sel-bar .sel-move').onclick = () => moveSelTo();
+  $('#sel-bar .sel-trash').onclick = () => trashMany(selPaths());
+  $('#sel-bar .sel-done').onclick = () => clearSel();
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || (!S.sel.size && !S.selecting) || document.querySelector('dialog[open]')) return;
+    if (document.activeElement === el.editor) return;
+    clearSel();
+  });
+
+  async function moveToFolder(path) {
+    const dest = await ask('Move to folder (blank = vault root)', dirname(path));
+    if (dest === null) return;
+    const dir = dest.replace(/^\/+|\/+$/g, '');
+    if (dir === path || dir.startsWith(path + '/')) return toast("A folder can't go inside itself");
+    if (dir !== dirname(path)) await movePath(path, joinPath(dir, path.split('/').pop()));
+  }
+
+  async function renamePath(path, isFolder) {
+    const name = await ask(isFolder ? 'Rename folder' : 'Rename note', isFolder ? path.split('/').pop() : basename(path));
+    if (!name || /[/\\]/.test(name)) return;
+    await movePath(path, joinPath(dirname(path), isFolder ? name : name + '.md'));
+  }
+
+  async function trashPath(path, isFolder) {
+    if (!isFolder && notUploaded(path)) {
+      if (await confirmDlg(`“${basename(path)}” was made offline and never uploaded. Remove it from this device?`, { ok: 'Remove', danger: true })) forgetOffline(path);
+      return;
+    }
+    if (!(await confirmDlg(`Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
+    try {
+      await api('DELETE', `/api/file?path=${enc(path)}`);
+      if (S.path === path || S.path?.startsWith(path + '/')) {
+        S.path = null; S.mode = 'empty'; el.title.value = ''; el.crumbs.textContent = '';
+        store.del(pendingKey(path));
+        applyView(); updateSaveState();
+      }
+      await loadTree();
+      toast(`Moved to the trash`, { label: 'Open Trash', run: openTrash });
+    } catch (e) { toast(e.message); }
+  }
+
+  async function newNote(folder = S.path ? dirname(S.path) : '', name) {
+    name = name ?? (await ask('New note', 'Untitled'));
+    if (!name) return;
+    let path = joinPath(folder, name.replace(/\.md$/i, '') + '.md');
+    for (let i = 1; S.files.some((f) => f.path.toLowerCase() === path.toLowerCase()); i++) path = joinPath(folder, `${name} ${i}.md`);
+    try {
+      try { await api('POST', '/api/file', { path, content: '' }); } catch (e) { if (e.status) throw e; createOffline(path); }
+      if (folder) { S.openFolders.add(folder); store.set('openFolders', [...S.openFolders]); }
+      await loadTree();
+      if (effectiveView() === 'read') { S.view = mobile.matches ? 'edit' : 'split'; store.set('view', S.view); }
+      await open(path);
+      el.editor.focus();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function newFolder(parent = '') {
+    const name = await ask('New folder');
+    if (!name) return;
+    try {
+      const p = joinPath(parent, name);
+      await api('POST', '/api/folder', { path: p });
+      S.openFolders.add(p);
+      if (parent) S.openFolders.add(parent);
+      store.set('openFolders', [...S.openFolders]);
+      await loadTree();
+    } catch (e) { toast(e.message); }
+  }
+  $('#btn-new').onclick = () => { setVaultOpen(true); newNote(); };
+  $('#btn-new-folder').onclick = () => { setVaultOpen(true); newFolder(S.path ? dirname(S.path) : ''); };
+  // The "Vault" row: shows or hides the whole tree (remembered on this device); the last button closes every folder.
+  function setVaultOpen(open) {
+    el.treePane.classList.toggle('collapsed', !open);
+    $('#vault-toggle').setAttribute('aria-expanded', String(open));
+    store.set('vaultOpen', open);
+  }
+  $('#vault-toggle').onclick = () => setVaultOpen(el.treePane.classList.contains('collapsed'));
+  // Collapse every folder, or when they're all collapsed already, expand every one.
+  function allFolders() {
+    const out = new Set(S.folders || []);
+    for (const f of S.files || []) for (let d = dirname(f.path); d; d = dirname(d)) out.add(d);
+    return [...out];
+  }
+  function toggleAllFolders(open = !S.openFolders.size) {
+    S.openFolders = new Set(open ? allFolders() : []);
+    store.set('openFolders', [...S.openFolders]);
+    renderTree();
+  }
+  function renderCollapseBtn() {
+    const b = $('#btn-collapse-all'), expand = !S.openFolders.size;
+    b.title = b.ariaLabel = expand ? 'Expand all folders' : 'Collapse all folders';
+    b.classList.toggle('expand', expand);
+  }
+  $('#btn-collapse-all').onclick = () => toggleAllFolders();
+  setVaultOpen(store.get('vaultOpen', true) !== false);
+
+  // rename via the title field
+  async function commitTitle() {
+    if (S.mode !== 'note' || !S.path) return;
+    const name = el.title.value.trim();
+    if (!name || name === basename(S.path)) { el.title.value = basename(S.path); sizeTitle(); return; }
+    if (/[/\\]/.test(name)) { toast('Names cannot contain / or \\'); el.title.value = basename(S.path); sizeTitle(); return; }
+    await movePath(S.path, joinPath(dirname(S.path), name + '.md'));
+  }
+  el.title.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); el.title.blur(); }
+    if (e.key === 'Escape') { el.title.value = S.path ? basename(S.path) : ''; sizeTitle(); el.title.blur(); }
+  });
+  el.title.addEventListener('blur', commitTitle);
+
+  // ⋯: things to do with the open note, and only that (A to Z). Renaming is the name box, syncing the
+  // sync status, themes and templates live in Settings.
+  $('#btn-more').onclick = (e) => {
+    if (S.mode !== 'note') return;
+    showMenu(e.currentTarget, [
+      { label: 'Apply template…', expand: (b) => expandTemplatePicker(b) },
+      { label: 'Attach file…', run: () => pickAttachment() },
+      { label: 'Attachments…', run: () => openAttachments() },
+      { label: 'Calendar…', feature: 'calendar', run: () => openCalendar({ note: S.path }) },
+      { label: 'Deleted tasks…', run: () => openDeleted({ path: S.path }) },
+      { label: 'History…', run: () => openHistory() },
+      { label: 'Properties…', run: () => openProps() },
+      { label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
+      isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },
+      { label: 'Sort tasks…', run: () => setTimeout(openSortPicker) },
+      { label: 'Move to trash', danger: true, run: () => trashPath(S.path, false) },
+    ]);
+  };
+  $('#btn-help').onclick = (e) => showMenu(e.currentTarget, [
+    { label: 'Help', run: () => openHelp() },
+    { label: 'Keybindings', run: () => openKeys() },
+  ]);
+
+  return { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath };
+}
