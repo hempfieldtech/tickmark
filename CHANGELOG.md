@@ -1,0 +1,22 @@
+# Changelog
+
+What changed in each release, newest first. Development happens on feature branches merged into
+`develop` (published as the `:dev` image for testing); a release merges `develop` into `master` and
+tags it, which publishes `:latest` and the version tags.
+
+## 0.27.0
+
+- **Backups.** Settings → Backup downloads a zip of your notes and settings; admins can also download the whole server (data and every vault, optionally with note history). README → Backup and restore says how to put one back.
+- **Resolve conflicts in a dialog.** A note with merge conflict markers shows a Resolve… button: pick this device's version, the one on disk, or both, per conflict, or edit by hand. Unpicked conflicts keep their markers.
+- **More works offline.** New notes, and ticks or card moves on boards and embedded notes, are kept on the device and upload when it's back online (a clash with a note made meanwhile keeps both).
+- **Lighter sync.** Each sync asks the task list whether anything changed before downloading it, so ticking a box sends just that task. Open apps no longer run their own timer while the server's background sync is on, repeated background requests within 30 seconds reuse the last result, and Save sends the note it was holding in the same request as its sync.
+- **Card editor** closes on a click outside; with unsaved changes it asks whether to save, discard or keep editing.
+- **Settings → API → Try it** lists every field of an endpoint as a button that adds it to the request with an example.
+- Browser checks are in the repo (`test/browser`), and the kanban code moved out of app.js into its own module.
+
+## 0.26.0
+
+- Save waits for the typing hold to be released before syncing (a new task could miss its sync and get its id only at the next one).
+- REST API covers every task field: repeat rules (in words or as an RRULE), notes, due date and priority, set or cleared one at a time.
+- Board columns: rename, colour, add (a state plus a tag), move and remove, saved in the note's frontmatter.
+- The card editor has Repeats, and keeps a highest or lowest priority as it was.
