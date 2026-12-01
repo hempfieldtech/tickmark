@@ -21,7 +21,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
-    if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
+    if (self.registration.navigationPreload) await self.registration.navigationPreload.disable().catch(() => {});
     await self.clients.claim();
   })());
 });
@@ -47,7 +47,7 @@ self.addEventListener('fetch', (e) => {
       if (hit) return hit;
     }
     try {
-      const net = (async () => (req.mode === 'navigate' && await e.preloadResponse) || fetch(req))();
+      const net = fetch(req);
       const res = await (req.mode === 'navigate' ? Promise.race([net, timeout(NAV_TIMEOUT)]) : net);
       if (res.ok) {
         const copy = res.clone();

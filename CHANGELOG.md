@@ -14,6 +14,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Lists carry on with phone keyboards.** Enter in a list item starts the next one even when the keyboard sends Enter without a normal key press (Android keyboards often do, in Firefox above all).
 - Browser checks run in Firefox and WebKit (Safari's engine) as well as Chromium (`TICKMARK_ENGINE`, see `test/browser/README.md`), with new phone-size checks.
 - **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing.
+- **Firefox opens the app when the server can't be reached.** With the phone online but the server out of reach (away from home, VPN off), Firefox showed its own "can't connect" page instead of the saved copy. The service worker no longer uses navigation preload, which made Firefox fail the whole page load there. A new browser check covers it in every engine.
 - **More of the app in its own files.** Accounts and sign-in, branding, the Trash, Deleted tasks and sync history, public links, templates, note history, Properties, Help and Keybindings, About and Tasks, the API page, attachments, the command palette and the file tree each moved out of `app.js` (now about half its size) into a file of their own. Nothing changes in use. A new browser check runs every command in the palette once.
 
 ## 0.27.0
