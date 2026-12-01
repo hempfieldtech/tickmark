@@ -456,7 +456,13 @@ Example: a two-column note with a highlighted box.
 </div>
 ```
 
-The app works offline. Notes you've opened are cached, and edits are queued on the device and merged when the server is reachable again.
+The app works offline. Notes you've opened are cached, and edits are queued on the device and merged when the server is reachable again (checked every 15 seconds, and as soon as the device says it's back online). That covers:
+
+- typing in a note, ticking its tasks, and changes to the board of the note you have open;
+- ticking a task, or moving a card, in an embedded note or embedded board: it shows at once and that other note is updated when you're back;
+- new notes (the new note button, or a `[[link]]` to a note that doesn't exist yet). Until it's uploaded the note is marked **not uploaded** in the sidebar. If a note with the same name was made on another device meanwhile, both are kept: yours is saved as "Name (offline copy)" and a message says so.
+
+Renaming, moving and trashing notes need the server (a note made offline can be trashed, which just removes it from the device). Offline changes wait in that browser's storage on that device, so clearing its site data before it reconnects loses them; your task app only sees them once they're uploaded and synced.
 
 ## REST API
 

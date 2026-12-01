@@ -68,11 +68,16 @@ function mediaKind(href) {
 }
 
 async function api(method, url, body) {
-  const r = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let r;
+  try {
+    r = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { // no network: callers tell this apart by the missing status (offline queue)
+    throw new Error("You're offline, and this needs the server. Try again once you're back online");
+  }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && S.me?.mode === 'multi' && !url.startsWith('/api/auth/')) showLogin('Your session ended. Please sign in again.');
   if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
@@ -404,6 +409,8 @@ function markSyncScopes(text) {
 // ---- embedded notes: ![[Note]] and ![[Note#Heading]], read-only, up to three levels deep
 const embedCache = new Map(); // path → { mtime, content }
 async function embedText(path) {
+  const pend = store.get(pendingKey(path)); // changed offline and not uploaded yet: show that
+  if (pend) return pend.content;
   const mtime = S.files.find((f) => f.path === path)?.mtime;
   const hit = embedCache.get(path);
   if (hit && hit.mtime === mtime) return hit.content;
@@ -1012,15 +1019,22 @@ function toggleFold(h) {
 }
 
 /** Change a line in an embedded note (a checkbox clicked in its embed), then show the result. */
+// Offline (or while an earlier offline change waits), the change joins that note's offline queue,
+// like edits to the open note: it shows at once and uploads with the others (3-way merged) when the
+// server is reachable again.
 async function editEmbedded(path, fn) {
   try {
-    const f = await api('GET', `/api/file?path=${enc(path)}`);
-    const next = fn(f.content);
-    if (next === f.content) return;
-    await api('PUT', `/api/file?path=${enc(path)}`, { content: next, baseContent: f.content });
+    const pend = store.get(pendingKey(path));
+    let f = null;
+    try { f = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) { if (e.status || !pend) throw e; }
+    const cur = pend ? pend.content : f.content;
+    const next = fn(cur);
+    if (next === cur) return;
+    queuePending(path, next, pend ? pend.baseContent : f.content);
     embedCache.delete(path);
     renderPreview();
-    scheduleSync(1500);
+    if (await flushPending({ only: path })) scheduleSync(1500);
+    else toast(`Offline: the change to ${basename(path)} is kept on this device and uploads when you're back online`);
   } catch (e) { toast(`Couldn't change ${basename(path)}: ${e.message}`); }
 }
 const schedulePreview = (() => { let raf = 0; return () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(renderPreview); }; })();
@@ -1119,7 +1133,10 @@ async function openLink(target) {
   const file = (/\.md$/i.test(name) ? name : name + '.md');
   // [[Name]] makes the note next to the one linking to it; [[Folder/Name]] and [[/Name]] are from the vault's root.
   const path = /\//.test(file) || !S.path ? file.replace(/^\/+/, '') : joinPath(dirname(S.path), file);
-  try { await api('POST', '/api/file', { path, content: '' }); } catch (e) { if (e.status !== 409) return toast(e.message); }
+  try { await api('POST', '/api/file', { path, content: '' }); } catch (e) {
+    if (!e.status) createOffline(path);
+    else if (e.status !== 409) return toast(e.message);
+  }
   await loadTree();
   open(path);
 }
@@ -1773,6 +1790,13 @@ async function save() {
   applySortSpec();
   const path = S.path, content = el.editor.value, baseContent = S.base;
   if (content === baseContent) return updateSaveState();
+  if (store.get(pendingKey(path))?.create) { // made offline, not on the server yet: it uploads as a new note
+    queuePending(path, content, '');
+    S.saving = flushPending({ only: path })
+      .then((done) => { if (done && S.path === path && el.editor.value === content) { S.base = content; S.savedAt = Date.now(); } if (done) scheduleSync(250); return done; })
+      .finally(() => { S.saving = null; updateSaveState(store.get(pendingKey(path)) ? 'offline' : undefined); });
+    return S.saving;
+  }
   S.saving = (async () => {
     updateSaveState();
     try {
@@ -1793,8 +1817,7 @@ async function save() {
     } catch (e) {
       if (e.status && e.status !== 401) { updateSaveState('error'); toast(`Couldn't save: ${e.message}`); }
       else { // offline, or signed out: keep the edit on this device until it can be saved
-        const prev = store.get(pendingKey(path));
-        store.set(pendingKey(path), { content, baseContent: prev?.baseContent ?? baseContent });
+        queuePending(path, content, baseContent);
         updateSaveState('offline');
       }
     } finally {
@@ -1806,35 +1829,95 @@ async function save() {
   return S.saving;
 }
 
-async function flushPending() {
-  let keys = [];
+/** Keep `content` for `path` on this device until it can be uploaded. The base is the server text the
+ *  first offline change started from (kept across later changes), so the upload merges properly. */
+function queuePending(path, content, baseContent, { create = false } = {}) {
+  const prev = store.get(pendingKey(path));
+  store.set(pendingKey(path), { content, baseContent: prev ? prev.baseContent : baseContent, ...((create || prev?.create) && { create: true }) });
+}
+function pendingPaths() {
   const prefix = store.key(pendingKey(''));
-  try { keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix)); } catch {}
-  for (const k of keys) {
-    const path = k.slice(prefix.length);
-    const p = store.get(pendingKey(path));
-    if (!p) continue;
-    try {
-      const r = await api('PUT', `/api/file?path=${enc(path)}`, p);
-      store.del(pendingKey(path));
-      if (path === S.path) S.savedAt = Date.now();
-      if (path === S.path && el.editor.value === p.content) {
-        S.base = r.merged ? r.content : p.content;
-        S.hash = r.hash;
-        setEditorText(S.base);
-        schedulePreview();
+  try { return Object.keys(localStorage).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)); } catch { return []; }
+}
+/** Notes made offline that the server doesn't have yet: listed in the tree (marked) until they're uploaded. */
+const offlineCreates = () => pendingPaths().filter((p) => store.get(pendingKey(p))?.create);
+function addOfflineFiles() {
+  for (const p of offlineCreates()) if (!S.files.some((f) => f.path.toLowerCase() === p.toLowerCase())) S.files.push({ path: p, offline: true });
+}
+/** A note made offline: it opens like any note, and its text waits in the queue until it's uploaded. */
+function createOffline(path, content = '') {
+  queuePending(path, content, '', { create: true });
+  addOfflineFiles();
+  renderTree();
+  toast(`Offline: ${basename(path)} is kept on this device and uploads when you're back online`);
+}
+/** Upload what's waiting (or just `only`). True when that's all uploaded, false while still offline. */
+let flushing = null;
+async function flushPending({ only = null } = {}) {
+  while (flushing) await flushing.catch(() => {});
+  flushing = (async () => {
+    let created = false;
+    for (const path of only ? [only] : pendingPaths()) {
+      const p = store.get(pendingKey(path));
+      if (!p) continue;
+      try {
+        if (p.create) { await uploadCreated(path, p); created = true; }
+        else {
+          const r = await api('PUT', `/api/file?path=${enc(path)}`, { content: p.content, baseContent: p.baseContent });
+          dropPending(path, p);
+          if (path === S.path && el.editor.value === p.content) { S.base = r.merged ? r.content : p.content; S.hash = r.hash; setEditorText(S.base); schedulePreview(); }
+          if (r.conflicts) toast(`Offline edits to ${basename(path)} clashed with other changes. Check the conflict markers.`);
+        }
+        if (path === S.path) S.savedAt = Date.now();
+        embedCache.delete(path);
+      } catch (e) {
+        if (!e.status) return false; // still offline
+        store.del(pendingKey(path));
+        toast(`Couldn't upload offline edits to ${basename(path)}: ${e.message}`);
       }
-      if (r.conflicts) toast(`Offline edits to ${basename(path)} clashed with other changes. Check the conflict markers.`);
-    } catch (e) {
-      if (!e.status) return; // still offline
-      store.del(pendingKey(path));
-      toast(`Couldn't upload offline edits to ${basename(path)}: ${e.message}`);
+    }
+    if (created) await loadTree();
+    return true;
+  })();
+  try { return (await flushing) && !(only ? store.get(pendingKey(only)) : pendingPaths().length); }
+  finally { flushing = null; updateSaveState(); }
+}
+/** Uploaded: drop the queued copy, unless a newer change was queued while the upload was on its way
+ *  (that one stays, based on what was just uploaded). */
+function dropPending(path, sent) {
+  const now = store.get(pendingKey(path));
+  if (!now || now.content === sent.content) store.del(pendingKey(path));
+  else store.set(pendingKey(path), { content: now.content, baseContent: sent.content });
+}
+/** Upload a note made offline. If a note of that name appeared on the server meanwhile (another
+ *  device), it's kept and this one is saved beside it as "Name (offline copy)". */
+async function uploadCreated(path, p) {
+  let to = path;
+  for (let i = 1; ; i++) {
+    try { await api('POST', '/api/file', { path: to, content: p.content }); break; } catch (e) {
+      if (e.status !== 409) throw e;
+      if (to === path) { // already there with the same text: an upload whose reply got lost
+        let same = false;
+        try { same = (await api('GET', `/api/file?path=${enc(path)}`)).content === p.content; } catch (g) { if (!g.status) throw g; }
+        if (same) break;
+      }
+      to = path.replace(/\.md$/i, '') + (i === 1 ? ' (offline copy).md' : ` (offline copy ${i}).md`);
     }
   }
-  updateSaveState();
+  if (to === path) dropPending(path, p);
+  else {
+    store.del(pendingKey(path));
+    toast(`A note called ${basename(path)} was made elsewhere while you were offline, so yours is saved as ${basename(to)}`);
+  }
+  S.files = S.files.filter((f) => !(f.offline && f.path === path));
+  if (S.path === path) {
+    if (to !== path) { S.path = null; await loadTree(); await open(to); }
+    else if (el.editor.value === p.content) S.base = p.content;
+  }
+  return to;
 }
-addEventListener('online', flushPending);
-setInterval(flushPending, 15000);
+addEventListener('online', () => flushPending());
+setInterval(() => flushPending(), 15000);
 
 async function flushSave() {
   if (S.mode === 'note' && el.editor.value !== S.base) await save();
@@ -2156,6 +2239,7 @@ async function loadTree() {
     const t = store.get('tree');
     if (t) { S.files = t.files; S.folders = t.folders; } else ok = false;
   }
+  addOfflineFiles();
   renderTree();
   updateTrashCount();
   loadShareIndex();
@@ -2195,7 +2279,7 @@ function renderTree() {
       if (isOpen) out += `<div class="t-children">${html(f)}</div>`;
     }
     for (const f of n.files.sort((a, b) => cmp(a.path, b.path))) {
-      out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}" data-path="${esc(f.path)}" draggable="true">${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${MORE}</div>`;
+      out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
     }
     return out;
   };
@@ -2301,7 +2385,20 @@ el.tree.addEventListener('drop', async (e) => {
   await movePath(from, joinPath(target, from.split('/').pop()));
 });
 
+/** A note made offline isn't on the server yet, so it can't be renamed or moved there. */
+const notUploaded = (path) => !!store.get(pendingKey(path))?.create;
+/** Trashing a note that was never uploaded just forgets it on this device. */
+function forgetOffline(path) {
+  store.del(pendingKey(path));
+  S.files = S.files.filter((f) => f.path !== path);
+  if (S.path === path) { S.path = null; S.mode = 'empty'; el.title.value = ''; el.crumbs.textContent = ''; applyView(); updateSaveState(); }
+  renderTree();
+}
 async function movePath(from, to, { reload = true } = {}) {
+  if (notUploaded(from)) {
+    if (S.path === from) { el.title.value = basename(from); sizeTitle(); }
+    return toast(`${basename(from)} was made offline and isn't uploaded yet: rename or move it once you're back online`);
+  }
   try {
     await flushSave();
     const r = await api('POST', '/api/rename', { from, to });
@@ -2381,6 +2478,7 @@ async function trashMany(items) {
   if (!(await confirmDlg(`Move ${items.length} item${items.length === 1 ? '' : 's'} (${names}) to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
   let done = 0;
   for (const { path } of items) {
+    if (notUploaded(path)) { forgetOffline(path); done++; continue; }
     try {
       await api('DELETE', `/api/file?path=${enc(path)}`);
       done++;
@@ -2419,6 +2517,10 @@ async function renamePath(path, isFolder) {
 }
 
 async function trashPath(path, isFolder) {
+  if (!isFolder && notUploaded(path)) {
+    if (await confirmDlg(`“${basename(path)}” was made offline and never uploaded. Remove it from this device?`, { ok: 'Remove', danger: true })) forgetOffline(path);
+    return;
+  }
   if (!(await confirmDlg(`Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
   try {
     await api('DELETE', `/api/file?path=${enc(path)}`);
@@ -2438,7 +2540,7 @@ async function newNote(folder = S.path ? dirname(S.path) : '', name) {
   let path = joinPath(folder, name.replace(/\.md$/i, '') + '.md');
   for (let i = 1; S.files.some((f) => f.path.toLowerCase() === path.toLowerCase()); i++) path = joinPath(folder, `${name} ${i}.md`);
   try {
-    await api('POST', '/api/file', { path, content: '' });
+    try { await api('POST', '/api/file', { path, content: '' }); } catch (e) { if (e.status) throw e; createOffline(path); }
     if (folder) { S.openFolders.add(folder); store.set('openFolders', [...S.openFolders]); }
     await loadTree();
     if (effectiveView() === 'read') { S.view = mobile.matches ? 'edit' : 'split'; store.set('view', S.view); }
