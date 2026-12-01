@@ -102,5 +102,9 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Tells the server which image it is: :dev follows the develop branch in its update check.
+          build-args: |
+            TICKMARK_CHANNEL=${{ github.ref == 'refs/heads/develop' && 'dev' || 'stable' }}
+            TICKMARK_COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

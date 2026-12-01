@@ -14,14 +14,25 @@ export function initAbout(ctx) {
     list = list.filter((r) => Date.now() - Date.parse(r.at) < 86400000);
     return list.length ? [['Reloaded itself', list.map((r) => `${new Date(r.at).toLocaleString()}: ${r.reason}`).join('\n')]] : [];
   }
+  /** The Updates row: a newer release, or for the :dev image, how far develop has moved on. */
+  function updateText(u) {
+    if (!u.enabled) return 'Not checked (TICKMARK_UPDATE_CHECK=off)';
+    if (u.error && !u.latest) return `Couldn't check GitHub: ${u.error}`;
+    if (!u.latest) return 'Checking…';
+    const when = u.checkedAt ? ` (checked ${new Date(u.checkedAt).toLocaleString()})` : '';
+    if (u.channel !== 'dev') return u.available ? `${u.latest} is available` : `Up to date${when}`;
+    if (!u.commit) return `develop is at ${u.latest}; this build doesn't know its commit (built without TICKMARK_COMMIT)`;
+    return u.available ? `${plural(u.behind, 'newer commit')} on develop (now at ${u.latest})` : `Up to date with develop${when}`;
+  }
   async function loadAbout() {
     const dl = $('#about-list');
     let a;
     try { a = await api('GET', '/api/about'); } catch (e) { dl.innerHTML = `<dt class="note err">${esc(e.message)}</dt>`; return; }
     const dur = (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const u = a.update, dev = u?.channel === 'dev';
     const rows = [
-      ['Tickmark', a.version],
+      ['Tickmark', a.version + (dev ? ` · :dev image (develop branch${u.commit ? `, commit ${u.commit}` : ''})` : '')],
       ['Server build', a.build],
       ['This app\'s build', BUILD === 'dev' ? 'dev (not served by Tickmark)' : BUILD + (BUILD === a.build ? ' (up to date)' : ' (reload to update)')],
       ...(a.node ? [['Running on', a.os ? `Node.js ${a.node} · ${a.os} (${a.arch})${a.docker ? ' · Docker' : ''}` : `Node.js ${a.node}`],
@@ -33,20 +44,21 @@ export function initAbout(ctx) {
       ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
       ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline' : 'online only'}`],
       ...recentReloads(),
-      ...(a.update ? [['Updates', !a.update.enabled ? 'Not checked (TICKMARK_UPDATE_CHECK=off)'
-        : a.update.available ? `${a.update.latest} is available`
-          : a.update.latest ? `Up to date${a.update.checkedAt ? ` (checked ${new Date(a.update.checkedAt).toLocaleString()})` : ''}`
-            : a.update.error ? `Couldn't check GitHub: ${a.update.error}` : 'Checking…']] : []),
+      ...(u ? [['Updates', updateText(u)]] : []),
     ];
-    // A newer version published: say so at the top, with how to get it.
-    const up = a.update?.available ? a.update : null;
-    $('#about-update').hidden = !up;
-    if (up) {
-      $('#about-update').innerHTML = `<b>Tickmark ${esc(up.latest)} is available</b> (this server runs ${esc(up.current)}). ` +
-        (!isMulti() || isAdmin() ? `To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. `
-          : 'Whoever runs this server can update it. ') +
-        `<a href="https://github.com/hempfieldtech/tickmark/tags" target="_blank" rel="noopener">See versions</a>`;
+    // At the top: that this is the :dev image, and a newer version or newer develop commits, with how to get them.
+    const notes = [];
+    if (dev) notes.push('<b>This server runs the :dev image</b>: the develop branch, the next release as it is being made, not a stable release.');
+    if (u?.available) {
+      const how = !isMulti() || isAdmin() ? 'To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. ' : 'Whoever runs this server can update it. ';
+      notes.push(dev
+        ? `<b>${esc(plural(u.behind, 'newer commit'))} on develop</b> (this server runs ${esc(u.commit)}). ${how}` +
+          `<a href="https://github.com/hempfieldtech/tickmark/compare/${esc(u.commit)}...develop" target="_blank" rel="noopener">See what changed</a>`
+        : `<b>Tickmark ${esc(u.latest)} is available</b> (this server runs ${esc(u.current)}). ${how}` +
+          `<a href="https://github.com/hempfieldtech/tickmark/tags" target="_blank" rel="noopener">See versions</a>`);
     }
+    $('#about-update').hidden = !notes.length;
+    $('#about-update').innerHTML = notes.map((n) => `<p>${n}</p>`).join('');
     // Check now asks GitHub straight away (the server otherwise checks every 12 hours).
     const checkBtn = a.update?.enabled ? ' <button type="button" class="link-btn" id="about-check">Check now</button>' : '';
     dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${k === 'Updates' ? checkBtn : ''}</dd>`).join('') +
@@ -59,7 +71,8 @@ export function initAbout(ctx) {
     try {
       const u = await api('POST', '/api/about/update-check', {});
       await loadAbout();
-      toast(u.error ? `Couldn't check GitHub: ${u.error}` : u.available ? `Tickmark ${u.latest} is available` : `Up to date (newest published: ${u.latest || 'none'})`);
+      toast(u.error ? `Couldn't check GitHub: ${u.error}` : u.channel === 'dev' ? updateText(u)
+        : u.available ? `Tickmark ${u.latest} is available` : `Up to date (newest published: ${u.latest || 'none'})`);
     } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Check now'; }
   });
 

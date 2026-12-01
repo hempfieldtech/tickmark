@@ -21,6 +21,13 @@ COPY server ./server
 COPY public ./public
 COPY demo ./demo
 
+# Which image this is, for the update check in Settings → About: CI builds the :dev image from the
+# develop branch with TICKMARK_CHANNEL=dev and the commit it was built from.
+ARG TICKMARK_CHANNEL=stable
+ARG TICKMARK_COMMIT=
+ENV TICKMARK_CHANNEL=$TICKMARK_CHANNEL \
+    TICKMARK_COMMIT=$TICKMARK_COMMIT
+
 # Run as the image's unprivileged "node" user (uid 1000). Bind-mounted folders must be writable by it.
 RUN mkdir -p /vault /data && chown node:node /vault /data
 USER node

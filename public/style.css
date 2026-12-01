@@ -1048,6 +1048,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #confirm-text { margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
 .about-update { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); line-height: 1.5; }
 .about-update[hidden] { display: none; }
+.about-update p { margin: 0; }
+.about-update p + p { margin-top: 6px; }
 #about-check { margin-left: 8px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-weight: 600; }
 #about-check:disabled { color: var(--muted); cursor: default; }
 .save-btn { padding: 4px 12px; font-size: 13px; }

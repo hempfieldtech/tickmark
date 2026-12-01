@@ -150,6 +150,8 @@ An add-on that can't work on this server yet is greyed out with what it needs (P
 
 **Settings → About** tells everyone when a newer Tickmark is published (admins, or without sign-in the only user, also get how to update), and has a Check now button. To know, the server contacts GitHub: shortly after it starts, and then at most every 12 hours, it asks GitHub's public API for this project's version tags (`https://api.github.com/repos/hempfieldtech/tickmark/tags`). The request carries nothing about your server, your users or your notes, just a generic user agent, though GitHub of course sees the server's IP address. Set `TICKMARK_UPDATE_CHECK=off` to turn it off; the demo never checks.
 
+The `:dev` image (built from the `develop` branch, the next release as it's being made) says so in **Settings → About**, and follows `develop` instead of releases: it asks GitHub how many commits `develop` has beyond the one it was built from (`https://api.github.com/repos/hempfieldtech/tickmark/compare/<commit>...develop`). The image knows which it is from `TICKMARK_CHANNEL` (`dev` or `stable`) and `TICKMARK_COMMIT`, set when it's built; to build a develop checkout yourself the same way: `TICKMARK_CHANNEL=dev TICKMARK_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
+
 ## Backup and restore
 
 **Settings → Backup** downloads a `.zip`, made on the spot:
