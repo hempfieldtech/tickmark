@@ -797,7 +797,7 @@ details.card[open] summary { margin-bottom: 4px; }
 /* Settings: About, sign out at the bottom of the section list */
 .about { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 0; font-size: 14px; }
 .about dt { color: var(--muted); }
-.about dd { margin: 0; overflow-wrap: anywhere; }
+.about dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .about a { color: var(--accent); }
 /* Settings → About → Tasks */
 .at-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }

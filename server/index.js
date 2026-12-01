@@ -252,9 +252,13 @@ const APP_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
 };
-/** The manifest in the page's theme colour (splash screen, title bar): theme.js asks for …?bg=<hex>. */
-function themedManifest(src, q) {
-  const bg = /^[0-9a-f]{6}$/i.test(q.get('bg') || '') ? '#' + q.get('bg').toLowerCase() : null;
+/** The manifest in the page's theme colour (splash screen, title bar). theme.js keeps the colour in a
+ *  tm_bg cookie (the page asks for the manifest with credentials), so the address stays the same and an
+ *  installed app picks up the colour when its manifest is next checked; ?bg=<hex> is the older way. */
+function themedManifest(src, q, cookie = '') {
+  const c = /(?:^|;\s*)tm_bg=([0-9a-f]{6})(?:;|$)/i.exec(cookie || '')?.[1];
+  const v = c || q.get('bg') || '';
+  const bg = /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toLowerCase() : null;
   if (!bg) return src;
   const m = JSON.parse(src);
   m.background_color = m.theme_color = bg;
@@ -294,7 +298,7 @@ function serveStatic(req, res, pathname) {
     return fs.readFile(path.join(PUBLIC, rel), 'utf8', (err, src) => {
       if (err) return json(res, 404, { error: 'Not found' });
       const out = rel === '/index.html' ? branding.html(src).replace('content="dev"', `content="${BUILD}"`).replace(/(href|src)="\/(style\.css|app\.js|theme\.js)"/g, `$1="/$2?v=${BUILD}"`)
-        : themedManifest(branding.manifest(src), new URL(req.url, 'http://x').searchParams);
+        : themedManifest(branding.manifest(src), new URL(req.url, 'http://x').searchParams, req.headers.cookie);
       res.writeHead(200, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' });
       res.end(out);
     });

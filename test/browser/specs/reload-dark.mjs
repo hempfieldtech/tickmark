@@ -32,8 +32,17 @@ export default async function () {
     await sleep(3000);
     ok('once loaded, the stylesheet takes over (nothing left on the page root)', (await ev(`document.documentElement.style.backgroundColor === '' && !!window.tickmarkStarted`)));
     slowCss = false;
+    // The installed app's splash screen: the manifest (same address as always) comes back in the theme's colour.
+    ok('the manifest link keeps its address', (await ev(`document.querySelector('link[rel=manifest]').getAttribute('href')`)) === '/manifest.webmanifest');
+    const man = await ev(`fetch('/manifest.webmanifest', { credentials: 'include', cache: 'no-store' }).then((r) => r.json())`);
+    ok('the manifest has the dark background', man.background_color === '#1b1d21', JSON.stringify(man.background_color));
     await ev(`window.tickmarkTheme.set('light')`); await sleep(500);
     ok('switching back to a light theme is remembered too', JSON.parse(await ev(`localStorage.getItem('tickmark:paint')`)).dark === false);
+    // Reloads the app does by itself are noted and listed in Settings → About.
+    await ev(`localStorage.setItem('tickmark:reloads', JSON.stringify([{ at: new Date().toISOString(), reason: 'test reason', build: 'x' }]))`);
+    await ev(`document.querySelector('#btn-settings').click()`); await sleep(500);
+    await ev(`document.querySelector('.set-nav [data-sec="about"]').click()`); await sleep(1200);
+    ok('Settings → About lists the reloads', (await ev(`document.querySelector('#about-list').textContent`)).includes('Reloaded itself') && (await ev(`document.querySelector('#about-list').textContent`)).includes('test reason'));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }
 }

@@ -62,7 +62,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = bg;
     const m = bg.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    const link = document.querySelector('link[rel="manifest"]');
+    
     const clear = /^rgba\(.*,\s*0\)$/.test(bg) || bg === 'transparent'; // the stylesheet isn't there yet
     if (m && !clear) {
       // Remembered for the next page load (see PAINT_KEY), with whether it's a dark background.
@@ -70,10 +70,11 @@
       const dark = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.5;
       if (document.readyState !== 'loading') try { localStorage.setItem(PAINT_KEY, JSON.stringify({ bg: hexBg, dark })); } catch {}
     }
-    if (m && link) {
+    // The installed app's splash screen: the server colours the manifest from this cookie. The
+    // manifest's address stays the same, or an installed app would never pick up the new colour.
+    if (m && !clear) {
       const hex = m.slice(1, 4).map((n) => (+n).toString(16).padStart(2, '0')).join('');
-      const href = `/manifest.webmanifest?bg=${hex}`;
-      if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+      if (!document.cookie.includes('tm_bg=' + hex)) document.cookie = `tm_bg=${hex}; path=/; max-age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
     }
   }
   apply();
@@ -112,13 +113,24 @@
   };
 })();
 
+// Every reload the app does by itself is noted on the device (the last 15, with why), and listed in
+// Settings → About, so "it reloads a few times" can be traced to what asked for it.
+window.tickmarkReload = (reason, go = () => location.reload()) => {
+  try {
+    const list = JSON.parse(localStorage.getItem('tickmark:reloads') || '[]');
+    list.unshift({ at: new Date().toISOString(), reason, build: document.querySelector('meta[name="tickmark-build"]')?.content || '' });
+    localStorage.setItem('tickmark:reloads', JSON.stringify(list.slice(0, 15)));
+  } catch {}
+  go();
+};
+
 // Start-up check (the app page only): if the app didn't start, usually because an update left a mix of old
 // and new files in the offline cache, drop that cache and the service worker and reload, once.
 (() => {
   if (/^\/s\//.test(location.pathname) || !document.querySelector('meta[name="tickmark-build"]')) return;
   // Start over from the server: drop the offline copy (service worker and its caches) and load the
   // page with a fresh address, so nothing can answer it from an old cache. Once per two minutes.
-  window.tickmarkHeal = async (force = false) => {
+  window.tickmarkHeal = async (force = false, reason = 'the app didn\'t start') => {
     const KEY = 'tickmark:healedAt';
     let last = 0;
     try { last = +sessionStorage.getItem(KEY) || 0; } catch {}
@@ -128,7 +140,7 @@
     try { for (const k of await caches.keys()) if (k.startsWith('tickmark-')) await caches.delete(k); } catch {}
     const u = new URL(location.href);
     u.searchParams.set('fresh', Date.now().toString(36));
-    location.replace(u.href);
+    window.tickmarkReload(`Repaired the offline copy: ${reason}`, () => location.replace(u.href));
     return true;
   };
   addEventListener('load', () => setTimeout(() => {
