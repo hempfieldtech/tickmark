@@ -404,6 +404,7 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 14px; border-radius: 7px; white-space: nowrap; }
 .btn:hover { border-color: var(--muted); }
+a.btn { display: inline-block; text-decoration: none; color: var(--text); cursor: pointer; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 .btn.ghost { border-color: transparent; background: none; }
 .btn.danger { color: var(--danger); }

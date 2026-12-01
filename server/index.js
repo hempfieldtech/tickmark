@@ -35,6 +35,7 @@ import { updateCheck } from './update-check.js';
 import { Shares, shareBlocker } from './shares.js';
 import { lineDiff } from './history.js';
 import { DEMO, DemoSessions, demoBlocked } from './demo.js';
+import { sendZip, notesFiles, serverFiles, backupName } from './backup.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.TICKMARK_DATA || path.join(ROOT, 'data'));
@@ -1152,6 +1153,17 @@ const server = http.createServer(async (req, res) => {
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
       req.on('close', () => { ws.clients.delete(res); clearInterval(ping); if (pid) ws.dropPresence(pid); });
       return;
+    }
+    // ---- Backups (Settings → Backup): streamed zips, so not through json(). Your own notes for
+    // everyone; the whole server (data folder and every vault) for admins, or the only user.
+    if (key === 'GET /api/backup/notes' || key === 'GET /api/backup/server') {
+      if (DEMO) return json(res, 403, { error: 'Backups aren\'t available in the demo' });
+      if (key === 'GET /api/backup/notes') {
+        const ws = wsOf();
+        return await sendZip(res, backupName('notes', user?.name), notesFiles({ vaultDir: ws.vault.root, dataDir: ws.dataDir }));
+      }
+      if (MULTI && !user.admin) return json(res, 403, { error: 'Only admins can download the server backup' });
+      return await sendZip(res, backupName('server'), serverFiles({ dataRoot: DATA, vaultRoot: VAULT, history: url.searchParams.get('history') === '1' }));
     }
     const handler = routes[key];
     if (!handler) return json(res, 404, { error: 'Unknown endpoint' });
