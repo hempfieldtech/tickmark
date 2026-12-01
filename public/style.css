@@ -419,7 +419,9 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 /* Description boxes (a card's, a new event's): like the other fields, a few lines tall, taller on demand. */
 .dlg textarea { display: block; line-height: 1.5; resize: vertical; min-height: 4.5em; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
-.row > label { flex: 1 1 180px; }
+/* Side by side, a label that wraps to more lines makes the row taller: keep each field its own height and
+   line the fields up along the bottom instead of stretching the shorter label's field to fill. */
+.row > label { flex: 1 1 180px; align-content: end; }
 .row.end { align-items: flex-end; }
 .grow { flex: 1; }
 .note { margin: 0; font-size: 12.5px; color: var(--muted); }
