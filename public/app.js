@@ -1538,9 +1538,12 @@ async function flushSave() {
   if (S.mode === 'note' && el.editor.value !== S.base) await save();
   if (S.saving) await S.saving;
 }
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushSave();
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); flushSave(); }
   else {
+    if (hiddenAt && Date.now() - hiddenAt > 20000 && S.booted) { connectEvents(); catchUp(); } // back after a while: fresh connection, then catch up
+    hiddenAt = 0;
     checkForUpdate();
     if (syncConfigured() && Date.now() - S.lastSyncAt > 60000) runSync();
   }
@@ -2429,8 +2432,16 @@ form.addEventListener('submit', async (e) => {
 });
 
 // ---------------------------------------------------------------- live updates from the server
+// The stream only carries what happens while it's connected: nothing is replayed. So whenever it comes
+// back after a drop (a phone app back from the background, a server restart), catch up on what may have
+// been missed: the open note and the note list. A phone may also hand back a connection that looks open
+// but went dead in the background, so coming back after a while starts a fresh one.
+let liveEvents = null;
+function catchUp() { S.live = { ...S.live, caughtUpAt: Date.now() }; reloadIfClean(); scheduleTree(); }
 function connectEvents() {
-  const es = new EventSource(`/api/events?pid=${enc(PID)}`);
+  liveEvents?.close();
+  const es = liveEvents = new EventSource(`/api/events?pid=${enc(PID)}`);
+  let dropped = false;
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
     if (d.path !== S.path || d.hash === S.hash) return;
@@ -2448,8 +2459,13 @@ function connectEvents() {
     renderSync();
     noticeDeletions(S.sync);
   });
-  es.onopen = () => { setOffline(false); flushPending(); };
-  es.addEventListener('error', () => setTimeout(checkOnline, 2000)); // the stream dropped: is the server gone?
+  es.onopen = () => { S.live = { ...S.live, state: 'connected', at: Date.now() }; setOffline(false); flushPending(); if (dropped) { dropped = false; catchUp(); } };
+  es.addEventListener('error', () => {
+    dropped = true;
+    S.live = { ...S.live, state: es.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting', at: Date.now() };
+    if (es.readyState === EventSource.CLOSED && es === liveEvents) setTimeout(() => es === liveEvents && connectEvents(), 5000); // gave up: start over
+    setTimeout(checkOnline, 2000); // is the server gone?
+  });
 }
 
 // ---------------------------------------------------------------- global shortcuts
@@ -2542,7 +2558,7 @@ const { closeProps, openProps } = initProperties({ $, applyEdit, confirmDlg, el,
   searchMenu, toast, writeFrontmatter });
 // public/about.js
 const { at, AT_ICON, AT_LABEL, loadAbout, loadAboutTasks } = initAbout({ $, api, basename, BUILD, debounce, esc,
-  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast });
+  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast, copyText, live: () => S.live });
 // public/branding.js
 const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBranding({ $, api, basename,
   confirmDlg, esc, form, isAdmin, isMulti, openSettings, S, setDlg, THEMES, toast });

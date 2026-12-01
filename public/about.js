@@ -4,16 +4,55 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initAbout(ctx) {
-  const { $, api, basename, BUILD, debounce, esc, isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast } = ctx;
+  const { $, api, basename, BUILD, copyText, debounce, esc, isAdmin, isMulti, live, localDate, open, plural, setDlg, showSection, store, toast } = ctx;
 
   // ---- Settings → About
+  // ---- Diagnostics (About, below the list): for tracking down a problem on one device, so off by default
+  // and remembered per device. Everything here comes from this device; Copy puts it on the clipboard.
+  const DIAG_KEY = 'tickmark:diagnostics';
+  const diagOn = () => { try { return localStorage.getItem(DIAG_KEY) === '1'; } catch { return false; } };
   /** The reloads the app did by itself on this device in the last day (see tickmarkReload in theme.js). */
   function recentReloads() {
     let list = [];
     try { list = JSON.parse(localStorage.getItem('tickmark:reloads') || '[]'); } catch {}
     list = list.filter((r) => Date.now() - Date.parse(r.at) < 86400000);
-    return list.length ? [['Reloaded itself', list.map((r) => `${new Date(r.at).toLocaleString()}: ${r.reason}`).join('\n')]] : [];
+    return list.length ? list.map((r) => `${new Date(r.at).toLocaleString()}: ${r.reason}`).join('\n') : 'None in the last day';
   }
+  const ago = (t) => (t ? new Date(t).toLocaleTimeString() : 'never');
+  async function diagRows() {
+    const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
+    const caches_ = await (globalThis.caches?.keys().catch(() => []) || []);
+    let waiting = 0;
+    try { for (let i = 0; i < localStorage.length; i++) if (/(^|:)pending:/.test(localStorage.key(i).replace(/^tickmark:(u:[^:]*:)?/, ''))) waiting++; } catch {}
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
+    const l = live() || {};
+    return [
+      ['Reloaded itself', recentReloads(), 'scroll'],
+      ['Offline copy', reg?.active ? `Service worker active · ${caches_.filter((k) => k.startsWith('tickmark-')).join(', ') || 'no cache'}` : 'No service worker'],
+      ['Waiting to upload', waiting ? `${waiting} note${waiting === 1 ? '' : 's'} with offline edits` : 'Nothing'],
+      ['Live connection', `${l.state || 'not started'}${l.at ? ` since ${ago(l.at)}` : ''}${l.caughtUpAt ? ` · last caught up ${ago(l.caughtUpAt)}` : ''}`],
+      ['Online', navigator.onLine ? 'The device says online' : 'The device says offline'],
+      ...(est ? [['Storage', `${mb(est.usage || 0)} used${est.quota ? ` of ${mb(est.quota)}` : ''}`]] : []),
+      ['Browser', navigator.userAgent],
+    ];
+  }
+  async function renderDiagnostics() {
+    const on = diagOn();
+    $('#about-diag-on').checked = on;
+    $('#about-diag').hidden = !on;
+    if (!on) return;
+    $('#about-diag-list').innerHTML = (await diagRows()).map(([k, v, cls]) => `<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}</dd>`).join('');
+  }
+  $('#about-diag-on').addEventListener('change', (e) => {
+    try { localStorage.setItem(DIAG_KEY, e.target.checked ? '1' : '0'); } catch {}
+    renderDiagnostics();
+  });
+  $('#about-diag-copy').onclick = async () => {
+    const about = [...$('#about-list').querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent || ''}`);
+    const diag = (await diagRows()).map(([k, v]) => `${k}: ${v}`);
+    copyText([`Tickmark diagnostics, ${new Date().toLocaleString()}`, '', ...about, '', ...diag].join('\n'), 'Diagnostics copied');
+  };
   /** The Updates row: a newer release, or for the :dev image, how far develop has moved on. */
   function updateText(u) {
     if (!u.enabled) return 'Not checked (TICKMARK_UPDATE_CHECK=off)';
@@ -31,6 +70,7 @@ export function initAbout(ctx) {
       : !isSecureContext ? 'online only: browsers only allow offline use over HTTPS, and this address is plain http' : 'online only'}`];
   }
   async function loadAbout() {
+    renderDiagnostics();
     const dl = $('#about-list');
     let a;
     let offlineAt = null; // offline: what the server said last time, kept on this device
@@ -40,7 +80,7 @@ export function initAbout(ctx) {
       if (!saved?.a) { // never seen online on this device: only what it knows by itself
         $('#about-update').hidden = false;
         $('#about-update').innerHTML = `<p>${OFFLINE_NOTE}</p>`;
-        dl.innerHTML = [deviceRow(), ...recentReloads(), ['This app\'s build', BUILD]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+        dl.innerHTML = [deviceRow(), ['This app\'s build', BUILD]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
         return;
       }
       ({ a } = saved); offlineAt = saved.at;
@@ -59,7 +99,6 @@ export function initAbout(ctx) {
       ['Your notes', `${plural(a.notes, 'note')} in ${plural(a.folders, 'folder')}`],
       ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
       deviceRow(),
-      ...recentReloads(),
       ...(u ? [['Updates', updateText(u)]] : []),
     ];
     // At the top: that this is the :dev image, and a newer version or newer develop commits, with how to get them.

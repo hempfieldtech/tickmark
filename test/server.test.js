@@ -14,8 +14,21 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/** A port nothing is listening on, from the system (a random one could be in use, by a test running in
+ *  parallel or as the local end of an outgoing connection). */
+const freePort = () => new Promise((resolve, reject) => {
+  const srv = http.createServer().listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); }).on('error', reject);
+});
+
 async function startServer(env) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  // Another process can still take the port between asking and listening: then try another, a few times.
+  for (let attempt = 1; ; attempt++) {
+    try { return await startServerOn(await freePort(), env); } catch (e) {
+      if (attempt >= 3 || !/EADDRINUSE/.test(e.message)) throw e;
+    }
+  }
+}
+async function startServerOn(port, env) {
   // Test setups start with every add-on on (Settings → Features), unless a test says otherwise.
   const proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, TICKMARK_FEATURES: 'all', TICKMARK_UPDATE_CHECK: 'off', PORT: String(port), HOST: '127.0.0.1', ...env } });
   let out = '';
