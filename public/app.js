@@ -3199,7 +3199,8 @@ $('#btn-api-copy').onclick = async () => {
 };
 const apiTry = { eps: null };
 const apiEp = () => apiTry.eps?.[+$('#api-ep').value];
-const API_EXAMPLES = { path: S.path || 'Inbox.md', text: 'Something to do #task', heading: 'Today', state: 'done', q: 'meeting', content: '# New note\n' };
+const API_EXAMPLES = { path: S.path || 'Inbox.md', text: 'Something to do #task', heading: 'Today', state: 'done', q: 'meeting', content: '# New note\n',
+  due: localDate(new Date()), priority: 'high', recur: 'every month on the last day', notes: 'More about it', match: 'Something to do' };
 function apiPick() {
   const ep = apiEp();
   if (!ep) return;
@@ -3212,6 +3213,16 @@ function apiPick() {
   $('#api-body-wrap').hidden = !ep.body;
   $('#api-body').value = body ? JSON.stringify(body, null, 2) : '';
   $('#api-body').title = ep.body ? Object.entries(ep.body).map(([k, d]) => `${k}: ${d}`).join('\n') : '';
+  // Every field the endpoint takes, as buttons: a click adds it to the body with an example value
+  // (the optional ones used to be only in a tooltip, easy to miss).
+  const fields = $('#api-fields');
+  fields.hidden = !ep.body;
+  fields.querySelectorAll('button').forEach((b) => b.remove());
+  for (const [k, d] of Object.entries(ep.body || {})) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = k; b.title = d; b.dataset.k = k;
+    fields.append(b, ' ');
+  }
   $('#api-result').hidden = true;
   $('#api-status').textContent = ep.scope === 'write' ? 'Changes your notes' : '';
   apiCurl();
@@ -3232,6 +3243,15 @@ function apiCurl() {
     (ep.body ? ` -H 'Content-Type: application/json' -d ${quote(body)}` : '') + ` ${quote(location.origin + apiUrl())}`;
 }
 $('#api-ep').onchange = apiPick;
+$('#api-fields').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  let body;
+  try { body = JSON.parse($('#api-body').value || '{}'); } catch { return toast('The body isn\'t valid JSON yet'); }
+  if (!(b.dataset.k in body)) body[b.dataset.k] = API_EXAMPLES[b.dataset.k] ?? '';
+  $('#api-body').value = JSON.stringify(body, null, 2);
+  apiCurl();
+});
 $('#api-params').addEventListener('input', apiCurl);
 $('#api-body').addEventListener('input', apiCurl);
 $('#btn-api-send').onclick = async () => {

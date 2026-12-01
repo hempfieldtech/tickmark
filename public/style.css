@@ -934,7 +934,10 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .api-try { display: grid; gap: 10px; }
 .api-try textarea, .api-result { font-family: var(--mono); font-size: 12.5px; }
 .api-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.api-params:empty, #api-body-wrap[hidden], .api-result[hidden], .api-token-new[hidden] { display: none; }
+.api-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.api-fields button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.api-fields button:hover { border-color: var(--accent); }
+.api-fields[hidden], .api-params:empty, #api-body-wrap[hidden], .api-result[hidden], .api-token-new[hidden] { display: none; }
 .api-params label { display: grid; gap: 3px; font-size: 12.5px; }
 .api-result { margin: 0; max-height: 320px; overflow: auto; padding: 10px; background: var(--code-bg); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #api-status.ok { color: var(--accent); }
