@@ -199,8 +199,8 @@
             <h4 class="sub-head">Sync</h4>
             <p class="note">Also understood on checklist items: <code>📅 2026-11-25</code>, <code>due:2026-11-25 14:00</code>, <code>⏫ 🔼 🔽</code>, <code>🔁 every week</code>.</p>
             <div class="row">
-              <label>Server background sync (min, 0 = off) <input name="serverSyncMinutes" type="number" min="0" step="1" title="0 is off; otherwise at least 1. The server's timer covers open apps too."></label>
-              <label id="client-sync-label">Sync while open, every (min) <input name="clientSyncMinutes" type="number" min="0" step="1" title="0 is off; otherwise at least 1. Only shown, and only used, while server background sync is off."></label>
+              <label>Sync while open, every (min) <input name="clientSyncMinutes" type="number" min="0" step="1" title="0 is off; otherwise at least 1. Only used while server background sync is off: the server's timer covers open apps too."></label>
+              <label>Server background sync (min, 0 = off) <input name="serverSyncMinutes" type="number" min="0" step="1" title="0 is off; otherwise at least 1"></label>
             </div>
             <label class="check"><input name="moveCompleted" type="checkbox"> Move checked items under a “Complete” heading, and cancelled ones under “Cancelled”, at the end of their section (and back out when reopened)</label>
           </section>
