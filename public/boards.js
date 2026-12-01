@@ -334,8 +334,23 @@ export function initBoards(ctx) {
   // ---- a board card's editor: its name, description (the lines under it, its task description in
   // CalDAV) and due date/time, changed only on Save. Built with the same code sync uses, so tags,
   // priority, repeats and the ^id stay as they are.
-  const cardEd = { path: null, line: null, orig: null, start: null };
-  const cardFields = () => JSON.stringify([$('#card-title').value.trim(), normNotesUI($('#card-notes').value), $('#card-date').value, $('#card-time').value, $('#card-repeat').value, $('#card-repeat-text').value.trim(), $('#card-repeat-done').checked]);
+  // The editor remembers what the item was when it opened (`was`), so Save can apply just the fields
+  // you changed to the item as it is by then: a sync or another device may have changed the note
+  // meanwhile, even that very line, and their changes to other fields are kept.
+  const cardEd = { path: null, line: null, orig: null, start: null, bid: null, was: null };
+  const cardFields = () => JSON.stringify([$('#card-title').value.trim(), normNotesUI($('#card-notes').value), $('#card-date').value, $('#card-time').value, $('#card-repeat').value, $('#card-repeat-text').value.trim(), $('#card-repeat-done').checked, $('#card-state').value]);
+  const ITEM_HEAD = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s?)(.*)$/;
+  const stateOf = (line) => { const c = line.match(ITEM_HEAD)?.[2]; return c === 'X' ? 'x' : c; };
+  /** The item the editor is for, in `text` as it is now: by its ^id, else its line as it was, else that
+   *  line number if it's still the same item by name. */
+  function findCardItem(text) {
+    const lines = text.split('\n'), tasks = parseTasks(text, tagOpts());
+    if (cardEd.bid) { const t = tasks.find((x) => x.blockId === cardEd.bid); if (t) return t; }
+    const same = lines.map((l, i) => (l === cardEd.orig ? i : -1)).filter((i) => i >= 0);
+    if (same.length) { const i = same.includes(cardEd.line) ? cardEd.line : same[0]; return tasks.find((x) => x.line === i) || null; }
+    const t = tasks.find((x) => x.line === cardEd.line);
+    return t && t.title === cardEd.was.title ? t : null;
+  }
   // Repeats: a few common rules in the menu, anything else as words in Custom (the same words a 🔁 in a
   // note takes), and "Count from when it's done" for rules that restart from the day you finish.
   const withoutWhenDone = (rule) => rule.split(';').filter((p) => p !== 'X-WHEN=DONE').join(';');
@@ -375,7 +390,9 @@ export function initBoards(ctx) {
     const t = parseTasks(text, tagOpts()).find((x) => x.line === line);
     if (!t) return toast('That item changed meanwhile: try again');
     const [date, time] = (t.due || '').split(' ');
-    Object.assign(cardEd, { path, line, orig: text.split('\n')[line] });
+    Object.assign(cardEd, { path, line, orig: text.split('\n')[line], bid: t.blockId || null,
+      was: { title: t.title, notes: normNotesUI(itemNotes(text.split('\n'), line).text), due: t.due || null, recur: t.recur || null, state: stateOf(text.split('\n')[line]) } });
+    $('#card-state').value = cardEd.was.state;
     $('#card-title').value = t.title;
     $('#card-notes').value = itemNotes(text.split('\n'), line).text;
     $('#card-date').value = date || '';
@@ -408,28 +425,36 @@ export function initBoards(ctx) {
     const recur = cardRepeatRule();
     if (recur === false) { $('#card-msg').textContent = 'Say how it repeats, or pick Doesn\'t repeat'; $('#card-repeat-text').focus(); return; }
     if (cardFields() === cardEd.start) { $('#dlg-card').close(); return; }
-    let stale = false;
+    const now = { title, notes: normNotesUI($('#card-notes').value), due: date ? (time ? `${date} ${time}` : date) : null, recur: recur || null, state: $('#card-state').value };
+    const changed = Object.keys(now).filter((k) => now[k] !== cardEd.was[k]);
+    let gone = false, merged = false, refused = false;
     await editBoard(cardEd.path, (text) => {
+      const t = findCardItem(text);
+      if (!t) { gone = true; return text; }
       const lines = text.split('\n');
-      const t = lines[cardEd.line] === cardEd.orig && parseTasks(text, tagOpts()).find((x) => x.line === cardEd.line);
-      if (!t) { stale = true; return text; }
-      // A new name rebuilds the line (as sync does); otherwise only the date and repeat change in place.
-      // Either way the priority stays as typed (🔺 and ⏬ have no model value of their own).
-      const due = date ? (time ? `${date} ${time}` : date) : null;
-      const m = lines[cardEd.line].match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?)(.*)$/);
+      const cur = lines[t.line];
+      if (cur !== cardEd.orig) merged = true;
+      // Only what you changed goes in; the rest of the line stays as it is now. A new name rebuilds the
+      // line (as sync does); the date and repeat change in place; the priority stays as typed (🔺 and ⏬
+      // have no model value of their own).
+      const m = cur.match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?)(.*)$/);
       const prio = m[2].match(/(?:^|\s)(🔺|⏫|🔼|🔽|⏬)(?=\s|$)/u)?.[1] || null;
-      let rest = title !== t.title ? buildTaskLine(t, { ...taskModel(t), title }).match(/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?(.*)$/)[1] : m[2];
+      let rest = changed.includes('title') && title !== t.title ? buildTaskLine(t, { ...taskModel(t), title }).match(/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?(.*)$/)[1] : m[2];
       if (prio) rest = setBodyField(rest, 'priority', prio);
-      if (due !== (t.due || null)) rest = setBodyField(rest, 'due', due && '📅 ' + due);
-      if ((recur || null) !== (t.recur || null)) rest = setBodyField(rest, 'recur', recur && '🔁 ' + describeRecurrence(recur));
+      if (changed.includes('due') && now.due !== (t.due || null)) rest = setBodyField(rest, 'due', now.due && '📅 ' + now.due);
+      if (changed.includes('recur') && now.recur !== (t.recur || null)) rest = setBodyField(rest, 'recur', now.recur && '🔁 ' + describeRecurrence(now.recur));
       const line = m[1] + rest;
-      const nb = itemNotes(lines, cardEd.line);
-      lines.splice(cardEd.line, nb.end - cardEd.line, line, ...notesLines(line, $('#card-notes').value));
-      return lines.join('\n');
+      const nb = itemNotes(lines, t.line);
+      const notes = changed.includes('notes') ? notesLines(line, $('#card-notes').value) : lines.slice(nb.start, nb.end);
+      lines.splice(t.line, nb.end - t.line, line, ...notes);
+      let out = lines.join('\n');
+      // The state last, by the rules of a click: sub-items first, and a finished item is filed away.
+      if (changed.includes('state') && stateOf(line) !== now.state) { const before = out; out = changeTask(out, t.line, now.state); refused = out === before; }
+      return out;
     });
-    if (stale) { $('#card-msg').textContent = 'That item changed meanwhile: close this and open it again'; return; }
+    if (gone) { $('#card-msg').textContent = 'That item isn\'t in the note any more (removed or moved elsewhere meanwhile). Copy what you need, then close this.'; return; }
     $('#dlg-card').close();
-    toast('Saved');
+    toast(refused ? 'Saved, but its state stays: finish its sub-items first' : merged ? 'Saved, along with a change made meanwhile' : 'Saved');
   });
   /** A card's menu (its ⋯ button, or a right-click): move, archive, remove, open. */
   function cardMenu(card, anchor) {
