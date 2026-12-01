@@ -39,6 +39,20 @@ export default async function () {
       if (!ran || t.errors.length > before) failed.push(label + (ran ? '' : ' (not found)'));
     }
     ok('every command runs', !failed.length, failed.join(', '));
+    // the board toggle flips with the note: Show as board, then Show as text
+    const run = async (label) => {
+      await palette();
+      await ev(`(()=>{const i=document.querySelector('#switcher-input');i.value=${JSON.stringify(label)};i.dispatchEvent(new Event('input'))})()`);
+      await sleep(100);
+      const found = await ev(`(()=>{const li=[...document.querySelectorAll('#switcher-list li[data-i]')].find(l=>l.querySelector('.lbl')?.textContent===${JSON.stringify(label)});li?.click();return !!li})()`);
+      await sleep(1500); await closeAll();
+      return found;
+    };
+    if ((await ev(`document.querySelector('#title')?.value`)) !== 'Smoke') await t.openNote('Smoke');
+    const board = () => /^kanban: true$/m.test(srv.read('Smoke.md'));
+    if (!board()) await run('Note: Show as board');
+    ok('Note: Show as board makes it a board', board());
+    ok('then the palette offers Note: Show as text, which turns it back', await run('Note: Show as text') && !board());
     // the sidebar's menus: a note and a folder
     for (const [what, sel] of [['note', '.t-row[data-path="Other.md"]'], ['folder', '.t-row[data-folder="Folder"]']]) {
       const shown = await ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)});if(!r)return false;const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:b.x+5,clientY:b.y+5}));return true})()`);

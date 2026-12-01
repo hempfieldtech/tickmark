@@ -2535,12 +2535,7 @@ const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trash
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename,
-  closeNote, copyText, dirname, el, esc, feat, folds, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder,
-  newNote, open, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openSettings, openShare,
-  openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setLineNumbers, setVim,
-  setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast,
-  toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,
