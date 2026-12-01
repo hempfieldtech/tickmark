@@ -225,7 +225,16 @@ On first sync each synced line gets a block id such as `^t3k9x2ab`. That id link
 
 ## How sync works
 
-Sync runs on the server, since the server holds the files. The editor saves when you pause typing for 8 seconds (or leave the note), and sync runs right after that save, so a task is never sent half-written. The app also syncs when the window regains focus, every *N* minutes while open (5 by default), and from the sync button. Notes changed outside Tickmark (another editor, a file sync tool) are synced a few seconds after the change. There's also an optional server-side timer.
+Sync runs on the server, since the server holds the files. The editor saves when you pause typing for 8 seconds (or leave the note), and sync runs right after that save, so a task is never sent half-written. The app also syncs when it starts, when you come back to it, and from the sync button. Notes changed outside Tickmark (another editor, a file sync tool) are synced a few seconds after the change. On top of that, one of two timers syncs regularly:
+
+### The two sync timers
+
+Settings → CalDAV accounts → Sync has two settings, and only one of them is ever in use:
+
+- **Server background sync** (minutes, 0 = off; off by default). The server syncs on its own every *N* minutes, whether or not any app is open, so changes made in a task app reach your notes even when nobody has Tickmark open. Open apps hear about each sync as it happens and show the changes straight away.
+- **Sync while open** (minutes, 5 by default). Only used while server background sync is **off**: then each open app (a browser tab or the installed app) asks for a sync every *N* minutes while it's visible. With server background sync on, this setting does nothing, because the server's timer already covers open apps.
+
+So: with server background sync on, set its interval and ignore *Sync while open*. With it off, *Sync while open* is the only regular sync, and changes made in a task app only come in while an app is open (or on the next edit, Save or sync button).
 
 - **Three-way, per field.** The last synced state of each task is stored. If a field changed on only one side, that change wins. If the same field changed on both sides, the note wins. Different fields merge, e.g. you rename the task in the note while your phone marks it done.
 - **Already done before it ever synced**: stays in the note, isn't uploaded.
