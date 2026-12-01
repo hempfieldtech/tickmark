@@ -2437,7 +2437,7 @@ form.addEventListener('submit', async (e) => {
 // been missed: the open note and the note list. A phone may also hand back a connection that looks open
 // but went dead in the background, so coming back after a while starts a fresh one.
 let liveEvents = null;
-function catchUp() { reloadIfClean(); scheduleTree(); }
+function catchUp() { S.live = { ...S.live, caughtUpAt: Date.now() }; reloadIfClean(); scheduleTree(); }
 function connectEvents() {
   liveEvents?.close();
   const es = liveEvents = new EventSource(`/api/events?pid=${enc(PID)}`);
@@ -2459,9 +2459,10 @@ function connectEvents() {
     renderSync();
     noticeDeletions(S.sync);
   });
-  es.onopen = () => { setOffline(false); flushPending(); if (dropped) { dropped = false; catchUp(); } };
+  es.onopen = () => { S.live = { ...S.live, state: 'connected', at: Date.now() }; setOffline(false); flushPending(); if (dropped) { dropped = false; catchUp(); } };
   es.addEventListener('error', () => {
     dropped = true;
+    S.live = { ...S.live, state: es.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting', at: Date.now() };
     if (es.readyState === EventSource.CLOSED && es === liveEvents) setTimeout(() => es === liveEvents && connectEvents(), 5000); // gave up: start over
     setTimeout(checkOnline, 2000); // is the server gone?
   });
@@ -2557,7 +2558,7 @@ const { closeProps, openProps } = initProperties({ $, applyEdit, confirmDlg, el,
   searchMenu, toast, writeFrontmatter });
 // public/about.js
 const { at, AT_ICON, AT_LABEL, loadAbout, loadAboutTasks } = initAbout({ $, api, basename, BUILD, debounce, esc,
-  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast });
+  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast, copyText, live: () => S.live });
 // public/branding.js
 const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBranding({ $, api, basename,
   confirmDlg, esc, form, isAdmin, isMulti, openSettings, S, setDlg, THEMES, toast });

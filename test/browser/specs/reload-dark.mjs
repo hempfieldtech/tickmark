@@ -43,7 +43,12 @@ export default async function () {
     await ev(`localStorage.setItem('tickmark:reloads', JSON.stringify([{ at: new Date().toISOString(), reason: 'test reason', build: 'x' }]))`);
     await ev(`document.querySelector('#btn-settings').click()`); await sleep(500);
     await ev(`document.querySelector('.set-nav [data-sec="about"]').click()`); await sleep(1200);
-    ok('Settings → About lists the reloads', (await ev(`document.querySelector('#about-list').textContent`)).includes('Reloaded itself') && (await ev(`document.querySelector('#about-list').textContent`)).includes('test reason'));
+    ok('diagnostics are off by default', await ev(`document.querySelector('#about-diag').hidden`));
+    await ev(`document.querySelector('#about-diag-on').click()`); await sleep(800);
+    const diag = await ev(`document.querySelector('#about-diag-list').textContent`);
+    ok('Settings → About → diagnostics lists the reloads', diag.includes('Reloaded itself') && diag.includes('test reason'), diag);
+    ok('the reload list scrolls instead of growing', await ev(`(() => { const dd = [...document.querySelectorAll('#about-diag-list dd')][0]; return dd.classList.contains('scroll') && getComputedStyle(dd).overflowY === 'auto'; })()`));
+    ok('diagnostics also show the live connection', diag.includes('Live connection') && diag.includes('connected'), diag);
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }
 }

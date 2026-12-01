@@ -809,6 +809,10 @@ details.card[open] summary { margin-bottom: 4px; }
 .about dt { color: var(--muted); }
 .about dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .about a { color: var(--accent); }
+/* Diagnostics (About, off by default): long lists scroll in place instead of growing the page. */
+.about-diag-on { margin-top: 18px; }
+#about-diag { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.about dd.scroll { max-height: 9.5em; overflow-y: auto; padding-right: 6px; font-size: 13px; }
 /* Settings → About → Tasks */
 .at-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .at-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
