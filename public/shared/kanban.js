@@ -66,6 +66,17 @@ export function retagBody(body, to, cols) {
   const meta = s.search(/\s(?:🔺|⏫|🔼|🔽|⏬|🔁|📅|due:|✅|\^[A-Za-z0-9-]+\s*$)/u);
   return meta < 0 ? `${s} #${to.tag}` : `${s.slice(0, meta)} #${to.tag}${s.slice(meta)}`;
 }
+/** The columns with `id` moved next to `target` (before it, or after it with `after`). */
+export function moveColumn(cols, id, target, after = false) {
+  const from = cols.findIndex((c) => colId(c) === id);
+  if (from < 0 || id === target || !cols.some((c) => colId(c) === target)) return null;
+  const out = cols.slice();
+  const [c] = out.splice(from, 1);
+  const to = out.findIndex((x) => colId(x) === target) + (after ? 1 : 0);
+  out.splice(to, 0, c);
+  return out.every((x, i) => x === cols[i]) ? null : out;
+}
+
 /** Colour styles for a column (its header, edge and a faint tint), or ''. */
 export const colStyle = (c) => (c.color ? `--kbc: ${c.color};` : '');
 

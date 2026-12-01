@@ -717,6 +717,11 @@ test('kanban columns: renamed, coloured and extra (state + tag) columns from the
   assert.equal(k.formatColumn(cols[0]), 'Backlog | todo');
   assert.deepEqual(k.parseColumn(k.formatColumn(cols[1])), cols[1]);
   assert.equal(k.parseColumn('X | __proto__'), null);
+  const ids = (cs) => cs.map(k.colId).join(',');
+  assert.equal(ids(k.moveColumn(cols, 'tag:review', 'x', true)), 'todo,/,x,tag:review,-');
+  assert.equal(ids(k.moveColumn(cols, '-', 'todo')), '-,todo,tag:review,/,x');
+  assert.equal(k.moveColumn(cols, 'todo', 'todo'), null);
+  assert.equal(k.moveColumn(cols, 'todo', 'tag:review'), null, 'already there: nothing to save');
   assert.equal(k.parseColumn('X | constructor | t'), null);
   // Moving: the old column's tag comes off, the new one goes on before the fields.
   assert.equal(k.retagBody('Other 🔼 📅 2026-12-01 ^x', cols[1], cols), 'Other #review 🔼 📅 2026-12-01 ^x');

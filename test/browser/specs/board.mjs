@@ -40,6 +40,16 @@ export default async function () {
     ok('renamed and coloured', (await cols())[0] === 'Backlog' && /Backlog \| todo \|\s*\| #3a6fd8/.test(file()));
     await colMenu('Needs review'); await menu('Move left'); await sleep(500);
     ok('a column moves left', JSON.stringify(await cols()) === '["Backlog","Needs review","In progress","Done","Cancelled"]');
+    // Dragging a column's heading onto the right half of another column puts it after that one.
+    await ev(`(()=>{
+      const cols=[...document.querySelectorAll('#preview .kb-col')], by=(n)=>cols.find(c=>c.querySelector('.kb-col-name').textContent===n);
+      const dt=new DataTransfer(), src=by('Needs review').querySelector('h6'), dst=by('Done'), r=dst.getBoundingClientRect();
+      src.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+      const at={bubbles:true,cancelable:true,dataTransfer:dt,clientX:r.right-10,clientY:r.top+20};
+      dst.dispatchEvent(new DragEvent('dragover',at)); dst.dispatchEvent(new DragEvent('drop',at));
+    })()`); await sleep(900);
+    ok('dragging a column heading reorders the columns', JSON.stringify(await cols()) === '["Backlog","In progress","Done","Needs review","Cancelled"]', JSON.stringify(await cols()));
+    ok('the order is saved in the note', /  - In progress \| doing\n  - Done \| done\n  - "Needs review/.test(file()));
     await colMenu('Needs review'); await menu('Remove column');
     ok('removing a column with cards asks first', (await ev(`document.querySelector('#dlg-confirm').open && document.querySelector('#confirm-text').textContent`) || '').includes('move to In progress'));
     await ev(`document.querySelector('#confirm-ok').click()`); await sleep(800);

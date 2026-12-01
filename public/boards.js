@@ -5,7 +5,7 @@
 import { parseTasks, normTag, localDate, archiveItem, unarchiveItem, buildTaskLine, itemNotes, notesLines, setBodyField, taskModel } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
-import { KB_ITEM, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL } from './shared/kanban.js';
+import { KB_ITEM, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL, moveColumn } from './shared/kanban.js';
 
 export function initBoards(ctx) {
   const { $, S, api, applyEdit, atPointer, basename, changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview, showMenu, store, tagOpts, toast, today, toggleTask } = ctx;
@@ -41,7 +41,7 @@ export function initBoards(ctx) {
       const w = widths[id];
       const style = (w ? `flex: 0 0 ${Math.round(w)}px;` : '') + (col ? colStyle(col) : '');
       return `<section class="kb-col${w ? ' kb-sized' : ''}${col?.color ? ' kb-colored' : ''}" data-ch="${esc(id)}" data-state="${state}" aria-label="${esc(name)}"${style ? ` style="${esc(style)}"` : ''}>` +
-        `<h6>${col ? `<button type="button" class="kb-col-name" title="Rename, colour, add a column…">${esc(name)}</button>` : `<span class="kb-col-name">${esc(name)}</span>`} <b>${list.length}</b></h6><div class="kb-cards">` +
+        `<h6${col ? ' draggable="true" title="Drag to reorder columns"' : ''}>${col ? `<button type="button" class="kb-col-name" title="Rename, colour, add a column…">${esc(name)}</button>` : `<span class="kb-col-name">${esc(name)}</span>`} <b>${list.length}</b></h6><div class="kb-cards">` +
         list.map((c) => card(c, col ? col.ch : id)).join('') + '</div>' +
         (add ? `<button type="button" class="kb-add" data-ch="${esc(id)}">+ Add</button>` : '') +
         `<span class="kb-resize" title="Drag to resize (double-click resets)" aria-hidden="true"></span></section>`;
@@ -186,6 +186,38 @@ export function initBoards(ctx) {
       return t;
     });
   }
+  // Columns reorder by dragging their heading onto another column (left half: before it, right: after).
+  const COL_TYPE = 'application/x-tickmark-col';
+  const colSide = (col, e) => { const r = col.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+  el.preview.addEventListener('dragstart', (e) => {
+    const head = e.target.closest?.('.kb-col > h6[draggable]');
+    if (!head || e.target.closest('.kb-card')) return;
+    const col = head.closest('.kb-col');
+    e.dataTransfer.setData(COL_TYPE, JSON.stringify({ path: col.closest('.kanban').dataset.path, key: col.closest('.kanban').dataset.key, id: col.dataset.ch }));
+    e.dataTransfer.effectAllowed = 'move';
+    col.classList.add('dragging');
+  });
+  el.preview.addEventListener('dragover', (e) => {
+    const col = e.target.closest?.('.kb-col');
+    if (!col || col.dataset.ch === 'archived' || !e.dataTransfer.types.includes(COL_TYPE)) return;
+    e.preventDefault();
+    el.preview.querySelectorAll('.kb-col-before, .kb-col-after').forEach((x) => x.classList.remove('kb-col-before', 'kb-col-after'));
+    col.classList.add(colSide(col, e) ? 'kb-col-after' : 'kb-col-before');
+  });
+  el.preview.addEventListener('drop', (e) => {
+    const col = e.target.closest?.('.kb-col');
+    const raw = e.dataTransfer?.getData(COL_TYPE);
+    el.preview.querySelectorAll('.kb-col-before, .kb-col-after, .kb-col.dragging').forEach((x) => x.classList.remove('kb-col-before', 'kb-col-after', 'dragging'));
+    if (!col || !raw || col.dataset.ch === 'archived') return;
+    e.preventDefault();
+    const { path, key, id } = JSON.parse(raw);
+    if (col.closest('.kanban').dataset.key !== key) return toast('Columns move within their own board');
+    const after = colSide(col, e);
+    saveColumns(path, (cs) => moveColumn(cs, id, col.dataset.ch, after));
+  });
+  el.preview.addEventListener('dragend', () => {
+    el.preview.querySelectorAll('.kb-col-before, .kb-col-after, .kb-col.dragging').forEach((x) => x.classList.remove('kb-col-before', 'kb-col-after', 'dragging'));
+  });
   el.preview.addEventListener('dragstart', (e) => {
     const card = e.target.closest?.('.kb-card');
     if (!card) return;
