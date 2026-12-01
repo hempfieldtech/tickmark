@@ -35,9 +35,7 @@ export default async function () {
     ok('Save saves into the board\'s own note', !(await isOpen('#dlg-card')) && /^- \[ \] Buy oat milk$/m.test(file()));
     await openCard('Buy oat');
     const r = await ev(`(()=>{const b=document.querySelector('#card-title').getBoundingClientRect();return [b.x+10,b.y+5]})()`);
-    await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', clickCount: 1 });
-    await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8, button: 'left' });
-    await t.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 8, y: 8, button: 'left', clickCount: 1 }); await sleep(300);
+    await t.mouse('down', r[0], r[1]); await t.mouse('move', 8, 8); await t.mouse('up', 8, 8); await sleep(300);
     ok('pressing inside and letting go outside keeps it open', await isOpen('#dlg-card'));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }

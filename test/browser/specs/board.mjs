@@ -1,5 +1,5 @@
 // Board columns (0.26.0) and the card editor's Repeats.
-import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
+import { ok, sleep, startServer, startBrowser, tab, waitFor } from '../lib.mjs';
 
 export default async function () {
   const srv = await startServer({ notes: { 'Board.md': '---\nkanban: true\n---\n- [ ] Write the plan #task 🔺 📅 2026-12-03 ^tplan001\n- [/] Fix login #task ^tlogin01\n- [ ] Buy milk\n' } });
@@ -23,7 +23,8 @@ export default async function () {
     ok('a new column\'s tag follows its name', (await ev(`document.querySelector('#kbcol-tag').value`)) === 'needs-review');
     await set('#kbcol-tag', 'review');
     await ev(`document.querySelector('#kbcol-color .ev-sw[title="Yellow"]').click()`);
-    await ev(`document.querySelector('#kbcol-form').requestSubmit()`); await sleep(800);
+    await ev(`document.querySelector('#kbcol-form').requestSubmit()`);
+    await waitFor(async () => file().includes('Needs review') && (await cols()).length === 5, 5000).catch(() => {});
     ok('adding a column writes kanban-columns', file().includes('  - "Needs review | doing | review | #c9a227"'));
     ok('it shows after In progress, coloured', JSON.stringify(await cols()) === '["To do","In progress","Needs review","Done","Cancelled"]' &&
       await ev(`[...document.querySelectorAll('#preview .kb-col')][2].classList.contains('kb-colored')`));

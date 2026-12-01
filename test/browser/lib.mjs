@@ -1,5 +1,7 @@
-// Browser checks for Tickmark, driven over the Chrome DevTools Protocol with Node's own WebSocket.
-// Run by hand (not in CI): node test/browser/run.mjs [spec…]. See test/browser/README.md.
+// Browser checks for Tickmark. Chromium-family browsers are driven over the Chrome DevTools Protocol
+// with Node's own WebSocket; Firefox and WebKit (TICKMARK_ENGINE) through Playwright, which isn't a
+// dependency: point TICKMARK_PLAYWRIGHT at an installed copy. Run by hand (not in CI):
+// node test/browser/run.mjs [spec…]. See test/browser/README.md.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +15,19 @@ export function ok(name, cond, extra = '') {
 }
 export const failures = () => results.filter((x) => !x).length;
 
-async function waitFor(fn, ms = 15000) {
+/** chromium (default), firefox or webkit. */
+export const engine = (process.env.TICKMARK_ENGINE || 'chromium').toLowerCase();
+/** For checks that need raw CDP (request interception, screenshots of a navigation): true, with a
+ *  SKIP line, when this run isn't on a Chromium-family browser. */
+export function cdpOnly(name) {
+  if (engine === 'chromium') return false;
+  console.log(`SKIP ${name} (needs a Chromium-family browser)`);
+  return true;
+}
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowDown: 40, ArrowUp: 38 };
+
+/** Resolves with fn()'s first truthy value, polling every 200 ms; throws after `ms`. */
+export async function waitFor(fn, ms = 15000) {
   const end = Date.now() + ms;
   for (;;) { try { const v = await fn(); if (v) return v; } catch {} if (Date.now() > end) throw new Error('timed out'); await sleep(200); }
 }
@@ -43,8 +57,19 @@ export async function startServer({ notes = {}, config = null } = {}) {
   };
 }
 
-/** Headless Chromium-family browser: TICKMARK_BROWSER, else the first of a few usual names on PATH. */
+/** Headless Chromium-family browser: TICKMARK_BROWSER, else the first of a few usual names on PATH.
+ *  With TICKMARK_ENGINE=firefox|webkit, that engine through Playwright instead (TICKMARK_BROWSER, if
+ *  set, is its executable; otherwise Playwright's own download). */
 export async function startBrowser() {
+  if (engine !== 'chromium') {
+    const from = process.env.TICKMARK_PLAYWRIGHT;
+    if (!from) throw new Error(`TICKMARK_ENGINE=${engine} needs TICKMARK_PLAYWRIGHT: the path of an installed playwright package`);
+    const { createRequire } = await import('node:module');
+    const pw = createRequire(path.join(path.resolve(from), 'package.json'))(path.resolve(from));
+    if (!pw[engine]) throw new Error(`Unknown TICKMARK_ENGINE ${engine}: use chromium, firefox or webkit`);
+    const b = await pw[engine].launch({ headless: true, executablePath: process.env.TICKMARK_BROWSER || undefined });
+    return { pw: b, stop: () => b.close() };
+  }
   const candidates = [process.env.TICKMARK_BROWSER, 'chromium', 'chromium-browser', 'google-chrome', 'brave-origin', 'brave', 'brave-browser'].filter(Boolean);
   const { execFileSync } = await import('node:child_process');
   const bin = candidates.find((c) => { try { execFileSync('which', [c], { stdio: 'ignore' }); return true; } catch { return fs.existsSync(c); } });
@@ -60,8 +85,34 @@ export async function startBrowser() {
   };
 }
 
-/** A new tab: send (CDP), ev (evaluate an expression in the page), click at a point, openNote by name. */
-export async function tab(browser, { width = 1300, height = 850, onEvent } = {}) {
+/** A new tab: ev (evaluate an expression in the page), click / mouse at a point, type and key on the
+ *  focused element, openNote by name, view, and send (raw CDP: Chromium only). `mobile` gives a phone:
+ *  touch, and a mobile viewport where the engine has one. */
+export async function tab(browser, opts = {}) {
+  return browser.pw ? pwTab(browser.pw, opts) : cdpTab(browser, opts);
+}
+
+async function pwTab(b, { width = 1300, height = 850, mobile = false } = {}) {
+  const ctx = await b.newContext({ viewport: { width, height }, hasTouch: mobile, ...(mobile && b.browserType().name() !== 'firefox' ? { isMobile: true } : {}) });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(e.stack || e.message));
+  const ev = (expr) => page.evaluate(expr);
+  return {
+    page, ev, errors, engine,
+    send: () => { throw new Error('raw CDP needs a Chromium-family browser (use cdpOnly to skip)'); },
+    goto: async (url) => { await page.goto(url); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
+    click: (x, y) => page.mouse.click(x, y),
+    tap: (x, y) => (mobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)),
+    mouse: async (type, x, y) => { await page.mouse.move(x, y); if (type === 'down') await page.mouse.down(); if (type === 'up') await page.mouse.up(); },
+    type: (text) => page.keyboard.insertText(text),
+    key: (name, { shift = false } = {}) => page.keyboard.press((shift ? 'Shift+' : '') + name),
+    openNote: async (name) => { await ev(`[...document.querySelectorAll('#tree *')].find(e=>e.textContent.trim()===${JSON.stringify(name)})?.click()`); await sleep(1000); },
+    view: async (v) => { await ev(`[...document.querySelectorAll('#topbar .seg button')].find(b=>b.dataset.view===${JSON.stringify(v)})?.click()`); await sleep(400); },
+    close: () => ctx.close(),
+  };
+}
+
+async function cdpTab(browser, { width = 1300, height = 850, onEvent, mobile = false } = {}) {
   const t = await (await fetch(`${browser.cdp}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl); let id = 0; const pend = new Map(); const errors = []; let api = null;
   ws.onmessage = (m) => {
@@ -78,16 +129,37 @@ export async function tab(browser, { width = 1300, height = 850, onEvent } = {})
     return r.result.result?.value;
   };
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+  if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   api = {
-    send, ev, errors,
+    send, ev, errors, engine,
     goto: async (url) => { await send('Page.navigate', { url }); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
     click: async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); },
+    tap: async (x, y) => {
+      if (!mobile) return api.click(x, y);
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+    mouse: (type, x, y) => send('Input.dispatchMouseEvent', { type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[type], x, y, button: 'left', clickCount: 1 }),
+    type: (text) => send('Input.insertText', { text }),
+    key: async (name, { shift = false } = {}) => {
+      const k = { key: name, code: name, windowsVirtualKeyCode: KEYS[name] || 0, modifiers: shift ? 8 : 0 };
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, ...(name === 'Enter' ? { text: '\r' } : {}) });
+      if (name === 'Enter') await send('Input.dispatchKeyEvent', { type: 'char', ...k, text: '\r' });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+    },
     openNote: async (name) => { await ev(`[...document.querySelectorAll('#tree *')].find(e=>e.textContent.trim()===${JSON.stringify(name)})?.click()`); await sleep(1000); },
     view: async (v) => { await ev(`[...document.querySelectorAll('#topbar .seg button')].find(b=>b.dataset.view===${JSON.stringify(v)})?.click()`); await sleep(400); },
     close: async () => { ws.close(); await fetch(`${browser.cdp}/json/close/${t.id}`); },
   };
   return api;
+}
+
+/** Tap the middle of the first element matching `sel` (throws if there's none or it has no size). */
+export async function tapOn(t, sel) {
+  const r = await t.ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const b=e.getBoundingClientRect();return b.width&&b.height?[b.x+b.width/2,b.y+b.height/2]:null})()`);
+  if (!r) throw new Error(`nothing to tap at ${sel}`);
+  await t.tap(r[0], r[1]);
 }
 
 /** A fresh CalDAV task list for a spec, when CALDAV_TEST_URL points at a test server (e.g. Radicale, auth=none). */

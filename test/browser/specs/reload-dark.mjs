@@ -3,9 +3,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
+import { cdpOnly, ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
 
 export default async function () {
+  if (cdpOnly('reload-dark')) return;
   const srv = await startServer({ notes: { 'Hello.md': '# Hello\n' } });
   const br = await startBrowser();
   let slowCss = false;

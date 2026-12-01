@@ -10,6 +10,9 @@ tags it, which publishes `:latest` and the version tags.
 - **Card editor: Save doesn't lose your changes** when the note changed while the dialog was open (a sync, another device, even that line): only the fields you changed are put in, and the item is found again by its id or text.
 - **No white flash on reload** with a dark theme: each device remembers the theme's background and paints it before the stylesheet loads. The installed app's splash screen follows the theme too, and Settings → About lists the reloads the app did by itself, with why.
 - **Drag board columns** by their heading to reorder them.
+- **Drag with a finger in Firefox for Android.** It can't drag anything by touch itself, so boards, the Calendar and the sidebar now do it there: hold an item for a moment, then move it. Dragging to the edge of a board scrolls it.
+- **Lists carry on with phone keyboards.** Enter in a list item starts the next one even when the keyboard sends Enter without a normal key press (Android keyboards often do, in Firefox above all).
+- Browser checks run in Firefox and WebKit (Safari's engine) as well as Chromium (`TICKMARK_ENGINE`, see `test/browser/README.md`), with new phone-size checks.
 - **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing.
 
 ## 0.27.0
