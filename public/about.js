@@ -42,7 +42,8 @@ export function initAbout(ctx) {
       ['Note history', a.history ? 'On (git)' : 'Off: git isn\'t installed on the server'],
       ['Your notes', `${plural(a.notes, 'note')} in ${plural(a.folders, 'folder')}`],
       ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
-      ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline' : 'online only'}`],
+      ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline'
+        : !isSecureContext ? 'online only: browsers only allow offline use over HTTPS, and this address is plain http' : 'online only'}`],
       ...recentReloads(),
       ...(u ? [['Updates', updateText(u)]] : []),
     ];
