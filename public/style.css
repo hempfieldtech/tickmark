@@ -1013,6 +1013,10 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 /* A column with its own colour: header, top edge and a faint tint. */
 .kb-col.kb-colored { border-top: 3px solid var(--kbc); background: color-mix(in srgb, var(--kbc) 7%, var(--bg)); }
 .kb-col.kb-colored h6 { color: color-mix(in srgb, var(--kbc) 75%, var(--text)); }
+.kb-col > h6[draggable] { cursor: grab; }
+.kb-col.dragging { opacity: .5; }
+.kb-col.kb-col-before { box-shadow: -3px 0 0 var(--accent); }
+.kb-col.kb-col-after { box-shadow: 3px 0 0 var(--accent); }
 .kb-col.kb-over { border-color: var(--accent); background: var(--accent-soft); }
 .kb-cards { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .kb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: grab; display: grid; gap: 6px; font-size: 13.5px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
