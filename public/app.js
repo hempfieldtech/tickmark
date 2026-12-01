@@ -1981,12 +1981,13 @@ function holdNote() {
   renderSaveButtons();
 }
 /** Let sync have the held note again; with `sync`, sync it soon (leaving the note, a click). */
-function releaseHold({ sync = true, keepalive = false, left = false } = {}) {
+function releaseHold({ sync = true, keepalive = false, left = false, send = true } = {}) {
   if (!S.hold) return Promise.resolve();
   if (left) S.lastInputAt = 0; // you've left the note, so you're not typing in it: no need to wait for a pause
   const path = S.hold;
   S.hold = null;
   clearInterval(holdTimer);
+  if (!send) { renderSaveButtons(); return Promise.resolve(path); } // the caller sends it with its sync
   const body = JSON.stringify({ path, on: false });
   const done = keepalive
     ? fetch('/api/hold', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {})
@@ -1997,12 +1998,13 @@ function releaseHold({ sync = true, keepalive = false, left = false } = {}) {
 }
 async function saveAndSync() {
   if (S.mode !== 'note' || !S.path) return;
-  // The release has to reach the server before the sync does, or the sync still sees the note as
-  // held, skips it and says everything is up to date (the new task got no id until the next sync).
-  const released = releaseHold({ sync: false });
+  // The release has to reach the server with (not after) the sync, or the sync still sees the note as
+  // held, skips it and says everything is up to date: so it rides along in the sync request.
+  const release = S.hold;
+  if (!syncConfigured()) { releaseHold({ sync: false }); await flushSave(); return toast('Saved'); }
+  releaseHold({ sync: false, send: false });
   await flushSave();
-  await released;
-  if (syncConfigured()) await runSync({ manual: true }); else toast('Saved');
+  await runSync({ manual: true, release });
 }
 /** The Save button beside "Saved …", and on a phone a floating one in the source view. Marked while
  *  the note has changes that haven't gone to the task app yet. */
@@ -2738,7 +2740,7 @@ $('#wc-sync').addEventListener('mouseenter', renderSync);
 $('#wc-sync').onclick = (e) => el.sync.onclick(e);
 setInterval(renderSync, 30000);
 
-async function runSync({ manual = false, force = false } = {}) {
+async function runSync({ manual = false, force = false, release = null } = {}) {
   if (!syncConfigured()) { if (manual) openSettings(); return; }
   if (S.sync.state === 'syncing' && !manual) return;
   // Background syncs wait until you pause typing, so a task isn't sent (and given its block id)
@@ -2748,7 +2750,7 @@ async function runSync({ manual = false, force = false } = {}) {
   S.lastSyncAt = Date.now();
   await flushSave();
   let r;
-  try { r = await api('POST', '/api/sync', { force }); } catch (e) {
+  try { r = await api('POST', '/api/sync', { force, ...(release ? { release } : {}), ...(manual ? {} : { background: true }) }); } catch (e) {
     if (manual) toast(e.status ? e.message : 'Offline, so sync will run when the server is reachable');
     return;
   }
@@ -2781,7 +2783,9 @@ el.sync.onclick = (e) => {
 let syncInterval = null;
 function setupSyncTimer() {
   clearInterval(syncInterval);
-  const mins = S.config?.clientSyncMinutes ?? 5;
+  // The server's own timer keeps everything in sync and the app hears about changes at once, so the
+  // app only runs a timer of its own when the server's is off.
+  const mins = (S.config?.serverSyncMinutes ?? 0) > 0 ? 0 : (S.config?.clientSyncMinutes ?? 5);
   S.nextTimerAt = mins > 0 ? Date.now() + mins * 60000 : null;
   if (mins > 0) syncInterval = setInterval(() => {
     S.nextTimerAt = Date.now() + mins * 60000;
@@ -2790,6 +2794,8 @@ function setupSyncTimer() {
 }
 /** "Next sync in about 3 min", for the sync button's tooltip. */
 function nextSyncText() {
+  const server = S.config?.serverSyncMinutes ?? 0;
+  if (!S.nextTimerAt && server > 0) return `The server syncs every ${server} min and changes show here as they happen; it also syncs after you save.`;
   if (!S.nextTimerAt) return 'Automatic sync while open is off (Settings → CalDAV accounts); it still syncs after you save.';
   const s = Math.max(0, (S.nextTimerAt - Date.now()) / 1000);
   const when = s < 60 ? 'in under a minute' : `in about ${Math.round(s / 60)} min`;

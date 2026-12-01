@@ -404,6 +404,17 @@ export class CalDAV {
   }
 
   /** All VTODOs in a calendar: [{ href, url, etag, ics }] */
+  /**
+   * The list's change marker: its sync-token (RFC 6578) and/or ctag, which every change to the list
+   * changes. Null if the server offers neither (then every sync downloads the list).
+   */
+  async changeMarker(calUrl) {
+    const [r] = await this.propfind(calUrl, '<cs:getctag/><d:sync-token/>', 0);
+    if (!r) return null;
+    const v = [text(find(r.props, 'sync-token')), text(find(r.props, 'getctag'))].filter(Boolean).join(' ');
+    return v || null;
+  }
+
   async listTodos(calUrl) {
     const r = await this.request('REPORT', calUrl, {
       depth: 1,
