@@ -164,6 +164,7 @@
         <button type="button" data-sec="api">API</button>
         <button type="button" data-sec="appearance">Appearance</button>
         <button type="button" data-sec="attachments">Attachments</button>
+        <button type="button" data-sec="backup">Backup</button>
         <button type="button" data-sec="caldav">CalDAV accounts</button>
         <button type="button" data-sec="deleted">Deleted tasks</button>
         <button type="button" data-sec="editor">Editor</button>
@@ -361,6 +362,17 @@
           </div>
           <p class="note" id="att-summary"></p>
           <ul id="att-list" class="list att-list"></ul>
+        </section>
+
+        <section data-sec="backup" class="set-body">
+          <p class="note">A .zip of all your notes, as plain markdown files in their folders, with pasted images and files (<code>.attachments</code>), the Trash, your settings (CalDAV accounts, themes, preferences), and your sync state and Deleted tasks. Keep it somewhere other than this server. The README's Backup and restore section says how to put it back.</p>
+          <div class="row"><a class="btn primary" id="backup-notes" href="/api/backup/notes" download>Download my notes</a></div>
+          <div id="backup-server-box" hidden>
+            <h4 class="sub-head">Whole server</h4>
+            <p class="note">Everything needed to set this server up again: its data folder (every user, sign-in, tokens, public links, branding, sync state) and every user's notes. It holds password hashes and encrypted CalDAV settings, so store it as carefully as the server itself. With single sign-on, the CalDAV settings are encrypted with a key from <code>TICKMARK_OIDC_CLIENT_SECRET</code>: keep your <code>.env</code> too.</p>
+            <label class="check"><input type="checkbox" id="backup-history"> Include note history (every saved version; can be large)</label>
+            <div class="row"><a class="btn" id="backup-server" href="/api/backup/server" download>Download server backup</a></div>
+          </div>
         </section>
 
         <section data-sec="api" class="set-body">

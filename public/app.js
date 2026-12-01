@@ -2912,7 +2912,7 @@ async function discover(box) {
 // The settings pane: a menu of sections. CalDAV accounts and Sync share one form and Save button;
 // the others act immediately (account, users) or have their own Save (single sign-on).
 const SECTIONS = {
-  about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
+  about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', backup: 'Backup', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
   features: 'Features', shares: 'Public links', sso: 'Single sign-on', tasks: 'Tasks', templates: 'Templates', users: 'Users',
 };
 const setDlg = $('#dlg-settings');
@@ -2962,7 +2962,7 @@ function applyFeatures() {
 const isMulti = () => S.me?.mode === 'multi' && !!S.me.user;
 const isAdmin = () => isMulti() && !!S.me.user.admin;
 
-const DEMO_HIDDEN = new Set(['caldav', 'users', 'sso', 'shares', 'account', 'api']);
+const DEMO_HIDDEN = new Set(['caldav', 'users', 'sso', 'shares', 'account', 'api', 'backup']);
 function sectionVisible(sec) {
   if (S.me?.demo && DEMO_HIDDEN.has(sec)) return false; // the demo server refuses these anyway
   if (sec === 'account') return isMulti() && !!S.me.user.hasPassword; // nothing to manage without a password
@@ -2997,6 +2997,7 @@ function showSection(sec) {
   if (sec === 'api') loadApi();
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
+  if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
   if (sec === 'editor') { $('#opt-vim').closest('label').hidden = !feat('vim'); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
@@ -3374,6 +3375,8 @@ $('#at-list').addEventListener('click', (e) => {
 });
 
 setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => (b.onclick = () => showSection(b.dataset.sec)));
+// Settings → Backup: plain download links (the server streams the zip); history only when asked for.
+$('#backup-history').addEventListener('change', (e) => { $('#backup-server').href = '/api/backup/server' + (e.target.checked ? '?history=1' : ''); });
 // On a phone the sections are a drawer (CSS, max-width 760px): the hamburger opens it; picking a
 // section or one of its headings, tapping outside, or Esc closes it.
 const setWrap = setDlg.querySelector('.set-wrap'), setMenuBtn = setDlg.querySelector('.set-menu-btn');

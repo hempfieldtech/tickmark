@@ -150,6 +150,26 @@ An add-on that can't work on this server yet is greyed out with what it needs (P
 
 **Settings → About** tells everyone when a newer Tickmark is published (admins, or without sign-in the only user, also get how to update), and has a Check now button. To know, the server contacts GitHub: shortly after it starts, and then at most every 12 hours, it asks GitHub's public API for this project's version tags (`https://api.github.com/repos/hempfieldtech/tickmark/tags`). The request carries nothing about your server, your users or your notes, just a generic user agent, though GitHub of course sees the server's IP address. Set `TICKMARK_UPDATE_CHECK=off` to turn it off; the demo never checks.
 
+## Backup and restore
+
+**Settings → Backup** downloads a `.zip`, made on the spot:
+
+| Button | Who | In the zip |
+|---|---|---|
+| **Download my notes** | everyone | `notes/`: your whole vault as plain `.md` files in their folders, with `.attachments` (pasted images and files), `.trash` and any other hidden folders in it; `settings/config.json`: your settings (CalDAV accounts, themes, preferences); `settings/index.sqlite`: your sync state, sync history and Deleted tasks |
+| **Download server backup** | admins, or the only user without sign-in | `data/`: the whole data folder (users and sessions, every user's settings and sync state, API tokens, public links, branding); `vault/`: every user's notes. Tick **Include note history** to add each user's `history.git` too (every saved version, so it can be large) |
+
+Databases (`.sqlite`) are copied through SQLite, so a backup taken while the server runs is consistent. Symbolic links are skipped, never followed. A zip holds at most 65,535 files and 4 GB; a bigger server is refused with a message, and should be backed up by copying its folders instead. Backups aren't offered in the demo.
+
+The server backup holds password hashes, session and API token hashes, and CalDAV settings, so keep it as safe as the server itself. With single sign-on on, the CalDAV settings in it are encrypted with a key derived from `TICKMARK_OIDC_CLIENT_SECRET`: keep a copy of your `.env` with the backup, or after a restore you'll have to enter the CalDAV passwords again.
+
+To restore, stop the server (`docker compose down`), then:
+
+- **Your notes:** unzip and copy what's in `notes/` into your vault folder (in multi-user mode, `vault/<your name>/`), and `settings/config.json` and `settings/index.sqlite` into your data folder (`data/users/<your name>/`, or `data/` without sign-in; delete any `index.sqlite-wal` and `index.sqlite-shm` there first). Notes already there with the same names are replaced; others are kept.
+- **The whole server:** start from empty `data/` and `vault/` folders (move the old ones aside), and unzip so that `data/` and `vault/` from the zip become them. Put your `.env` back next to `compose.yaml`.
+
+Then start it again (`docker compose up -d`). Synced items keep their `^id`, so the next sync links them to the same tasks in your task app instead of making new ones (even if you only restored the notes: Tickmark marks each task it sends with that id). Files in the zip are owned by whoever unzips them: in Docker, the container runs as uid 1000 unless you set `UID`/`GID`, so make sure that user can read and write the restored folders.
+
 ## Demo mode
 
 `TICKMARK_DEMO=true` makes a public try-it-out instance. There's no sign-in: each visitor gets a private sandbox, a copy of the sample notes in `demo/` (or of `TICKMARK_DEMO_SEED`), kept under `TICKMARK_DATA/demo/` and wiped after `TICKMARK_DEMO_IDLE_MINUTES` (default 60) unused. `TICKMARK_DEMO_MAX_SESSIONS` (default 50) caps how many exist at once (the longest-unused one makes room for a new one) and `TICKMARK_DEMO_MAX_MB` (default 5) how much each can hold. CalDAV sync, users, SSO, branding and public links are off, and sandboxes start fresh when the server restarts. Dates in the sample notes can be written `{{today}}`, `{{today+3}}` or `{{today-1}}`; they're filled in when a sandbox is made, so its Calendar and due-date headings have something to show. Your own vault isn't touched.

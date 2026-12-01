@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1329,5 +1330,92 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
     assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['vim', 'api']);
+  } finally { await srv.stop(); }
+});
+
+/** A small zip reader for the backup tests: { name → Buffer }, checking every CRC. */
+function readZip(buf) {
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(end >= 0, 'has an end record');
+  const count = buf.readUInt16LE(end + 10);
+  let at = buf.readUInt32LE(end + 16);
+  const out = {};
+  for (let i = 0; i < count; i++) {
+    assert.equal(buf.readUInt32LE(at), 0x02014b50);
+    const method = buf.readUInt16LE(at + 10), crc = buf.readUInt32LE(at + 16), csize = buf.readUInt32LE(at + 20);
+    const nlen = buf.readUInt16LE(at + 28), xlen = buf.readUInt16LE(at + 30), clen = buf.readUInt16LE(at + 32), local = buf.readUInt32LE(at + 42);
+    const name = buf.subarray(at + 46, at + 46 + nlen).toString('utf8');
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(start, start + csize);
+    const data = method === 8 ? zlib.inflateRawSync(raw) : Buffer.from(raw);
+    assert.equal(zlib.crc32(data), crc, `CRC of ${name}`);
+    out[name] = data;
+    at += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+test('backups: your notes for everyone, the whole server for admins, symlinks never followed', async () => {
+  const dir = tmp();
+  const data = path.join(dir, 'data'), vault = path.join(dir, 'vault');
+  addUser(data, 'alex', 'alex password', '--admin');
+  addUser(data, 'sam', 'sam password');
+  const outside = path.join(dir, 'outside-secret.txt');
+  fs.writeFileSync(outside, 'not for the zip');
+  const srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault });
+  const alex = client(srv.base), sam = client(srv.base);
+  await alex.call('POST', '/api/auth/login', { username: 'alex', password: 'alex password' });
+  await sam.call('POST', '/api/auth/login', { username: 'sam', password: 'sam password' });
+  const zip = async (c, url) => {
+    const r = await fetch(srv.base + url, { headers: { Cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+    return { status: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition'), buf: Buffer.from(await r.arrayBuffer()) };
+  };
+  try {
+    await alex.call('POST', '/api/file', { path: 'Plans/Trip.md', content: '# Trip\n- [ ] Pack ünïcode\n' });
+    await sam.call('POST', '/api/file', { path: 'Sam.md', content: 'sam only' });
+    assert.equal((await alex.call('PUT', '/api/config', { clientSyncMinutes: 7 })).status, 200);
+    fs.writeFileSync(path.join(vault, 'alex', 'Big.md'), 'word '.repeat(20000));
+    fs.symlinkSync(outside, path.join(vault, 'alex', 'Link.md'));
+    fs.symlinkSync(path.dirname(outside), path.join(vault, 'alex', 'linked-folder'));
+
+    const mine = await zip(alex, '/api/backup/notes');
+    assert.equal(mine.status, 200);
+    assert.equal(mine.type, 'application/zip');
+    assert.match(mine.disp, /attachment; filename="tickmark-notes-alex-\d{4}-\d\d-\d\d\.zip"/);
+    const files = readZip(mine.buf);
+    assert.equal(files['notes/Plans/Trip.md'].toString(), '# Trip\n- [ ] Pack ünïcode\n');
+    assert.equal(files['notes/Big.md'].length, 100000);
+    assert.ok(mine.buf.length < 20000, 'compressed');
+    assert.equal(JSON.parse(files['settings/config.json']).clientSyncMinutes, 7, 'with their settings');
+    assert.equal(files['settings/index.sqlite'].subarray(0, 15).toString(), 'SQLite format 3', 'sync state and Deleted tasks, copied whole');
+    assert.ok(!Object.keys(files).some((n) => /Link\.md|linked-folder|Sam\.md|-wal$|-shm$/.test(n)), Object.keys(files).join(', '));
+
+    assert.ok(!Object.keys(readZip((await zip(sam, '/api/backup/notes')).buf)).includes('notes/Plans/Trip.md'), "only sam's own");
+    assert.equal((await zip(sam, '/api/backup/server')).status, 403, 'not for non-admins');
+    assert.equal((await fetch(srv.base + '/api/backup/notes')).status, 401, 'signed out');
+
+    const all = readZip((await zip(alex, '/api/backup/server')).buf);
+    const names = Object.keys(all);
+    assert.ok(names.includes('vault/alex/Plans/Trip.md') && names.includes('vault/sam/Sam.md'), 'every vault');
+    assert.ok(names.some((n) => n.startsWith('data/users')), 'the data folder: ' + names.join(', '));
+    assert.ok(!names.some((n) => /history\.git|outside-secret|-wal$|-shm$/.test(n)), names.join(', '));
+    assert.equal(all['data/users/alex/index.sqlite'].subarray(0, 15).toString(), 'SQLite format 3');
+    await alex.call('POST', '/api/file', { path: 'Plans/Trip.md', content: '# Trip v2\n' });
+    const hist = Object.keys(readZip((await zip(alex, '/api/backup/server?history=1')).buf));
+    assert.ok(hist.some((n) => n.startsWith('data/users/alex/history.git/')) || !fs.existsSync(path.join(data, 'users', 'alex', 'history.git')), 'history when asked for');
+  } finally { await srv.stop(); }
+});
+
+test('backups are off in the demo', async () => {
+  const dir = tmp();
+  const seed = path.join(dir, 'seed');
+  fs.mkdirSync(seed);
+  fs.writeFileSync(path.join(seed, 'Welcome.md'), '# Hi\n');
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault'), TICKMARK_DEMO: 'true', TICKMARK_DEMO_SEED: seed });
+  try {
+    const a = client(srv.base);
+    await a.call('GET', '/api/auth/me');
+    assert.equal((await a.call('GET', '/api/backup/notes')).status, 403);
+    assert.equal((await a.call('GET', '/api/backup/server')).status, 403);
   } finally { await srv.stop(); }
 });
