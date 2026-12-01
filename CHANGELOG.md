@@ -14,6 +14,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Lists carry on with phone keyboards.** Enter in a list item starts the next one even when the keyboard sends Enter without a normal key press (Android keyboards often do, in Firefox above all).
 - Browser checks run in Firefox and WebKit (Safari's engine) as well as Chromium (`TICKMARK_ENGINE`, see `test/browser/README.md`), with new phone-size checks.
 - **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing.
+- **More of the app in its own files.** Accounts and sign-in, branding, the Trash, Deleted tasks and sync history, public links, templates, note history, Properties, Help and Keybindings, About and Tasks, the API page, attachments, the command palette and the file tree each moved out of `app.js` (now about half its size) into a file of their own. Nothing changes in use. A new browser check runs every command in the palette once.
 
 ## 0.27.0
 
