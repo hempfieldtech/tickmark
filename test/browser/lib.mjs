@@ -42,17 +42,24 @@ export async function startServer({ notes = {}, config = null } = {}) {
   if (config) fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify(config));
   const port = await freePort();
   const root = path.resolve(import.meta.dirname, '../..');
-  const proc = spawn(process.execPath, ['server/index.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1' } });
-  let log = ''; proc.stdout.on('data', (d) => (log += d)); proc.stderr.on('data', (d) => (log += d));
+  let log = '', proc;
   const url = `http://127.0.0.1:${port}`;
-  await waitFor(async () => (await fetch(url + '/api/version')).ok);
+  const launch = async () => {
+    proc = spawn(process.execPath, ['server/index.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1' } });
+    proc.stdout.on('data', (d) => (log += d)); proc.stderr.on('data', (d) => (log += d));
+    await waitFor(async () => (await fetch(url + '/api/version')).ok);
+  };
+  await launch();
   return {
     url, dir, vault,
     read: (p) => fs.readFileSync(path.join(vault, p), 'utf8'),
     write: (p, t) => fs.writeFileSync(path.join(vault, p), t),
     api: (method, p, body) => fetch(url + p, { method, headers: { 'Content-Type': 'application/json', Origin: url }, body: body && JSON.stringify(body) }).then((r) => r.json()),
     log: () => log,
+    /** Stop the server but keep its notes and data, so `resume()` brings the same one back (going offline and back). */
+    pause: async () => { proc.kill(); await sleep(200); },
+    resume: launch,
     stop: async () => { proc.kill(); await sleep(200); fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }
