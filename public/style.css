@@ -265,6 +265,15 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
   #word-count #wc-sync.syncing .dot { background: #e0b100; animation: blink 1s infinite ease-in-out; }
   #word-count #wc-sync.error .dot { background: var(--danger); box-shadow: none; }
 }
+/* Offline (can't reach the Tickmark server): red, with "Offline" to the left of the dot, on every screen size. */
+.sync-btn.offline .dot { background: var(--danger); box-shadow: none; animation: none; }
+.sync-btn.offline .label { color: var(--danger); }
+#word-count #wc-sync.offline { display: flex; margin-left: auto; }
+#word-count #wc-sync.offline .label { display: inline; order: -1; font-weight: 600; }
+@media (max-width: 760px) {
+  #word-count:has(> #wc-sync.offline) { padding-right: 84px; }
+  #word-count #wc-sync.offline { gap: 6px; }
+}
 @keyframes blink { 50% { opacity: .2; } }
 #app.zen #word-count #wc-sync { display: none; }
 .view-edit #workspace, .view-read #workspace { grid-template-columns: 1fr; }

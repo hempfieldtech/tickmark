@@ -93,8 +93,11 @@ async function api(method, url, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { // no network: callers tell this apart by the missing status (offline queue)
-    throw new Error("You're offline, and this needs the server. Try again once you're back online");
+    setOffline(true);
+    const e = new Error(OFFLINE_NEEDS_SERVER); e.offline = true; throw e;
   }
+  // The service worker answers some reads from its saved copy when the server can't be reached, and says so.
+  setOffline(r.headers.get('X-Tickmark-Offline') === '1');
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && S.me?.mode === 'multi' && !url.startsWith('/api/auth/')) showLogin('Your session ended. Please sign in again.');
   if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
@@ -128,8 +131,42 @@ const folds = installFolds(el.editor, { store, path: () => S.path, onChange: () 
 const tagOpts = () => ({ itemTags: S.config?.itemTags || ['task'], sectionTags: S.config?.sectionTags || ['sync'] });
 const syncConfigured = () => !!S.config?.accounts?.some((a) => a.url && a.calendarUrl);
 
+// ---------------------------------------------------------------- offline
+// The app is offline when it can't reach the Tickmark server (no network, away from home, server down).
+// The sync button says so (red, Offline), so the notices that only repeat it stay quiet meanwhile.
+const OFFLINE_NEEDS_SERVER = 'Tickmark is running offline, and this part needs the server. Changes to your notes are kept on this device and sync once the connection is back.';
+function setOffline(on) {
+  if (!!S.offline === on) return;
+  S.offline = on;
+  document.documentElement.classList.toggle('offline', on);
+  renderSync(); updateSaveState();
+  if (!on) { flushPending(); if (syncConfigured() && S.booted) scheduleSync(1500); } // back: upload what waited, then sync
+}
+/** Is the server there? (/api/version always goes to the network, never to the saved copy.) */
+async function checkOnline() {
+  try { const r = await fetch('/api/version', { cache: 'no-store' }); setOffline(r.status >= 500); } catch { setOffline(true); }
+  return !S.offline;
+}
+addEventListener('offline', () => setOffline(true));
+addEventListener('online', () => checkOnline());
+setInterval(() => { if (S.offline) checkOnline(); }, 15000);
+
 /** A short notice; `action` is { label, run } or a list of them (shown as buttons). */
 function toast(msg, action) {
+  if (S.offline && typeof msg === 'string') {
+    // Offline: "kept on this device" notices only repeat what the sync button says; "needs the server"
+    // shows at most once a minute, so trying a few things offline doesn't stack up notices.
+    if (/^Offline\b/.test(msg)) return;
+    if (msg.includes(OFFLINE_NEEDS_SERVER)) {
+      if (Date.now() - (toast.offlineAt || 0) < 60000) return;
+      toast.offlineAt = Date.now();
+      msg = 'Offline: that needs the server. Changes to your notes are kept on this device and sync once the connection is back.';
+      return showToast(msg, action);
+    }
+  }
+  return showToast(msg, action);
+}
+function showToast(msg, action) {
   const actions = action ? [].concat(action) : [];
   el.toast.innerHTML = esc(msg) + actions.map((a) => ` <button>${esc(a.label)}</button>`).join('');
   el.toast.querySelectorAll('button').forEach((b, i) => (b.onclick = () => { el.toast.classList.remove('show'); actions[i].run(); }));
@@ -1320,7 +1357,7 @@ function updateSaveState(kind) {
   const s = el.saveState;
   s.className = '';
   if (S.mode !== 'note') { s.textContent = ''; return; }
-  if (kind === 'offline' || store.get(pendingKey(S.path))) { s.textContent = 'Offline: saved on this device'; s.className = 'warn'; }
+  if (kind === 'offline' || store.get(pendingKey(S.path))) { s.textContent = S.offline ? 'Saved on this device' : 'Offline: saved on this device'; s.className = 'warn'; }
   else if (kind === 'error') { s.textContent = 'Save failed'; s.className = 'err'; }
   else if (S.saving) { s.textContent = 'Saving…'; s.className = 'saving'; }
   else s.textContent = savedLabel(S.savedAt);
@@ -1949,6 +1986,11 @@ function renderSyncButton() {
   const label = b.querySelector('.label');
   if (S.me?.demo) { label.textContent = 'Demo: sync is off'; b.title = 'CalDAV sync is turned off in this demo. Your notes here are a private sandbox, wiped after a while unused.'; return; }
   if (!syncConfigured()) { label.textContent = 'Set up CalDAV sync'; b.title = 'Connect a CalDAV task list'; return; }
+  if (S.offline) {
+    b.classList.add('error', 'offline'); label.textContent = 'Offline';
+    b.title = 'Tickmark is running offline: it can\'t reach the server. Changes to your notes are kept on this device and sync once the connection is back. Click to check now.';
+    return;
+  }
   if (st.state === 'syncing') { b.classList.add('syncing'); label.textContent = 'Syncing…'; return; }
   // The server checks every minute or so that the CalDAV servers answer (see SyncEngine.ping).
   if (st.reach && !st.reach.ok) {
@@ -1984,7 +2026,7 @@ async function runSync({ manual = false, force = false, release = null } = {}) {
   await flushSave();
   let r;
   try { r = await api('POST', '/api/sync', { force, ...(release ? { release } : {}), ...(manual ? {} : { background: true }) }); } catch (e) {
-    if (manual) toast(e.status ? e.message : 'Offline, so sync will run when the server is reachable');
+    if (manual && e.status) toast(e.message); // offline: the sync button says so
     return;
   }
   if (!r.ok) {
@@ -2001,6 +2043,7 @@ const scheduleSync = (() => { let t; return (ms = 3000) => { clearTimeout(t); t 
 
 el.sync.onclick = (e) => {
   if (S.me?.demo) return toast('CalDAV sync is off in the demo');
+  if (S.offline) return checkOnline(); // back? then it syncs by itself
   if (!syncConfigured()) return openSettings();
   if (S.sync.state === 'error') {
     return showMenu(e.currentTarget, [
@@ -2398,7 +2441,8 @@ function connectEvents() {
     renderSync();
     noticeDeletions(S.sync);
   });
-  es.onopen = () => flushPending();
+  es.onopen = () => { setOffline(false); flushPending(); };
+  es.addEventListener('error', () => setTimeout(checkOnline, 2000)); // the stream dropped: is the server gone?
 }
 
 // ---------------------------------------------------------------- global shortcuts

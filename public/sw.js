@@ -28,6 +28,13 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 
+// An API read answered from the saved copy says so, so the app knows it's offline (X-Tickmark-Offline).
+const offlineCopy = (res) => {
+  const headers = new Headers(res.headers);
+  headers.set('X-Tickmark-Offline', '1');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+};
+
 const timeout = (ms) => new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms));
 
 self.addEventListener('fetch', (e) => {
@@ -58,7 +65,7 @@ self.addEventListener('fetch', (e) => {
       // App files are requested as /app.js?v=<build>; offline, any cached copy of them will do.
       const hit = await cache.match(req) || (!url.pathname.startsWith('/api/') ? await cache.match(req, { ignoreSearch: true }) : null) ||
         (req.mode === 'navigate' ? await cache.match('/index.html') || await cache.match('/') : null);
-      if (hit) return hit;
+      if (hit) return url.pathname.startsWith('/api/') ? offlineCopy(hit) : hit;
       throw err;
     }
   })());

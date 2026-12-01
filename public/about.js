@@ -24,12 +24,23 @@ export function initAbout(ctx) {
     if (!u.commit) return `develop is at ${u.latest}; this build doesn't know its commit (built without TICKMARK_COMMIT)`;
     return u.available ? `${plural(u.behind, 'newer commit')} on develop (now at ${u.latest})` : `Up to date with develop${when}`;
   }
+  function deviceRow() {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    return ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline'
+      : !isSecureContext ? 'online only: browsers only allow offline use over HTTPS, and this address is plain http' : 'online only'}`];
+  }
   async function loadAbout() {
     const dl = $('#about-list');
     let a;
-    try { a = await api('GET', '/api/about'); } catch (e) { dl.innerHTML = `<dt class="note err">${esc(e.message)}</dt>`; return; }
+    try { a = await api('GET', '/api/about'); } catch (e) {
+      if (!e.offline) { dl.innerHTML = `<dt class="note err">${esc(e.message)}</dt>`; return; }
+      // Offline: say so plainly, and still show what this device knows by itself.
+      $('#about-update').hidden = false;
+      $('#about-update').innerHTML = '<p><b>Tickmark is running offline.</b> Any changes to your notes are kept on this device and sync once the connection is back. The rest of Settings needs the server.</p>';
+      dl.innerHTML = [deviceRow(), ...recentReloads(), ['This app\'s build', BUILD]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+      return;
+    }
     const dur = (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
-    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const u = a.update, dev = u?.channel === 'dev';
     const rows = [
       ['Tickmark', a.version + (dev ? ` · :dev image (develop branch${u.commit ? `, commit ${u.commit}` : ''})` : '')],
@@ -42,8 +53,7 @@ export function initAbout(ctx) {
       ['Note history', a.history ? 'On (git)' : 'Off: git isn\'t installed on the server'],
       ['Your notes', `${plural(a.notes, 'note')} in ${plural(a.folders, 'folder')}`],
       ['CalDAV accounts', a.accounts ? String(a.accounts) : 'None set up'],
-      ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline'
-        : !isSecureContext ? 'online only: browsers only allow offline use over HTTPS, and this address is plain http' : 'online only'}`],
+      deviceRow(),
       ...recentReloads(),
       ...(u ? [['Updates', updateText(u)]] : []),
     ];
