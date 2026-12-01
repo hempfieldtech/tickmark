@@ -379,7 +379,21 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 .due.overdue { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .due.today { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 .frontmatter { font: 12.5px/1.5 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 1.5em; white-space: pre-wrap; }
-.conflict-banner { background: color-mix(in srgb, var(--warn) 18%, transparent); border: 1px solid var(--warn); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 1em; font-size: 14px; }
+.conflict-banner { background: color-mix(in srgb, var(--warn) 18%, transparent); border: 1px solid var(--warn); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 1em; font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+/* The same notice over the source view: a pill at the bottom of the editor. */
+.conflict-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--warn) 18%, var(--surface)); border: 1px solid var(--warn); box-shadow: 0 4px 16px rgba(0,0,0,.15); white-space: nowrap; }
+.conflict-bar[hidden] { display: none; }
+#dlg-conflicts { width: min(860px, calc(100vw - 32px)); }
+.cf-list { display: grid; gap: 14px; max-height: 60vh; overflow: auto; }
+.cf-hunk { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+.cf-hunk h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.cf-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cf-side { min-width: 0; }
+.cf-label { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.cf-side pre { margin: 0; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, var(--bg)); border: 1px solid var(--line); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.cf-side pre em { color: var(--muted); }
+.cf-pick { flex-wrap: wrap; }
+@media (max-width: 760px) { .cf-sides { grid-template-columns: 1fr; } }
 
 /* ---------- dialogs, menu, toast ---------- */
 .dlg { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
@@ -1174,3 +1188,4 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
   .cal-dots b { font-size: 9px; color: var(--muted); line-height: 1; }
   .cal-task { cursor: pointer; }
 }
+.btn.small { padding: 3px 10px; font-size: 12.5px; }

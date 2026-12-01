@@ -727,3 +727,33 @@ test('kanban columns: renamed, coloured and extra (state + tag) columns from the
   assert.equal(setBodyField('Pay 🔁 every month 📅 2026-12-01 ^b', 'recur', null), 'Pay 📅 2026-12-01 ^b');
   assert.equal(setBodyField('Pay ^b', 'due', '📅 2026-12-02'), 'Pay 📅 2026-12-02 ^b');
 });
+
+test('conflict blocks: parsed, and settled one way or another', async () => {
+  const { parseConflicts, countConflicts, resolveConflicts } = await import('../public/shared/conflicts.js');
+  const { merge3, hasConflictMarkers } = await import('../server/merge.js');
+  const text = ['# Plan', '<<<<<<< this device', 'mine 1', 'mine 2', '=======', 'theirs', '>>>>>>> on disk', 'middle', '<<<<<<< this device', '=======', 'only theirs', '>>>>>>> on disk', 'end'].join('\n');
+  const h = parseConflicts(text);
+  assert.equal(h.length, 2);
+  assert.deepEqual([h[0].start, h[0].mid, h[0].end, h[0].aLabel, h[0].bLabel, h[0].a, h[0].b], [1, 4, 6, 'this device', 'on disk', ['mine 1', 'mine 2'], ['theirs']]);
+  assert.deepEqual(h[1].a, []);
+  assert.equal(resolveConflicts(text, ['a', 'b']), '# Plan\nmine 1\nmine 2\nmiddle\nonly theirs\nend');
+  assert.equal(resolveConflicts(text, ['both', 'a']), '# Plan\nmine 1\nmine 2\ntheirs\nmiddle\nend');
+  // Unpicked blocks keep their markers.
+  const partly = resolveConflicts(text, ['b', null]);
+  assert.equal(countConflicts(partly), 1);
+  assert.ok(partly.startsWith('# Plan\ntheirs\nmiddle\n<<<<<<< this device'));
+  // Odd shapes are left alone: no middle, never closed, nested.
+  assert.equal(countConflicts('<<<<<<< a\nx\n>>>>>>> b'), 0);
+  assert.equal(countConflicts('<<<<<<< a\nx\n=======\ny'), 0);
+  assert.equal(countConflicts('<<<<<<< a\n<<<<<<< b\nx\n=======\ny\n>>>>>>> c'), 1, 'the inner, well-formed one counts');
+  assert.equal(resolveConflicts('<<<<<<< a\nx\n>>>>>>> b', ['a']), '<<<<<<< a\nx\n>>>>>>> b');
+  assert.equal(countConflicts('no conflicts here ======='), 0);
+  // What merge3 writes, the dialog can read, and settling it clears what sync waits on.
+  const m = merge3('a\nb\nc', 'a\nB here\nc', 'a\nB there\nc');
+  assert.equal(m.conflicts, 1);
+  assert.ok(hasConflictMarkers(m.text));
+  assert.equal(countConflicts(m.text), 1);
+  const fixed = resolveConflicts(m.text, ['a']);
+  assert.equal(fixed, 'a\nB here\nc');
+  assert.ok(!hasConflictMarkers(fixed));
+});

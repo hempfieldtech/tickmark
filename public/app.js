@@ -3,6 +3,7 @@ import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, s
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
+import { parseConflicts, countConflicts, resolveConflicts } from './shared/conflicts.js';
 import { highlight } from './shared/highlight.js';
 import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
@@ -320,8 +321,9 @@ function renderPreview() {
   let body = text, head = '';
   const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
   if (fm) { body = text.slice(fm[0].length); head = `<div class="frontmatter">${esc(fm[1])}</div>`; }
-  if (text.includes('\n<<<<<<< this device') || text.startsWith('<<<<<<< this device')) {
-    head = '<div class="conflict-banner">This note has a merge conflict: edits made here and on disk touched the same lines. Keep the version you want and delete the <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> / <code>=======</code> / <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> markers.</div>' + head;
+  const nConf = countConflicts(text);
+  if (nConf) {
+    head = `<div class="conflict-banner"><span>This note has ${nConf === 1 ? 'a merge conflict' : `${nConf} merge conflicts`}: edits made here and elsewhere touched the same lines. Its tasks don't sync until it's settled.</span> <button type="button" class="btn small conflict-resolve">Resolve…</button></div>` + head;
   }
   cbIndex = 0;
   // `kanban: true` in the frontmatter: the preview is the note's checklist as a board.
@@ -1734,6 +1736,7 @@ function updateSaveState(kind) {
   else s.textContent = savedLabel(S.savedAt);
   s.title = s.textContent; // phones show just a ✓ (see style.css); tapping it says the rest
   s.title = S.savedAt && !s.className ? new Date(S.savedAt).toLocaleString() : '';
+  renderConflictBar();
 }
 /** "Saved just now" / "Saved 5 min ago" / "Saved at 9:41 AM" / "Saved Nov 20": when the note last hit the disk. */
 function savedLabel(t) {
@@ -1783,7 +1786,7 @@ async function save() {
       if (r.merged) {
         if (el.editor.value === content) { S.base = r.content; setEditorText(r.content); schedulePreview(); }
         else S.base = content; // still typing: the next save merges again against the disk copy
-        if (r.conflicts) toast('Some edits clashed with changes on disk. Look for the conflict markers in this note.');
+        if (r.conflicts) toast('Some edits clashed with changes made elsewhere', { label: 'Resolve…', run: openConflicts });
       } else {
         S.base = content;
       }
@@ -2019,6 +2022,100 @@ $('#btn-save').onclick = () => saveAndSync();
 $('#btn-save-fab').onclick = () => saveAndSync();
 addEventListener('pagehide', () => releaseHold({ sync: false, keepalive: true }));
 
+// ---- merge conflicts: when edits from here and elsewhere touched the same lines, the note holds both
+// versions between <<<<<<< / ======= / >>>>>>> markers (see shared/conflicts.js) and its tasks wait.
+// A bar says so in every view, and Resolve… lists each conflict with both versions side by side: keep
+// one, keep both, or edit it by hand. Choices apply through the editor, so the note saves and syncs
+// as after any edit; a conflict left unchosen keeps its markers.
+function renderConflictBar() {
+  const bar = $('#conflict-bar');
+  const n = S.mode === 'note' ? countConflicts(el.editor.value) : 0;
+  // The preview has its own banner; the bar is for the source view.
+  bar.hidden = !n || (mobile.matches && S.view === 'split' ? 'read' : S.view) !== 'edit'; // effectiveView(), which isn't defined yet at start-up
+  if (n) bar.querySelector('span').textContent = n === 1 ? '1 conflict in this note' : `${n} conflicts in this note`;
+}
+const cf = { text: null, choices: [] };
+const conflictLabel = (l) => l.charAt(0).toUpperCase() + l.slice(1);
+function openConflicts() {
+  if (S.mode !== 'note') return;
+  const text = el.editor.value, hunks = parseConflicts(text);
+  if (!hunks.length) { renderConflictBar(); return toast('No conflicts left in this note'); }
+  cf.text = text;
+  cf.choices = hunks.map(() => null);
+  $('#conflicts-h').textContent = hunks.length === 1 ? 'Resolve a conflict' : `Resolve ${hunks.length} conflicts`;
+  $('#conflicts-list').innerHTML = hunks.map((h, i) => {
+    const side = (lab, lines) => `<div class="cf-side"><div class="cf-label">${esc(conflictLabel(lab))}</div><pre>${lines.length ? esc(lines.join('\n')) : '<em>(nothing)</em>'}</pre></div>`;
+    return `<section class="cf-hunk" data-i="${i}"><h4>${hunks.length > 1 ? `Conflict ${i + 1} · ` : ''}line ${h.start + 1}</h4>` +
+      `<div class="cf-sides">${side(h.aLabel, h.a)}${side(h.bLabel, h.b)}</div>` +
+      `<div class="seg cf-pick" role="radiogroup" aria-label="Which to keep">` +
+      `<button type="button" data-c="a" role="radio" aria-checked="false">Keep ${esc(h.aLabel)}</button>` +
+      `<button type="button" data-c="b" role="radio" aria-checked="false">Keep ${esc(h.bLabel)}</button>` +
+      `<button type="button" data-c="both" role="radio" aria-checked="false">Keep both</button>` +
+      `<button type="button" data-c="edit">Edit by hand</button></div></section>`;
+  }).join('');
+  $('#conflicts-msg').textContent = '';
+  renderConflictApply();
+  $('#dlg-conflicts').showModal();
+}
+function renderConflictApply() {
+  const n = cf.choices.filter(Boolean).length;
+  $('#conflicts-apply').disabled = !n;
+  $('#conflicts-apply').textContent = n && n < cf.choices.length ? `Apply ${n} of ${cf.choices.length}` : 'Apply';
+}
+$('#conflicts-list').addEventListener('click', (e) => {
+  const b = e.target.closest('.cf-pick button');
+  if (!b) return;
+  const i = +b.closest('.cf-hunk').dataset.i;
+  if (b.dataset.c === 'edit') {
+    $('#dlg-conflicts').close();
+    const h = parseConflicts(el.editor.value)[i];
+    if (!h) return;
+    const v = el.editor.value;
+    const at = (line) => { let p = 0; for (let k = 0; k < line && p >= 0; k++) p = v.indexOf('\n', p) + 1; return p; };
+    if (effectiveView() === 'read') { S.view = mobile.matches ? 'edit' : 'split'; applyView(); }
+    const from = at(h.start), to = at(h.end) + v.slice(at(h.end)).indexOf('\n');
+    el.editor.focus({ preventScroll: true });
+    el.editor.setSelectionRange(from, to < from ? v.length : to);
+    el.editor.scrollTop = Math.max(0, caretXY(el.editor, from).top - el.editor.clientHeight / 3);
+    return;
+  }
+  cf.choices[i] = cf.choices[i] === b.dataset.c ? null : b.dataset.c; // a second click un-picks it
+  b.parentElement.querySelectorAll('[role="radio"]').forEach((x) => { const on = x.dataset.c === cf.choices[i]; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+  renderConflictApply();
+});
+$('#conflicts-apply').onclick = () => {
+  if (el.editor.value !== cf.text) {
+    // The note changed while the dialog was open (a sync, another device): start again from what's there now.
+    toast('The note changed meanwhile: showing its conflicts again');
+    return openConflicts();
+  }
+  const n = cf.choices.filter(Boolean).length;
+  applyEdit(resolveConflicts(cf.text, cf.choices));
+  cf.text = null;
+  $('#dlg-conflicts').close();
+  const left = countConflicts(el.editor.value);
+  toast(left ? `Resolved ${n}; ${left} left` : `Resolved: the note saves and syncs as usual`);
+  renderConflictBar();
+};
+async function closeConflicts() {
+  if (cf.text && cf.choices.some(Boolean) && !(await confirmDlg('Close without applying your choices?', { ok: 'Close', danger: true }))) return;
+  cf.text = null;
+  $('#dlg-conflicts').close();
+}
+$('#dlg-conflicts').addEventListener('cancel', (e) => { e.preventDefault(); closeConflicts(); });
+$('#dlg-conflicts').querySelector('[data-close]').onclick = closeConflicts;
+// A click on the dimmed backdrop closes it like Esc (asking first if choices were made); only when
+// the press started outside too.
+{
+  const dlg = $('#dlg-conflicts');
+  let downOutside = false;
+  const outside = (e) => { const r = dlg.getBoundingClientRect(); return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+  dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) { downOutside = false; closeConflicts(); } });
+}
+$('#conflict-bar button').onclick = openConflicts;
+el.preview.addEventListener('click', (e) => { if (e.target.closest?.('.conflict-resolve')) { e.preventDefault(); openConflicts(); } });
+
 /** No note open (Vim's :q), also how the Calendar is left. */
 async function closeNote({ push = true } = {}) {
   if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); releaseHold({ left: true }); }
@@ -2091,6 +2188,7 @@ function applyView() {
   $('#btn-more').hidden = !note; // its menu is only about the open note
   if (S.hold && S.hold !== S.path) releaseHold({ left: true }); // left the note (the Calendar, say): it syncs now
   renderSaveButtons();
+  renderConflictBar();
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
   document.querySelectorAll('#topbar .seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
   if (note && effectiveView() !== 'edit') schedulePreview();

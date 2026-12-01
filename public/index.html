@@ -98,6 +98,7 @@
         <textarea id="editor" spellcheck="true" hidden></textarea>
         <div id="gutter" aria-hidden="true" hidden><div class="gutter-in"></div></div>
         <div id="cursors" aria-hidden="true"></div>
+        <div id="conflict-bar" class="conflict-bar" role="status" hidden><span></span> <button type="button" class="btn small">Resolve…</button></div>
         <div id="preview-wrap" hidden>
           <article id="preview" class="md"></article>
           <div id="backlinks"></div>
@@ -779,6 +780,20 @@
         <button class="btn primary">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dlg-conflicts" class="dlg" aria-labelledby="conflicts-h">
+    <div class="card-form">
+      <h3 id="conflicts-h">Resolve conflicts</h3>
+      <p class="note">The same lines were changed here and somewhere else. Pick what to keep for each; anything you don't pick stays marked in the note for later.</p>
+      <div id="conflicts-list" class="cf-list"></div>
+      <p class="note err" id="conflicts-msg"></p>
+      <div class="dlg-actions">
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button type="button" class="btn primary" id="conflicts-apply">Apply</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="dlg-confirm" class="dlg small" aria-labelledby="confirm-text">
