@@ -89,6 +89,33 @@ test('bi-directional sync', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, asy
     assert.equal(d.model.priority, 1);
   });
 
+  await t.test('an unchanged task list is not downloaded again; a change in the task app is noticed', async () => {
+    await engine.run(); // the last run wrote to the server, so this one downloads
+    const r = await engine.run();
+    assert.equal(r.accounts[0].listCached, true, 'nothing changed: the copy from last time is reused');
+    await editRemote('Call dentist', { priority: 9 });
+    const r2 = await engine.run();
+    assert.equal(r2.accounts[0].listCached, false);
+    assert.equal(r2.pulled, 1);
+    assert.match(read('Projects/Plan.md'), /Call dentist #task 🔽/);
+    // A local edit with the list unchanged goes out without downloading the list first.
+    await engine.run();
+    write('Projects/Plan.md', read('Projects/Plan.md').replace('Call dentist #task 🔽', 'Call dentist #task 🔼'));
+    const r3 = await engine.run();
+    assert.deepEqual([r3.accounts[0].listCached, r3.pushed], [true, 1]);
+    assert.equal((await byTitle('Call dentist')).model.priority, 5);
+    // force always downloads
+    assert.equal((await engine.run({ force: true })).accounts[0].listCached, false);
+  });
+
+  await t.test('background requests right after a sync reuse its result unless something changed here', async () => {
+    await engine.run();
+    assert.equal((await engine.run({ background: true })).reused, true);
+    write('Projects/Plan.md', read('Projects/Plan.md') + '\n');
+    assert.equal((await engine.run({ background: true })).reused, undefined, 'a note changed: it really syncs');
+    assert.equal((await engine.run()).reused, undefined, 'asked for (not background): always syncs');
+  });
+
   await t.test('merges concurrent edits to different fields', async () => {
     write('Projects/Plan.md', read('Projects/Plan.md').replace('Call dentist', 'Call the dentist'));
     await editRemote('Call dentist', { done: true });

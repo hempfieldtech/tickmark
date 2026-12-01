@@ -61,6 +61,9 @@ function changes(from, to) {
   if (!from) return [];
   return FIELDS.filter((k) => norm(k, from[k]) !== norm(k, to[k])).map((k) => ({ field: SHOWN[k], from: norm(k, from[k]), to: norm(k, to[k]) }));
 }
+const BACKGROUND_GAP = 30 * 1000; // background syncs closer than this to the last one reuse its result
+const FULL_EVERY = 30 * 60 * 1000; // download the whole task list at least this often
+const PING_AFTER_SYNC = 2 * 60 * 1000; // no reachability check this soon after a sync that worked
 const COUNTS = ['pushed', 'pulled', 'created', 'imported', 'deletedRemote', 'deletedLocal', 'trashed'];
 
 export class SyncEngine {
@@ -69,6 +72,21 @@ export class SyncEngine {
     // `reach`: whether the CalDAV servers answered the last check (see ping), null before the first.
     this.status = { state: 'idle', lastRun: null, lastError: null, lastResult: null, needsForce: false, reach: null };
     this.running = null;
+    // account id → { marker, calUrl, list, at }: the task list as last downloaded, reused while the
+    // list's change marker (ctag / sync-token) says nothing changed on the server. See syncAccount.
+    this.remoteCache = new Map();
+    this.lastStamp = null; // what the notes looked like when the last sync finished (see run's `background`)
+    this.lastOkAt = 0;
+  }
+
+  /** A cheap fingerprint of everything a sync reads on this side: the notes (names, sizes, times), the
+   *  notes held while typing, and the account settings. */
+  localStamp() {
+    let n = 0, size = 0, mtime = 0;
+    try { for (const f of this.vault.list().files) { n++; size += f.size || 0; if (f.mtime > mtime) mtime = f.mtime; } } catch {}
+    const holds = [...this.getHolds()].sort().join('|');
+    const accts = JSON.stringify((this.getConfig().accounts || []).map((a) => [a.id, a.calendarUrl, a.itemTags, a.sectionTags, a.inboxFile, a.newOnly]));
+    return `${n}:${size}:${mtime}:${holds}:${accts}`;
   }
 
   setStatus(patch) {
@@ -82,8 +100,10 @@ export class SyncEngine {
    * when that changes. Only a server that doesn't answer (or answers with a 5xx) counts as down: a
    * wrong password shows up as a sync problem instead.
    */
-  async ping() {
+  async ping({ force = false } = {}) {
     if (this.running || this.pinging) return this.status.reach;
+    // A sync that just worked already proved the servers answer.
+    if (!force && this.status.reach?.ok && Date.now() - this.lastOkAt < PING_AFTER_SYNC) return this.status.reach;
     const accounts = (this.getConfig().accounts || []).filter((a) => a.url && a.calendarUrl);
     if (!accounts.length) { if (this.status.reach) this.setStatus({ reach: null }); return null; }
     this.pinging = true;
@@ -107,6 +127,13 @@ export class SyncEngine {
   }
 
   run(opts = {}) {
+    // A background request (an app's timer, opening or coming back to the app) right after another
+    // sync, with nothing changed here since, gets that sync's result instead of a new round trip. Task
+    // app changes still arrive: within half a minute, by the next sync anything starts.
+    if (opts.background && !this.running && this.status.state === 'idle' && this.status.lastResult &&
+        Date.now() - this.lastOkAt < BACKGROUND_GAP && this.lastStamp === this.localStamp()) {
+      return Promise.resolve({ ...this.status.lastResult, reused: true });
+    }
     if (this.running) {
       // The sync under way read the notes before whatever prompted this call (a save, Vim's :w…), so
       // run once more when it ends. Every call that arrives meanwhile shares that one follow-up.
@@ -130,6 +157,8 @@ export class SyncEngine {
         }
         this.setStatus({ state: 'idle', lastRun: new Date().toISOString(), lastError: null, lastResult: r, needsForce: false,
           reach: { ok: true, at: new Date().toISOString(), down: [] } });
+        this.lastStamp = this.localStamp();
+        this.lastOkAt = Date.now();
         return r;
       })
       .catch((e) => {
@@ -331,9 +360,28 @@ export class SyncEngine {
     this.index.relativizeHrefs(A, calUrl);
     const rel = (url) => (url.startsWith(calUrl) ? url.slice(calUrl.length) : url);
 
-    // ---- 2. Remote
+    // ---- 2. Remote. Ask the list's change marker first: unchanged since the list was last downloaded
+    //         (and nothing we wrote since), the copy from then is still exact, so only our own changes
+    //         go out. A full download at least every FULL_EVERY anyway, and whenever forced.
+    const marker = await client.changeMarker(calUrl).catch(() => null);
+    const cached = this.remoteCache.get(A);
+    const reuse = !force && marker && cached && cached.marker === marker && cached.calUrl === calUrl && Date.now() - cached.at < FULL_EVERY;
+    const list = reuse ? cached.list : await client.listTodos(calUrl);
+    result.listCached = !!reuse;
+    // Anything this sync writes changes the marker, so the copy is only kept after a sync that wrote nothing.
+    let wrote = 0;
+    for (const k of ['put', 'delete']) { const f = client[k].bind(client); client[k] = (...a) => { wrote++; return f(...a); }; }
+    const remember = () => {
+      if (marker && !wrote) this.remoteCache.set(A, { marker, calUrl, list, at: reuse ? cached.at : Date.now() });
+      else this.remoteCache.delete(A);
+    };
+    try { return await this.syncRemote(acct, local, { force, tagOpts, result, present, held, client, calUrl, A, rel, list }); }
+    finally { remember(); }
+  }
+
+  async syncRemote(acct, local, { force, tagOpts, result, present, held, client, calUrl, A, rel, list }) {
     const remote = new Map(); // uid → todo
-    for (const r of await client.listTodos(calUrl)) {
+    for (const r of list) {
       const root = parseICS(r.ics);
       const vt = findTodo(root);
       if (!vt) continue;

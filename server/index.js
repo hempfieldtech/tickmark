@@ -735,8 +735,10 @@ const routes = {
     return ws.sync.syncHistory(id);
   },
   'POST /api/sync': async ({ ws }, q, body) => {
+    // Save sends the note it was holding along with the sync, so the release can't arrive after it.
+    if (body.release) { try { ws.holds.delete(ws.vault.rel(ws.vault.resolve(String(body.release), { md: true }))); } catch {} }
     try {
-      return { ok: true, result: await ws.sync.run({ force: !!body.force }) };
+      return { ok: true, result: await ws.sync.run({ force: !!body.force, background: !!body.background && !body.release }) };
     } catch (e) {
       return { ok: false, error: e.message, needsForce: !!e.needsForce, result: e.result };
     }
