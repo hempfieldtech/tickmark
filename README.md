@@ -518,6 +518,8 @@ node --test 'test/*.test.js'                                         # unit, ser
 CALDAV_TEST_URL=http://127.0.0.1:5232/ CALDAV_TEST_USER=test node --test 'test/*.test.js'  # + end-to-end sync against a CalDAV server (e.g. Radicale, auth=none)
 ```
 
+Click-through checks in a headless browser (boards, dialogs, Save and sync) live in `test/browser/` and are run by hand before a release: `node test/browser/run.mjs` (see its README).
+
 ## Known limits
 
 - Recurring rules using `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY` or hourly parts sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
