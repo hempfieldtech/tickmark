@@ -980,20 +980,27 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .board-note { display: block; }
 .board-note .kb-board { min-height: 220px; }
 /* empty columns shrink to a strip (still a drop target) and give their room to the others */
-.kb-board > .kb-col:not(:has(.kb-card)):not([style]) { flex: 0 1 140px; min-width: 120px; }
+.kb-board > .kb-col:not(:has(.kb-card)):not(.kb-sized) { flex: 0 1 140px; min-width: 120px; }
 .kb-col { background: color-mix(in srgb, var(--text) 4%, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 90px; transition: background .12s, border-color .12s; }
 .kb-col h6 { margin: 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; }
 .kb-col h6 b { font-weight: 600; }
-.kb-col[data-ch="/"] h6 { color: var(--warn); }
-.kb-col[data-ch="x"] h6 { color: var(--accent); }
+.kb-col[data-state="/"] h6 { color: var(--warn); }
+.kb-col[data-state="x"] h6 { color: var(--accent); }
+.kb-col h6 .kb-col-name { all: unset; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-col h6 button.kb-col-name { cursor: pointer; border-radius: 4px; }
+.kb-col h6 button.kb-col-name:hover, .kb-col h6 button.kb-col-name:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.kb-col h6 button.kb-col-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A column with its own colour: header, top edge and a faint tint. */
+.kb-col.kb-colored { border-top: 3px solid var(--kbc); background: color-mix(in srgb, var(--kbc) 7%, var(--bg)); }
+.kb-col.kb-colored h6 { color: color-mix(in srgb, var(--kbc) 75%, var(--text)); }
 .kb-col.kb-over { border-color: var(--accent); background: var(--accent-soft); }
 .kb-cards { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .kb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: grab; display: grid; gap: 6px; font-size: 13.5px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .kb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .kb-card.dragging { opacity: .45; }
 .kb-card.kb-before { box-shadow: 0 -3px 0 var(--accent); }
-.kb-col[data-ch="x"] .kb-title, .kb-col[data-ch="-"] .kb-title { color: var(--muted); }
-.kb-col[data-ch="-"] .kb-title { text-decoration: line-through; }
+.kb-col[data-state="x"] .kb-title, .kb-col[data-state="-"] .kb-title { color: var(--muted); }
+.kb-col[data-state="-"] .kb-title { text-decoration: line-through; }
 .kb-top { display: flex; gap: 6px; align-items: flex-start; }
 .kb-top .sync-mark { margin: 1px 0 0; flex: none; vertical-align: 0; }
 .kb-top .sync-mark svg { width: 13px; height: 13px; }
@@ -1034,7 +1041,12 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .card-form { display: grid; gap: 10px; }
 .card-form h3 { margin: 0; }
 .card-form label { display: grid; gap: 4px; }
-.card-form .card-due { align-items: end; flex-wrap: wrap; gap: 10px; }
+.card-due, .card-repeat { align-items: end; flex-wrap: wrap; gap: 10px; }
+.card-repeat > label.grow { flex: 1 1 200px; }
+.card-form label.check { display: flex; }
+#card-repeat-hint:empty { display: none; }
+#card-repeat-hint.err { color: var(--danger); }
+#dlg-kbcol .label { font-size: 13px; display: block; margin-bottom: 6px; }
 .card-form .dlg-actions .grow { flex: 1; }
 .kb-card { cursor: pointer; }
 .ev-color-row { display: grid; gap: 6px; margin: 4px 0 10px; }
@@ -1046,7 +1058,7 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .ev-sw.on { box-shadow: 0 0 0 2px var(--text); }
 .ev-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kb-subs .sync-mark svg { width: 12px; height: 12px; display: block; }
-@media (max-width: 760px) { .kanban .kb-board { scroll-snap-type: x mandatory; } .kb-board > .kb-col, .kb-board > .kb-col[style] { flex: 0 0 78vw !important; min-width: 0; scroll-snap-align: start; } .kb-board > .kb-col:not(:has(.kb-card)) { flex: 0 0 45vw !important; } .kb-resize { display: none; } }
+@media (max-width: 760px) { .kanban .kb-board { scroll-snap-type: x mandatory; } .kb-board > .kb-col, .kb-board > .kb-col.kb-sized { flex: 0 0 78vw !important; min-width: 0; scroll-snap-align: start; } .kb-board > .kb-col:not(:has(.kb-card)) { flex: 0 0 45vw !important; } .kb-resize { display: none; } }
 .api-tokens { padding-left: 0; list-style: none; }
 .api-new input, .api-new select { height: 34px; box-sizing: border-box; }
 .att-list { padding-left: 0; list-style: none; display: grid; gap: 8px; }

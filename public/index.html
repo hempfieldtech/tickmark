@@ -737,9 +737,43 @@
         <label><span>Time <span class="note">(optional)</span></span> <input id="card-time" type="time"></label>
         <button type="button" class="btn ghost" id="card-clear-due">No date</button>
       </div>
+      <div class="row card-repeat">
+        <label>Repeats <select id="card-repeat">
+          <option value="">Doesn't repeat</option>
+          <option value="every day">Every day</option>
+          <option value="every weekday">Every weekday</option>
+          <option value="every week">Every week</option>
+          <option value="every 2 weeks">Every 2 weeks</option>
+          <option value="every month">Every month</option>
+          <option value="every year">Every year</option>
+          <option value="custom">Custom…</option>
+        </select></label>
+        <label class="grow" id="card-repeat-custom" hidden><span>Rule <span class="note">(e.g. every 2 weeks on monday, friday)</span></span> <input id="card-repeat-text" autocomplete="off" spellcheck="false"></label>
+        <label class="check" id="card-repeat-done-row"><input type="checkbox" id="card-repeat-done"> Count from when it's done</label>
+      </div>
+      <p class="note" id="card-repeat-hint"></p>
       <p class="note err" id="card-msg"></p>
       <div class="dlg-actions">
         <button type="button" class="btn ghost" id="card-open">Open in note</button>
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-kbcol" class="dlg small" aria-labelledby="kbcol-h">
+    <form id="kbcol-form" class="card-form">
+      <h3 id="kbcol-h">Column</h3>
+      <label>Name <input id="kbcol-name" autocomplete="off" maxlength="60"></label>
+      <label>Its cards are <select id="kbcol-state">
+        <option value="todo">To do</option><option value="doing">In progress</option><option value="done">Done</option><option value="cancelled">Cancelled</option>
+      </select></label>
+      <label id="kbcol-tag-row">Tag <span class="note">(cards moved here get it; your task app only knows the four states, so the tag is what marks them)</span>
+        <input id="kbcol-tag" autocomplete="off" spellcheck="false" placeholder="review"></label>
+      <div><span class="label">Colour</span><div class="ev-swatches" id="kbcol-color"></div></div>
+      <p class="note err" id="kbcol-msg"></p>
+      <div class="dlg-actions">
         <span class="grow"></span>
         <button type="button" data-close class="btn ghost">Cancel</button>
         <button class="btn primary">Save</button>

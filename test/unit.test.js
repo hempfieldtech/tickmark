@@ -701,3 +701,29 @@ test('update check: the highest version tag on GitHub, at most every 12 hours, a
   assert.equal(none, 0, 'off: GitHub is never asked');
   assert.equal(off.status().enabled, false);
 });
+
+test('kanban columns: renamed, coloured and extra (state + tag) columns from the frontmatter', async () => {
+  const k = await import('../public/shared/kanban.js');
+  const { setBodyField } = await import('../public/shared/tasks.js');
+  assert.deepEqual(k.boardColumns('- [ ] a').map((c) => c.name), ['To do', 'In progress', 'Done', 'Cancelled']);
+  const text = '---\nkanban-columns:\n  - Backlog | todo\n  - "Review | doing | review | #C9A227"\n  - nonsense\n---\n- [/] Fix login #task #Review ^a1\n- [/] Other\n- [x] Old #review\n';
+  const cols = k.boardColumns(text);
+  // Unknown lines are skipped; every state keeps a plain column (added after the listed ones).
+  assert.deepEqual(cols.map((c) => [c.name, c.ch, c.tag, c.color]), [
+    ['Backlog', ' ', null, null], ['Review', '/', 'review', '#c9a227'], ['In progress', '/', null, null], ['Done', 'x', null, null], ['Cancelled', '-', null, null]]);
+  const where = k.kanbanCards(text).map((c) => k.columnOf(c, cols).name);
+  assert.deepEqual(where, ['Review', 'In progress', 'Done'], 'a tag only counts in its own state');
+  assert.equal(k.formatColumn(cols[1]), 'Review | doing | review | #c9a227');
+  assert.equal(k.formatColumn(cols[0]), 'Backlog | todo');
+  assert.deepEqual(k.parseColumn(k.formatColumn(cols[1])), cols[1]);
+  assert.equal(k.parseColumn('X | __proto__'), null);
+  assert.equal(k.parseColumn('X | constructor | t'), null);
+  // Moving: the old column's tag comes off, the new one goes on before the fields.
+  assert.equal(k.retagBody('Other 🔼 📅 2026-12-01 ^x', cols[1], cols), 'Other #review 🔼 📅 2026-12-01 ^x');
+  assert.equal(k.retagBody('Fix login #task #Review ^a1', cols[2], cols), 'Fix login #task ^a1');
+  assert.equal(k.retagBody('Fix #review', cols[1], cols), 'Fix #review');
+  // Fields set in place.
+  assert.equal(setBodyField('Pay #task 🔺 📅 2026-12-01 ✅ 2026-11-30 ^b', 'recur', '🔁 every month'), 'Pay #task 🔺 🔁 every month 📅 2026-12-01 ✅ 2026-11-30 ^b');
+  assert.equal(setBodyField('Pay 🔁 every month 📅 2026-12-01 ^b', 'recur', null), 'Pay 📅 2026-12-01 ^b');
+  assert.equal(setBodyField('Pay ^b', 'due', '📅 2026-12-02'), 'Pay 📅 2026-12-02 ^b');
+});

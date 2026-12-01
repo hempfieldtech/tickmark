@@ -1,12 +1,73 @@
 // Kanban boards, shared by the app and public pages: a note's checklist items as cards in
 // To do / In progress / Done / Cancelled (and Archived) columns.
-import { sectionName, isArchiveHeading, isFinishedHeading } from './tasks.js';
+import { sectionName, isArchiveHeading, isFinishedHeading, normTag } from './tasks.js';
+import { parseFrontmatter } from './frontmatter.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const KANBAN_COLS = [[' ', 'To do'], ['/', 'In progress'], ['x', 'Done'], ['-', 'Cancelled']];
 export const KB_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX/-])\](?:\s+(.*))?$/;
 /** The calendar mark on things that sync with a CalDAV task list. */
 export const SYNC_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>';
+
+// ---- Columns. A board starts with one column per state. The note's frontmatter can rename them, give
+// them colours, and add more: an added column is a state plus a #tag (Review = in progress + #review),
+// since a task app only knows the four states. A card goes in the first column of its state whose tag
+// it has, else in that state's plain column. Each column is one line of `kanban-columns:`:
+//   - "Review | doing | review | #c9a227"      (name | state | tag | colour; tag and colour optional)
+export const COL_STATES = { todo: ' ', doing: '/', done: 'x', cancelled: '-' };
+export const STATE_COL = { ' ': 'todo', '/': 'doing', x: 'done', '-': 'cancelled' };
+export const COLUMNS_KEY = 'kanban-columns';
+const HEX = /^#[0-9a-f]{6}$/i;
+const TAG_OK = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*$/u;
+/** The id a column goes by (widths, drag and drop): the state's char for a plain column, else tag:<tag>. */
+export const colId = (c) => (c.tag ? 'tag:' + c.tag : c.ch === ' ' ? 'todo' : c.ch);
+export const defaultColumns = () => KANBAN_COLS.map(([ch, name]) => ({ name, ch, tag: null, color: null }));
+/** One `kanban-columns` line → a column, or null if it doesn't make sense. */
+export function parseColumn(s) {
+  const [name, state, tag, color] = String(s).split('|').map((x) => x.trim());
+  const st = String(state || '').toLowerCase();
+  const ch = Object.hasOwn(COL_STATES, st) ? COL_STATES[st] : undefined;
+  if (!name || ch === undefined) return null;
+  const t = normTag(tag || '');
+  return { name: name.slice(0, 60), ch, tag: t && TAG_OK.test(t) ? t : null, color: HEX.test(color || '') ? color.toLowerCase() : null };
+}
+export function formatColumn(c) {
+  const parts = [String(c.name).replace(/\|/g, '/').trim(), STATE_COL[c.ch], c.tag || '', c.color || ''];
+  while (parts.length > 2 && !parts.at(-1)) parts.pop();
+  return parts.join(' | ');
+}
+/** A board's columns from its note's text. Every state keeps a plain column (added at the end if the list left it out). */
+export function boardColumns(text) {
+  const e = parseFrontmatter(text || '').entries.find((x) => x.key?.toLowerCase() === COLUMNS_KEY);
+  const raw = e ? (Array.isArray(e.value) ? e.value : String(e.value || '').split(/\s*;\s*/)) : [];
+  const cols = [];
+  for (const r of raw) {
+    const c = parseColumn(r);
+    if (c && !cols.some((x) => colId(x) === colId(c))) cols.push(c);
+  }
+  if (!cols.length) return defaultColumns();
+  for (const d of defaultColumns()) if (!cols.some((x) => !x.tag && x.ch === d.ch)) cols.push(d);
+  return cols;
+}
+/** True when the note sets its own columns. */
+export const hasCustomColumns = (text) => parseFrontmatter(text || '').entries.some((x) => x.key?.toLowerCase() === COLUMNS_KEY);
+const tagsIn = (body) => [...String(body || '').matchAll(/(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu)].map((m) => normTag(m[2]));
+/** The column a card belongs in. */
+export function columnOf(card, cols) {
+  const tags = tagsIn(card.body);
+  return cols.find((c) => c.tag && c.ch === card.ch && tags.includes(c.tag)) || cols.find((c) => !c.tag && c.ch === card.ch);
+}
+/** A card's body moved to column `to`: the other columns' tags come off, `to`'s goes on (before the
+ * due date, priority, done date and ^id, like a tag typed after the name). */
+export function retagBody(body, to, cols) {
+  const drop = new Set(cols.filter((c) => c.tag && c.tag !== to.tag).map((c) => c.tag));
+  let s = String(body || '').replace(/(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)(?=\s|$)/gu, (all, pre, t) => (drop.has(normTag(t)) ? pre : all)).replace(/\s{2,}/g, ' ').trim();
+  if (!to.tag || tagsIn(s).includes(to.tag)) return s;
+  const meta = s.search(/\s(?:🔺|⏫|🔼|🔽|⏬|🔁|📅|due:|✅|\^[A-Za-z0-9-]+\s*$)/u);
+  return meta < 0 ? `${s} #${to.tag}` : `${s.slice(0, meta)} #${to.tag}${s.slice(meta)}`;
+}
+/** Colour styles for a column (its header, edge and a faint tint), or ''. */
+export const colStyle = (c) => (c.color ? `--kbc: ${c.color};` : '');
 
 /** Cards from a note's lines (within `range`): top-level checklist items with their sub-items. */
 export function kanbanCards(text, range) {
@@ -83,10 +144,11 @@ export function cardHTML(c, col, { today, synced = false, linked = null, interac
 /** A read-only board (public pages): the open columns, then Done and Cancelled; archived cards left out. */
 export function staticBoardHTML(text, range, today) {
   const cards = kanbanCards(text, range).filter((c) => !c.archived);
-  return '<div class="kb-board">' + KANBAN_COLS.map(([ch, name]) => {
-    const list = cards.filter((c) => c.ch === ch);
-    return `<section class="kb-col" data-ch="${ch === ' ' ? 'todo' : ch}" aria-label="${esc(name)}"><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
-      list.map((c) => cardHTML(c, ch, { today, interactive: false })).join('') + '</div></section>';
+  const cols = boardColumns(text);
+  return '<div class="kb-board">' + cols.map((col) => {
+    const list = cards.filter((c) => columnOf(c, cols) === col);
+    return `<section class="kb-col${col.color ? ' kb-colored' : ''}" data-ch="${esc(colId(col))}" data-state="${col.ch === ' ' ? 'todo' : col.ch}" aria-label="${esc(col.name)}" style="${colStyle(col)}"><h6><span class="kb-col-name">${esc(col.name)}</span> <b>${list.length}</b></h6><div class="kb-cards">` +
+      list.map((c) => cardHTML(c, col.ch, { today, interactive: false })).join('') + '</div></section>';
   }).join('') + '</div>' + (cards.length ? '' : '<p class="note">No checklist items here yet.</p>');
 }
 

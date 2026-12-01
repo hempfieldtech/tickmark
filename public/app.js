@@ -1,5 +1,5 @@
 import { marked } from './vendor/marked.esm.js';
-import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName, taskModel, buildTaskLine, itemNotes, notesLines } from './shared/tasks.js';
+import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, archiveItem, unarchiveItem, isArchiveHeading, isFinishedHeading, sectionName, taskModel, buildTaskLine, itemNotes, notesLines, setBodyField } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
@@ -8,7 +8,7 @@ import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
 import { Vim } from './vim.js';
 import { installFolds } from './editor-folds.js';
-import { KANBAN_COLS, KB_ITEM, SYNC_ICON, kanbanCards, cardBits, cardHTML } from './shared/kanban.js';
+import { KB_ITEM, SYNC_ICON, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
 import { initThemes } from './themes.js';
@@ -509,21 +509,24 @@ function renderKanban(body, path, text, range, key = path + '#') {
   body.dataset.key = key;
   if (range) { body.dataset.from = range.from; body.dataset.to = range.to; } else { delete body.dataset.from; delete body.dataset.to; }
   const linked = syncedLines(path, text);
+  const cols = boardColumns(text);
   const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line), linked });
-  const column = (id, name, list, { add = false } = {}) => {
+  const column = (id, name, list, { add = false, state = id, col = null } = {}) => {
     const w = widths[id];
-    return `<section class="kb-col" data-ch="${id}" aria-label="${esc(name)}"${w ? ` style="flex: 0 0 ${Math.round(w)}px"` : ''}><h6>${esc(name)} <b>${list.length}</b></h6><div class="kb-cards">` +
-      list.map((c) => card(c, id)).join('') + '</div>' +
-      (add ? `<button type="button" class="kb-add" data-ch="${id === 'todo' ? ' ' : id}">+ Add</button>` : '') +
+    const style = (w ? `flex: 0 0 ${Math.round(w)}px;` : '') + (col ? colStyle(col) : '');
+    return `<section class="kb-col${w ? ' kb-sized' : ''}${col?.color ? ' kb-colored' : ''}" data-ch="${esc(id)}" data-state="${state}" aria-label="${esc(name)}"${style ? ` style="${esc(style)}"` : ''}>` +
+      `<h6>${col ? `<button type="button" class="kb-col-name" title="Rename, colour, add a column…">${esc(name)}</button>` : `<span class="kb-col-name">${esc(name)}</span>`} <b>${list.length}</b></h6><div class="kb-cards">` +
+      list.map((c) => card(c, col ? col.ch : id)).join('') + '</div>' +
+      (add ? `<button type="button" class="kb-add" data-ch="${esc(id)}">+ Add</button>` : '') +
       `<span class="kb-resize" title="Drag to resize (double-click resets)" aria-hidden="true"></span></section>`;
   };
   const bar = `<div class="kb-bar">` +
     (finished ? `<button type="button" class="kb-archive-all" title="Move every done and cancelled card under an Archive heading in the note">Archive finished (${finished})</button>` : '') +
     (archived.length ? `<button type="button" class="kb-show-arch" aria-pressed="${showArch}">${showArch ? 'Hide' : 'Show'} archived (${archived.length})</button>` : '') +
     (Object.keys(widths).length ? `<button type="button" class="kb-reset-w" title="Back to equal column widths">Reset widths</button>` : '') + '</div>';
-  body.innerHTML = bar + '<div class="kb-board">' + KANBAN_COLS.map(([ch, name]) => {
-    const id = ch === ' ' ? 'todo' : ch;
-    return column(id, name, cards.filter((c) => c.ch === ch), { add: ch === ' ' || ch === '/' });
+  body.innerHTML = bar + '<div class="kb-board">' + cols.map((col) => {
+    const id = colId(col);
+    return column(id, col.name, cards.filter((c) => columnOf(c, cols) === col), { add: col.ch === ' ' || col.ch === '/', state: col.ch === ' ' ? 'todo' : col.ch, col });
   }).join('') + (showArch ? column('archived', 'Archived', archived) : '') + '</div>' +
     (all.length ? '' : `<p class="note">No checklist items in ${esc(basename(path))}${range ? ' under that heading' : ''} yet. Use + Add to start one.</p>`);
   body.querySelectorAll('input[data-progress]').forEach((x) => (x.indeterminate = true));
@@ -564,13 +567,13 @@ function kanbanInsert(text, range, line) {
 function openKbAdd(btn, refocus = false) {
   if (!btn) return;
   const board = btn.closest('.kanban');
-  const ch = btn.dataset.ch;
+  const ch = btn.dataset.ch; // the column's id
   // Reopened after the board re-rendered (a sync or another device changed the note): keep the draft.
   const draft = refocus && kbAdding?.key === board.dataset.key && kbAdding.ch === ch ? kbAdding : null;
   kbAdding = { key: board.dataset.key, ch, text: draft?.text || '', at: draft?.at ?? null };
   const box = document.createElement('div');
   box.className = 'kb-add-box';
-  box.innerHTML = `<textarea rows="2" placeholder="New ${ch === '/' ? 'in-progress ' : ''}item… (Enter adds, Esc closes)" aria-label="New item"></textarea>`;
+  box.innerHTML = `<textarea rows="2" placeholder="New item… (Enter adds, Esc closes)" aria-label="New item"></textarea>`;
   btn.replaceWith(box);
   const ta = box.firstElementChild;
   ta.value = kbAdding.text;
@@ -598,15 +601,22 @@ function openKbAdd(btn, refocus = false) {
       const ref = cards.at(-1) || kanbanCards(text, range).at(-1);
       const tag = ref && [...ref.body.matchAll(/(^|\s)#([\p{L}\p{N}_/-]+)/gu)].map((m) => m[2]).find((t) => tags.includes(normTag(t)));
       const has = tag && new RegExp(`(^|\\s)#${tag.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(\\s|$)`, 'i').test(title);
-      return kanbanInsert(text, range, `- [${ch}] ${title}${tag && !has ? ' #' + tag : ''}`).text;
+      // Added in an extra column (Review, say): it gets that column's tag, so it shows up there.
+      const cols = boardColumns(text), col = cols.find((c) => colId(c) === ch) || cols[0];
+      const body = retagBody(`${title}${tag && !has ? ' #' + tag : ''}`, col, cols);
+      return kanbanInsert(text, range, `- [${col.ch}] ${body}`).text;
     });
     ta.value = '';
   });
   ta.addEventListener('blur', () => setTimeout(() => { if (!box.contains(document.activeElement) && box.isConnected && !ta.value.trim()) close(); }, 150));
 }
-/** Change a card's state, and/or move it above another card, in the note. */
-function kanbanMove(path, line, ch, beforeLine = null) {
+/** Move a card to a column (its id: todo, /, x, -, tag:review) and/or above another card, in the note.
+ * The column sets its state, by the rules of a click, and its tag (extra columns). */
+function kanbanMove(path, line, to, beforeLine = null) {
   editBoard(path, (text) => {
+    const cols = boardColumns(text);
+    const col = to == null ? null : cols.find((c) => colId(c) === to);
+    const ch = col?.ch ?? null;
     let t = text, at = line;
     if (beforeLine != null && beforeLine !== line) {
       const cards = kanbanCards(t);
@@ -620,8 +630,17 @@ function kanbanMove(path, line, ch, beforeLine = null) {
         at = dest;
       }
     }
+    // The tag first (same line, same length of note), then the state, which may move it under Complete.
+    if (col) {
+      const lines = t.split('\n'), m = lines[at]?.match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?)(.*)$/);
+      if (m) { const body = retagBody(m[2], col, cols); if (body !== m[2]) { lines[at] = m[1] + body; t = lines.join('\n'); } }
+    }
     const cur = t.split('\n')[at]?.match(KB_ITEM)?.[2];
-    if (ch != null && cur != null && (cur === 'X' ? 'x' : cur) !== ch) t = changeTask(t, at, ch);
+    if (ch != null && cur != null && (cur === 'X' ? 'x' : cur) !== ch) {
+      const next = changeTask(t, at, ch);
+      if (next === t) return text; // refused (open sub-items): leave its tag alone too
+      t = next;
+    }
     return t;
   });
 }
@@ -659,7 +678,7 @@ el.preview.addEventListener('dragover', (e) => {
   el.preview.querySelectorAll('.kb-over, .kb-before').forEach((x) => x.classList.remove('kb-over', 'kb-before'));
   col.classList.add('kb-over');
   const over = e.target.closest('.kb-card');
-  if (over && ['todo', '/'].includes(col.dataset.ch)) over.classList.add('kb-before');
+  if (over && ['todo', '/'].includes(col.dataset.state)) over.classList.add('kb-before');
 });
 el.preview.addEventListener('drop', (e) => {
   const col = e.target.closest?.('.kb-col');
@@ -676,9 +695,8 @@ el.preview.addEventListener('drop', (e) => {
     });
     return;
   }
-  const ch = col.dataset.ch === 'todo' ? ' ' : col.dataset.ch;
   const over = e.target.closest('.kb-card');
-  kanbanMove(path, line, ch, over && (ch === ' ' || ch === '/') ? +over.dataset.line : null);
+  kanbanMove(path, line, col.dataset.ch, over && ['todo', '/'].includes(col.dataset.state) ? +over.dataset.line : null);
 });
 const isArchivedLine = (text, line) => kanbanCards(text).some((c) => c.line === line && c.archived);
 el.preview.addEventListener('click', (e) => {
@@ -687,6 +705,8 @@ el.preview.addEventListener('click', (e) => {
   if (!board) return;
   const range = board.dataset.from != null ? { from: +board.dataset.from, to: +board.dataset.to } : null;
   if (sub) { e.preventDefault(); e.stopPropagation(); editBoard(board.dataset.path, (t) => toggleTask(t, +sub.dataset.line)); return; }
+  const colBtn = e.target.closest('button.kb-col-name');
+  if (colBtn) { e.preventDefault(); e.stopPropagation(); columnMenu(board, colBtn.closest('.kb-col').dataset.ch, colBtn); return; }
   const btn = e.target.closest('.kb-add, .kb-archive-all, .kb-show-arch, .kb-reset-w');
   if (btn) {
     e.preventDefault(); e.stopPropagation();
@@ -706,11 +726,121 @@ el.preview.addEventListener('click', (e) => {
   if (!e.target.closest('.kb-sub, .kb-tag, .kb-resize, a, input')) { e.preventDefault(); openCardEditor(path, line); }
 }, true);
 
+// ---- a board's columns (click a column's name): rename, colour, add one after it, move, remove.
+// They're kept in the board note's frontmatter (kanban-columns:, see shared/kanban.js), so every
+// device and every embed of that note shows the same columns.
+function saveColumns(path, fn) {
+  return editBoard(path, (text) => {
+    const cols = fn(boardColumns(text));
+    if (!cols) return text;
+    const fm = parseFrontmatter(text);
+    const entries = fm.entries.filter((e) => e.key?.toLowerCase() !== COLUMNS_KEY);
+    // Back to the four plain columns: no need to keep the list.
+    if (cols.map(formatColumn).join('\n') !== boardColumns('').map(formatColumn).join('\n')) entries.push({ key: COLUMNS_KEY, kind: 'list', value: cols.map(formatColumn), indent: '  ' });
+    return writeFrontmatter(fm.body, entries);
+  });
+}
+async function columnMenu(board, id, anchor) {
+  const path = board.dataset.path;
+  let text;
+  try { text = S.mode === 'note' && path === S.path ? el.editor.value : (await api('GET', `/api/file?path=${enc(path)}`)).content; } catch (e) { return toast(e.message); }
+  const cols = boardColumns(text), i = cols.findIndex((c) => colId(c) === id);
+  if (i < 0) return;
+  const col = cols[i];
+  const move = (d) => saveColumns(path, (cs) => { const j = cs.findIndex((c) => colId(c) === id); if (j < 0 || !cs[j + d]) return null; [cs[j], cs[j + d]] = [cs[j + d], cs[j]]; return cs; });
+  showMenu(anchor, [
+    { label: 'Rename or colour…', run: () => editColumn(path, col) },
+    { label: 'Add a column after this…', run: () => editColumn(path, null, id) },
+    ...(i > 0 ? [{ label: 'Move left', run: () => move(-1) }] : []),
+    ...(i < cols.length - 1 ? [{ label: 'Move right', run: () => move(1) }] : []),
+    ...(col.tag ? [{ label: 'Remove column', danger: true, run: async () => {
+      const n = kanbanCards(text).filter((c) => !c.archived && columnOf(c, cols) === col).length;
+      if (n && !(await confirmDlg(`Remove “${col.name}”? Its ${n} card${n > 1 ? 's' : ''} move to ${cols.find((c) => !c.tag && c.ch === col.ch).name} (they keep the #${col.tag} tag).`, { ok: 'Remove', danger: true }))) return;
+      saveColumns(path, (cs) => cs.filter((c) => colId(c) !== id));
+    } }] : []),
+    ...(hasCustomColumns(text) ? [{ label: 'Reset all columns', danger: true, run: () => saveColumns(path, () => boardColumns('')) }] : []),
+  ]);
+}
+/** The column dialog: edit `col`, or (col null) add a new column after the one with id `after`. */
+function editColumn(path, col, after = null) {
+  const dlg = $('#dlg-kbcol');
+  const adding = !col;
+  $('#kbcol-h').textContent = adding ? 'Add a column' : `Column “${col.name}”`;
+  $('#kbcol-name').value = col?.name || '';
+  $('#kbcol-state').value = col ? STATE_COL[col.ch] : 'doing';
+  $('#kbcol-state').disabled = !adding;
+  $('#kbcol-tag').value = col?.tag || '';
+  $('#kbcol-tag').disabled = !adding;
+  $('#kbcol-tag-row').hidden = !adding && !col.tag;
+  $('#kbcol-msg').textContent = '';
+  evSwatches($('#kbcol-color'), col?.color || '');
+  let tagTouched = false;
+  $('#kbcol-tag').oninput = () => { tagTouched = true; };
+  $('#kbcol-name').oninput = () => { if (adding && !tagTouched) $('#kbcol-tag').value = $('#kbcol-name').value.trim().toLowerCase().replace(/[^\p{L}\p{N}_/-]+/gu, '-').replace(/^-+|-+$/g, ''); };
+  $('#kbcol-form').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('#kbcol-name').value.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+    const tag = normTag($('#kbcol-tag').value).replace(/^#/, '');
+    const color = $('#kbcol-color').dataset.value || null;
+    if (!name) { $('#kbcol-msg').textContent = 'Give it a name'; return; }
+    if (adding && !/^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*$/u.test(tag)) { $('#kbcol-msg').textContent = 'Its tag needs a letter, and no spaces: cards in this column get #tag'; return; }
+    let clash = false;
+    saveColumns(path, (cs) => {
+      if (adding) {
+        const ch = { todo: ' ', doing: '/', done: 'x', cancelled: '-' }[$('#kbcol-state').value];
+        if (cs.some((c) => c.tag === tag && c.ch === ch)) { clash = true; return null; }
+        const j = cs.findIndex((c) => colId(c) === after);
+        cs.splice(j < 0 ? cs.length : j + 1, 0, { name, ch, tag, color });
+      } else {
+        const c = cs.find((x) => colId(x) === colId(col));
+        if (!c) return null;
+        Object.assign(c, { name, color });
+      }
+      return cs;
+    });
+    if (clash) { $('#kbcol-msg').textContent = `There's already a #${tag} column for that state`; return; }
+    dlg.close();
+  };
+  dlg.showModal();
+  $('#kbcol-name').focus();
+}
+
 // ---- a board card's editor: its name, description (the lines under it, its task description in
 // CalDAV) and due date/time, changed only on Save. Built with the same code sync uses, so tags,
 // priority, repeats and the ^id stay as they are.
 const cardEd = { path: null, line: null, orig: null, start: null };
-const cardFields = () => JSON.stringify([$('#card-title').value.trim(), normNotesUI($('#card-notes').value), $('#card-date').value, $('#card-time').value]);
+const cardFields = () => JSON.stringify([$('#card-title').value.trim(), normNotesUI($('#card-notes').value), $('#card-date').value, $('#card-time').value, $('#card-repeat').value, $('#card-repeat-text').value.trim(), $('#card-repeat-done').checked]);
+// Repeats: a few common rules in the menu, anything else as words in Custom (the same words a 🔁 in a
+// note takes), and "Count from when it's done" for rules that restart from the day you finish.
+const withoutWhenDone = (rule) => rule.split(';').filter((p) => p !== 'X-WHEN=DONE').join(';');
+/** The rule the Repeats fields describe: null for none, false if Custom isn't understood. */
+function cardRepeatRule() {
+  const pick = $('#card-repeat').value;
+  if (!pick) return null;
+  const words = pick === 'custom' ? $('#card-repeat-text').value.trim().replace(/^🔁\s*/u, '').replace(/\s+when done$/i, '') : pick;
+  if (!words) return false;
+  return parseRecurrence(words + ($('#card-repeat-done').checked ? ' when done' : '')) || false;
+}
+function renderCardRepeat() {
+  const pick = $('#card-repeat').value, rule = cardRepeatRule();
+  $('#card-repeat-custom').hidden = pick !== 'custom';
+  $('#card-repeat-done-row').hidden = !pick;
+  const hint = $('#card-repeat-hint');
+  hint.classList.toggle('err', rule === false && !!$('#card-repeat-text').value.trim());
+  hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#card-date').value ? '' : ' (with no due date, the first one is due when you finish it)'}`
+    : rule === false ? ($('#card-repeat-text').value.trim() ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day, every year on march 3' : '') : '';
+}
+for (const id of ['#card-repeat', '#card-repeat-text', '#card-repeat-done', '#card-date']) $(id).addEventListener('input', renderCardRepeat);
+function fillCardRepeat(rule) {
+  $('#card-repeat-done').checked = !!rule && rule.split(';').includes('X-WHEN=DONE');
+  $('#card-repeat-text').value = '';
+  if (!rule) { $('#card-repeat').value = ''; return renderCardRepeat(); }
+  const base = withoutWhenDone(rule);
+  const preset = [...$('#card-repeat').options].find((o) => o.value && o.value !== 'custom' && parseRecurrence(o.value) === base);
+  $('#card-repeat').value = preset ? preset.value : 'custom';
+  if (!preset) $('#card-repeat-text').value = describeRecurrence(base);
+  renderCardRepeat();
+}
 const normNotesUI = (t) => t.split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim()).join('\n');
 async function openCardEditor(path, line) {
   let text;
@@ -724,6 +854,7 @@ async function openCardEditor(path, line) {
   $('#card-notes').value = itemNotes(text.split('\n'), line).text;
   $('#card-date').value = date || '';
   $('#card-time').value = time || '';
+  fillCardRepeat(t.recur);
   $('#card-msg').textContent = '';
   cardEd.start = cardFields();
   $('#dlg-card').showModal();
@@ -742,13 +873,24 @@ $('#card-form').addEventListener('submit', async (e) => {
   const title = $('#card-title').value.replace(/\s+/g, ' ').trim(), date = $('#card-date').value, time = $('#card-time').value;
   if (!title) { $('#card-msg').textContent = 'Give it a name'; return; }
   if (time && !date) { $('#card-msg').textContent = 'Pick a day for that time, or clear the time'; return; }
+  const recur = cardRepeatRule();
+  if (recur === false) { $('#card-msg').textContent = 'Say how it repeats, or pick Doesn\'t repeat'; $('#card-repeat-text').focus(); return; }
   if (cardFields() === cardEd.start) { $('#dlg-card').close(); return; }
   let stale = false;
   await editBoard(cardEd.path, (text) => {
     const lines = text.split('\n');
     const t = lines[cardEd.line] === cardEd.orig && parseTasks(text, tagOpts()).find((x) => x.line === cardEd.line);
     if (!t) { stale = true; return text; }
-    const line = buildTaskLine(t, { ...taskModel(t), title, due: date ? (time ? `${date} ${time}` : date) : null });
+    // A new name rebuilds the line (as sync does); otherwise only the date and repeat change in place.
+    // Either way the priority stays as typed (🔺 and ⏬ have no model value of their own).
+    const due = date ? (time ? `${date} ${time}` : date) : null;
+    const m = lines[cardEd.line].match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?)(.*)$/);
+    const prio = m[2].match(/(?:^|\s)(🔺|⏫|🔼|🔽|⏬)(?=\s|$)/u)?.[1] || null;
+    let rest = title !== t.title ? buildTaskLine(t, { ...taskModel(t), title }).match(/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?(.*)$/)[1] : m[2];
+    if (prio) rest = setBodyField(rest, 'priority', prio);
+    if (due !== (t.due || null)) rest = setBodyField(rest, 'due', due && '📅 ' + due);
+    if ((recur || null) !== (t.recur || null)) rest = setBodyField(rest, 'recur', recur && '🔁 ' + describeRecurrence(recur));
+    const line = m[1] + rest;
     const nb = itemNotes(lines, cardEd.line);
     lines.splice(cardEd.line, nb.end - cardEd.line, line, ...notesLines(line, $('#card-notes').value));
     return lines.join('\n');
@@ -762,8 +904,9 @@ function cardMenu(card, anchor) {
   const board = card.closest('.kanban'), path = board.dataset.path, line = +card.dataset.line;
   const cur = card.closest('.kb-col').dataset.ch, st = card.dataset.st;
   const archived = card.hasAttribute('data-archived');
+  const others = [...board.querySelectorAll('.kb-col')].filter((c) => c.dataset.ch !== cur && c.dataset.ch !== 'archived');
   showMenu(anchor, [
-    ...KANBAN_COLS.filter(([ch]) => (ch === ' ' ? 'todo' : ch) !== cur).map(([ch, name]) => ({ label: `Move to ${name}`, run: () => kanbanMove(path, line, ch) })),
+    ...others.map((c) => ({ label: `Move to ${c.querySelector('.kb-col-name')?.textContent || c.getAttribute('aria-label')}`, run: () => kanbanMove(path, line, c.dataset.ch) })),
     ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
       : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
     { label: 'Open in its note', run: () => open(path, { line }) },
@@ -802,7 +945,7 @@ el.preview.addEventListener('pointerdown', (e) => {
   const x0 = e.clientX, w0 = col.getBoundingClientRect().width;
   grip.setPointerCapture(e.pointerId);
   board.classList.add('kb-resizing');
-  const move = (ev) => { col.style.flex = `0 0 ${Math.max(120, Math.min(900, w0 + ev.clientX - x0))}px`; };
+  const move = (ev) => { col.style.flex = `0 0 ${Math.max(120, Math.min(900, w0 + ev.clientX - x0))}px`; col.classList.add('kb-sized'); };
   const up = () => {
     grip.removeEventListener('pointermove', move);
     board.classList.remove('kb-resizing');
@@ -823,6 +966,7 @@ el.preview.addEventListener('dblclick', (e) => {
   delete widths[col.dataset.ch];
   if (Object.keys(widths).length) store.set(kbWidthKey(board.dataset.key), widths); else store.del(kbWidthKey(board.dataset.key));
   col.style.flex = '';
+  col.classList.remove('kb-sized');
 });
 el.preview.addEventListener('keydown', (e) => {
   const card = e.target.closest?.('.kb-card');
@@ -1838,21 +1982,26 @@ function holdNote() {
 }
 /** Let sync have the held note again; with `sync`, sync it soon (leaving the note, a click). */
 function releaseHold({ sync = true, keepalive = false, left = false } = {}) {
-  if (!S.hold) return;
+  if (!S.hold) return Promise.resolve();
   if (left) S.lastInputAt = 0; // you've left the note, so you're not typing in it: no need to wait for a pause
   const path = S.hold;
   S.hold = null;
   clearInterval(holdTimer);
   const body = JSON.stringify({ path, on: false });
-  if (keepalive) fetch('/api/hold', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
-  else api('POST', '/api/hold', { path, on: false }).catch(() => {});
+  const done = keepalive
+    ? fetch('/api/hold', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {})
+    : api('POST', '/api/hold', { path, on: false }).catch(() => {});
   if (sync) scheduleSync(800);
   renderSaveButtons();
+  return done;
 }
 async function saveAndSync() {
   if (S.mode !== 'note' || !S.path) return;
-  releaseHold({ sync: false });
+  // The release has to reach the server before the sync does, or the sync still sees the note as
+  // held, skips it and says everything is up to date (the new task got no id until the next sync).
+  const released = releaseHold({ sync: false });
   await flushSave();
+  await released;
   if (syncConfigured()) await runSync({ manual: true }); else toast('Saved');
 }
 /** The Save button beside "Saved …", and on a phone a floating one in the source view. Marked while
@@ -3434,6 +3583,7 @@ const KIND_HINT = { list: 'list', inline: 'list', raw: 'YAML, kept as written' }
 const BUILTIN_PROPS = [
   { key: 'tags', kind: 'inline', example: 'groceries, sync', hint: 'tags for the whole note; a section tag (sync) syncs every checklist in it' },
   { key: 'kanban', example: 'true', hint: 'true shows the note as a kanban board in the preview' },
+  { key: 'kanban-columns', kind: 'list', example: 'Review | doing | review | #c9a227', hint: "a board's columns, one per line: name | state (todo, doing, done, cancelled) | tag | colour; clicking a column's name on the board sets it" },
   { key: 'sort-tasks', example: 'due, priority', hint: 'keep checklist items sorted: due, priority, state, name' },
   { key: 'due-headers', example: 'today, tomorrow', hint: 'keep open tasks under due-date headings: overdue, today, tomorrow, week, later (=Heading renames)' },
 ];

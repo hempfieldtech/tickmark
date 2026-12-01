@@ -2,12 +2,14 @@
 // Signed in with a personal token (`Authorization: Bearer tm_…`), or with the app's own session.
 // Every endpoint takes and returns JSON; notes are named by their vault path in `?path=`.
 
-import { changeItem, insertInSection, localDate, TASK_LINE } from '../public/shared/tasks.js';
+import { changeItem, insertInSection, localDate, TASK_LINE, parseTaskBody, setBodyField, itemNotes, notesLines } from '../public/shared/tasks.js';
+import { parseRecurrence, describeRecurrence } from '../public/shared/recur.js';
 
 export const API_VERSION = 1;
-const STATES = { todo: ' ', doing: '/', done: 'x', cancelled: '-' };
+const STATES = Object.assign(Object.create(null), { todo: ' ', doing: '/', done: 'x', cancelled: '-' });
 const STATE_NAME = { ' ': 'todo', '/': 'doing', x: 'done', X: 'done', '-': 'cancelled' };
-const PRIORITIES = { highest: '🔺', high: '⏫', medium: '🔼', low: '🔽', lowest: '⏬' };
+// No prototype: a value like __proto__ or constructor must not look like a known one.
+const PRIORITIES = Object.assign(Object.create(null), { highest: '🔺', high: '⏫', medium: '🔼', low: '🔽', lowest: '⏬' });
 const DATE = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?$/;
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -30,11 +32,16 @@ function itemsOf(path, text) {
     const m = lines[i].match(TASK_LINE);
     if (!m) continue;
     const body = m[4] || '';
+    const t = parseTaskBody(body);
     out.push({
       path, line: i, indent: m[1].replace(/>\s*/g, '').length, state: STATE_NAME[m[3]], text: body.replace(/\s*\^[A-Za-z0-9-]+\s*$/, ''),
+      title: t.title.replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '$1').replace(/\s+/g, ' ').trim(), tags: t.tags,
       heading, blockId: body.match(/\^([A-Za-z0-9-]+)\s*$/)?.[1] || null,
       due: body.match(/(?:📅|due:)\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/u)?.[1] || null,
       priority: Object.entries(PRIORITIES).find(([, e]) => body.includes(e))?.[0] || null,
+      recur: t.recur ? describeRecurrence(t.recur) : null, rrule: t.recur || null,
+      doneDate: t.doneDate || null,
+      notes: itemNotes(lines, i).text || null,
     });
   }
   return out;
@@ -62,20 +69,40 @@ function buildItem(body) {
   const text = String(body.text ?? '').replace(/\s*\n\s*/g, ' ').trim();
   if (!text) throw bad('An item needs text');
   if (text.length > 2000) throw bad('That item is too long');
-  const ch = STATES[body.state || 'todo'];
+  const ch = STATES[String(body.state || 'todo')];
   if (ch === undefined) throw bad('state is todo, doing, done or cancelled');
   let line = `- [${ch}] ${text}`;
   if (body.priority != null) {
-    if (!PRIORITIES[body.priority]) throw bad('priority is highest, high, medium, low or lowest');
-    line += ' ' + PRIORITIES[body.priority];
+    if (!PRIORITIES[String(body.priority)]) throw bad('priority is highest, high, medium, low or lowest');
+    line += ' ' + PRIORITIES[String(body.priority)];
   }
-  if (body.due != null) {
-    if (!DATE.test(String(body.due))) throw bad('due is YYYY-MM-DD, or YYYY-MM-DD HH:MM');
-    line += ' 📅 ' + body.due;
-  }
+  if (body.recur != null && body.recur !== '') line += ' ' + recurToken(body.recur);
+  if (body.due != null && body.due !== '') line += ' ' + dueToken(body.due);
   if (ch === 'x') line += ' ✅ ' + localDate(new Date());
   return line;
 }
+
+// Field values → their tokens in the item's text (null or "" clears the field on PUT).
+const dueToken = (v) => {
+  if (!DATE.test(String(v))) throw bad('due is YYYY-MM-DD, or YYYY-MM-DD HH:MM');
+  return '📅 ' + v;
+};
+const priorityToken = (v) => {
+  if (!PRIORITIES[String(v)]) throw bad('priority is highest, high, medium, low or lowest');
+  return PRIORITIES[String(v)];
+};
+/** "every week on monday", "every 2 days when done", or an RRULE (FREQ=MONTHLY;BYMONTHDAY=1). */
+const recurToken = (v) => {
+  if (String(v).length > 300) throw bad('That repeat rule is too long');
+  const rule = parseRecurrence(String(v).replace(/^🔁\s*/u, ''));
+  if (!rule) throw bad('recur is a rule like "every day", "every 2 weeks on monday, friday", "every month on the last day", "every year on march 3", "every week when done" (also "until YYYY-MM-DD"), or an RRULE such as FREQ=WEEKLY;BYDAY=MO');
+  return '🔁 ' + describeRecurrence(rule);
+};
+const notesText = (v) => {
+  const t = String(v ?? '').replace(/\r\n?/g, '\n');
+  if (t.length > 20000) throw bad('Those notes are too long');
+  return t;
+};
 
 /** Put `line` in the text: under `heading` (added at the end if it's not there), or at the end. */
 function addLine(text, line, heading) {
@@ -144,7 +171,7 @@ export const ENDPOINTS = [
     params: { path: 'The note' },
     run: ({ ws, onTrash }, q) => { const p = needPath(q); ws.vault.trash(p); onTrash?.(p); return { ok: true, path: p }; } },
 
-  { method: 'GET', path: '/api/v1/tasks', scope: 'read', summary: 'Checklist items, filtered. Each has its note, line, state, text, heading, due date, priority and blockId (synced items).',
+  { method: 'GET', path: '/api/v1/tasks', scope: 'read', summary: 'Checklist items, filtered. Each has its note, line, state, text (as written) and title (without tags and fields), tags, heading, due date, priority, repeat rule (recur, and as rrule), done date, notes and blockId (synced items).',
     params: { path: 'Only this note', state: 'todo, doing, done or cancelled (comma-separated for several)', q: 'Text the item contains',
       due_before: 'Due on or before this date (YYYY-MM-DD)', due_after: 'Due on or after this date', limit: 'At most this many (default 500)' },
     run: ({ ws }, q) => {
@@ -174,20 +201,33 @@ export const ENDPOINTS = [
   { method: 'POST', path: '/api/v1/tasks', scope: 'write', summary: 'Add a checklist item to a note (made if needed), at the end or under a heading. Add #task (or your sync tag) to the text to sync it.',
     params: { path: 'The note' },
     body: { text: 'The item (required)', heading: 'Optional: under this heading (made if missing)', state: 'Optional: todo (default), doing, done, cancelled',
-      due: 'Optional: YYYY-MM-DD or YYYY-MM-DD HH:MM', priority: 'Optional: highest, high, medium, low, lowest' },
+      due: 'Optional: YYYY-MM-DD or YYYY-MM-DD HH:MM', priority: 'Optional: highest, high, medium, low, lowest',
+      recur: 'Optional: how it repeats, e.g. "every week on monday", "every month on the last day", "every 3 days when done", or an RRULE',
+      notes: 'Optional: notes under the item (they sync as the task\'s description)' },
     run: ({ ws }, q, b) => {
       const p = needPath(q);
       const line = buildItem(b);
+      const notes = b.notes != null ? notesLines(line, notesText(b.notes)) : [];
       let at = null;
-      ws.vault.modify(p, (cur) => { const r = addLine(cur, line, b.heading); at = r.line; return r.text; });
+      ws.vault.modify(p, (cur) => {
+        const r = addLine(cur, line, b.heading);
+        at = r.line;
+        if (!notes.length) return r.text;
+        const lines = r.text.split('\n');
+        lines.splice(at + 1, 0, ...notes);
+        return lines.join('\n');
+      });
       ws.scheduleExternalSync();
       return itemsOf(p, ws.vault.read(p).content).find((x) => x.line === at) || { path: p, line: at };
     } },
 
-  { method: 'PUT', path: '/api/v1/task', scope: 'write', summary: "Change an item: its state (as clicking it would: sub-items first, filed under Complete), and/or its text. Name it by blockId, line (+ expect), or match.",
+  { method: 'PUT', path: '/api/v1/task', scope: 'write', summary: "Change an item: its state (as clicking it would: sub-items first, filed under Complete), text, due date, priority, repeat rule or notes. Name it by blockId, line (+ expect), or match.",
     params: { path: 'The note' },
     body: { blockId: 'The item\'s ^id (synced items have one)', line: 'Or its line number (from GET /api/v1/tasks)', expect: 'With line: text it must still contain',
-      match: 'Or: text only that item contains', state: 'Optional: todo, doing, done, cancelled', text: 'Optional: new text (its due date, tags and id are kept unless you write them)' },
+      match: 'Or: text only that item contains', state: 'Optional: todo, doing, done, cancelled (done on a repeating item moves it to its next date)',
+      text: 'Optional: new text (its id is kept unless you write one; the fields below are applied after it)',
+      due: 'Optional: YYYY-MM-DD or YYYY-MM-DD HH:MM; null or "" removes it', priority: 'Optional: highest … lowest; null or "" removes it',
+      recur: 'Optional: how it repeats (as for adding); null or "" stops it repeating', notes: 'Optional: replaces its notes; "" removes them' },
     run: ({ ws }, q, b) => {
       const p = needPath(q);
       if (!ws.vault.exists(p)) throw bad('No such note', 404);
@@ -204,9 +244,25 @@ export const ENDPOINTS = [
           lines[it.line] = m[1] + t + keepId;
           text = lines.join('\n');
         }
+        // Fields: each one changes only its own token in the line.
+        const fields = [['due', dueToken], ['priority', priorityToken], ['recur', recurToken]].filter(([f]) => f in b);
+        if (fields.length) {
+          const lines = text.split('\n');
+          const m = lines[it.line].match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s?)(.*)$/);
+          let rest = m[2];
+          for (const [f, tok] of fields) rest = setBodyField(rest, f, b[f] == null || b[f] === '' ? null : tok(b[f]));
+          lines[it.line] = m[1] + rest;
+          text = lines.join('\n');
+        }
+        if ('notes' in b) {
+          const lines = text.split('\n');
+          const n = itemNotes(lines, it.line);
+          lines.splice(n.start, n.end - n.start, ...notesLines(lines[it.line], notesText(b.notes)));
+          text = lines.join('\n');
+        }
         let line = it.line;
         if (b.state != null) {
-          const ch = STATES[b.state];
+          const ch = STATES[String(b.state)];
           if (ch === undefined) throw bad('state is todo, doing, done or cancelled');
           const before = text;
           const r = changeItem(text, it.line, ch, { moveCompleted: ws.config.get().moveCompleted !== false });

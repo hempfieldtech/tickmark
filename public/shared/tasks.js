@@ -296,6 +296,29 @@ export function advanceRecurring(task, { doneDate, today }) {
   return { open, openLine: buildTaskLine(task, open) };
 }
 
+// ---- One field of an item, changed in place: the REST API sets or clears due, priority and
+// recurrence this way, so the rest of the line (other tags, a 🔺 that the model would store as ⏫,
+// the order things were typed in) stays exactly as it was.
+const FIELD_TOKEN = { due: DUE, priority: PRIORITY, recur: RECUR };
+const FIELD_ORDER = ['priority', 'recur', 'due'];
+/** `body` is the text after "[ ] "; `token` the new token ('📅 2026-12-01', '🔁 every week'), or null to remove it. */
+export function setBodyField(body, field, token) {
+  let s = String(body || '');
+  const re = FIELD_TOKEN[field];
+  if (!re) throw new Error(`Unknown field ${field}`);
+  while (re.test(s)) s = s.replace(re, ' ');
+  s = s.replace(/\s{2,}/g, ' ').trim();
+  if (!token) return s;
+  // New tokens go in front of the ✅ date and the ^id, and after the fields that come before them.
+  const tail = s.match(/(?:\s+✅\s*\d{4}-\d{2}-\d{2})?(?:\s+\^[A-Za-z0-9-]+)?\s*$/u);
+  let at = tail ? tail.index : s.length;
+  for (const later of FIELD_ORDER.slice(FIELD_ORDER.indexOf(field) + 1)) {
+    const m = s.slice(0, at).match(FIELD_TOKEN[later]);
+    if (m && m.index < at) at = m.index;
+  }
+  return `${s.slice(0, at).trimEnd()} ${token}${s.slice(at)}`.trim();
+}
+
 /** Toggle the checkbox on a given line of text. Returns the new text (or the same text if not a checkbox). */
 export function toggleLine(text, lineNo, { stampDone = true } = {}) {
   const lines = text.split('\n');

@@ -1129,6 +1129,30 @@ test('REST API: tokens, notes and checklist items', async (t) => {
       assert.equal((await a('GET', '/api/v1/search?q=report')).data[0].path, 'Work/Plan.md');
     });
 
+    await t.test('tasks: repeat rules, notes, and setting or clearing fields', async () => {
+      const add = await a('POST', '/api/v1/tasks?path=Home.md', { text: 'Water the plants #task', due: '2026-12-01', priority: 'highest', recur: 'every week on monday', notes: 'The big fern\nand the cactus' });
+      assert.equal(add.status, 200);
+      assert.equal(add.data.text, 'Water the plants #task 🔺 🔁 every week on Monday 📅 2026-12-01');
+      assert.deepEqual([add.data.title, add.data.tags, add.data.recur, add.data.rrule, add.data.notes], ['Water the plants', ['task'], 'every week on Monday', 'FREQ=WEEKLY;BYDAY=MO', 'The big fern\nand the cactus']);
+      assert.equal((await a('POST', '/api/v1/tasks?path=Home.md', { text: 'x', recur: 'now and then' })).status, 400);
+      assert.equal((await a('POST', '/api/v1/tasks?path=Home.md', { text: 'Bins', recur: 'FREQ=WEEKLY;BYDAY=TH' })).data.recur, 'every week on Thursday');
+      // Each field changes only its own part of the line; 🔺 stays 🔺.
+      let r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: 'every 2 weeks', due: '2026-12-07' });
+      assert.equal(r.data.text, 'Water the plants #task 🔺 🔁 every 2 weeks 📅 2026-12-07');
+      r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: null, priority: '', notes: 'Only the fern' });
+      assert.equal(r.data.text, 'Water the plants #task 📅 2026-12-07');
+      assert.equal(r.data.notes, 'Only the fern');
+      assert.equal((await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', due: 'tomorrow' })).status, 400);
+      for (const bad of [{ priority: '__proto__' }, { priority: 'constructor' }, { state: '__proto__' }, { state: 'toString' }, { recur: 'every '.repeat(80) }]) {
+        assert.equal((await a('POST', '/api/v1/tasks?path=Home.md', { text: 'nope', ...bad })).status, 400, JSON.stringify(bad));
+      }
+      // Done on a repeating item moves it on to its next date, like a click.
+      await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: 'every week', notes: '' });
+      r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', state: 'done' });
+      assert.deepEqual([r.data.state, r.data.due, r.data.notes], ['todo', '2026-12-14', null]);
+      assert.equal((await a('GET', '/api/v1/note?path=Home.md')).data.content, '- [ ] Water the plants #task 🔁 every week 📅 2026-12-14\n- [ ] Bins 🔁 every week on Thursday\n');
+    });
+
     await t.test('a read-only token can read but not write', async () => {
       assert.equal((await ro('GET', '/api/v1/tasks')).status, 200);
       assert.equal((await ro('POST', '/api/v1/tasks?path=X.md', { text: 'nope' })).status, 403);
