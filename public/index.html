@@ -746,6 +746,9 @@
       <label>Name <input id="card-title" autocomplete="off" spellcheck="true"></label>
       <label>Description <span class="note">(the lines under the item; your task app shows them as its description)</span>
         <textarea id="card-notes" rows="4" spellcheck="true"></textarea></label>
+      <label>State <select id="card-state">
+        <option value=" ">To do</option><option value="/">In progress</option><option value="x">Done</option><option value="-">Cancelled</option>
+      </select></label>
       <div class="row card-due">
         <label>Due <input id="card-date" type="date"></label>
         <label><span>Time <span class="note">(optional)</span></span> <input id="card-time" type="time"></label>
