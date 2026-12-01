@@ -702,6 +702,37 @@ test('update check: the highest version tag on GitHub, at most every 12 hours, a
   assert.equal(off.status().enabled, false);
 });
 
+test('update check on the :dev image: commits on develop since this build', async () => {
+  const sha = 'abc1234def5678abc1234def5678abc1234def56';
+  const urls = [];
+  let reply = { ahead_by: 2, commits: [{ sha: '1111111aaaa' }, { sha: '2222222bbbb' }] };
+  const fetchFn = async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => reply }; };
+  const env = { TICKMARK_CHANNEL: 'dev', TICKMARK_COMMIT: sha };
+  const u = updateCheck({ current: '0.28.0', env, fetchFn, now: () => 0 });
+  await u.refresh();
+  assert.equal(urls[0], `https://api.github.com/repos/hempfieldtech/tickmark/compare/${sha}...develop`);
+  let s = u.status();
+  assert.deepEqual([s.channel, s.commit, s.latest, s.behind, s.available], ['dev', 'abc1234', '2222222', 2, true]);
+  reply = { ahead_by: 0, commits: [] };
+  const same = updateCheck({ current: '0.28.0', env, fetchFn, now: () => 0 });
+  await same.refresh(); s = same.status();
+  assert.deepEqual([s.latest, s.behind, s.available], ['abc1234', 0, false], 'up to date with develop');
+  // a build GitHub doesn't know (made from local commits)
+  const lost = updateCheck({ current: '0.28.0', env, fetchFn: async () => ({ ok: false, status: 404, json: async () => ({}) }), now: () => 0 });
+  await lost.refresh();
+  assert.match(lost.status().error, /isn't on GitHub/);
+  // built without a commit: only where develop is
+  urls.length = 0; reply = { sha: '3333333cccc' };
+  const bare = updateCheck({ current: '0.28.0', env: { TICKMARK_CHANNEL: 'dev' }, fetchFn, now: () => 0 });
+  await bare.refresh(); s = bare.status();
+  assert.match(urls[0], /\/commits\/develop$/);
+  assert.deepEqual([s.commit, s.latest, s.available], [null, '3333333', false]);
+  // the stable image keeps checking release tags and says which channel it is
+  const stable = updateCheck({ current: '0.28.0', env: { TICKMARK_COMMIT: sha }, fetchFn: async () => ({ ok: true, json: async () => [{ name: 'v0.28.0' }] }), now: () => 0 });
+  await stable.refresh();
+  assert.deepEqual([stable.status().channel, stable.status().available, 'commit' in stable.status()], ['stable', false, false]);
+});
+
 test('kanban columns: renamed, coloured and extra (state + tag) columns from the frontmatter', async () => {
   const k = await import('../public/shared/kanban.js');
   const { setBodyField } = await import('../public/shared/tasks.js');

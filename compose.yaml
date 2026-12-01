@@ -1,6 +1,12 @@
 services:
   tickmark:
-    build: .
+    build:
+      context: .
+      # Set when building from a develop checkout, e.g.
+      #   TICKMARK_CHANNEL=dev TICKMARK_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+      args:
+        TICKMARK_CHANNEL: ${TICKMARK_CHANNEL:-stable}
+        TICKMARK_COMMIT: ${TICKMARK_COMMIT:-}
     image: tickmark:latest
     container_name: tickmark
     restart: unless-stopped
