@@ -181,6 +181,8 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width
 #sel-bar .icon-btn:disabled { opacity: .4; pointer-events: none; }
 #sel-bar .sel-trash:hover { color: var(--danger); }
 .t-row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.t-row .t-offline { font-size: 11px; color: var(--warn); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; flex: none; opacity: .85; }
+.t-row.offline .name { font-style: italic; }
 .t-row .chev { width: 14px; height: 14px; color: var(--muted); transition: transform .12s; }
 .t-row.open .chev { transform: rotate(90deg); }
 .t-row .t-more { opacity: 0; width: 24px; height: 24px; }
