@@ -673,7 +673,9 @@ test('note history: versions, differences and restore (git)', async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     await c.call('POST', '/api/file', { path: 'Diary.md', content: 'one\ntwo\nthree\n' });
-    await wait(400);
+    // Wait for the first version to be saved (100 ms after the write, slower on a busy CI machine);
+    // otherwise both edits land in one version.
+    for (let i = 0; i < 50 && !(await c.call('GET', '/api/history?path=Diary.md')).data.versions?.length; i++) await wait(100);
     await c.call('PUT', '/api/file?path=Diary.md', { content: 'one\n2\nthree\nfour\n' });
     fs.mkdirSync(path.join(dir, 'vault', '.trash'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'vault', '.trash', 'Old.md'), 'trashed');
