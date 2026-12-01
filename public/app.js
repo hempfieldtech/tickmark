@@ -2382,6 +2382,7 @@ function openSettings(sec) {
   form.clientSyncMinutes.value = c.clientSyncMinutes ?? 5;
   form.moveCompleted.checked = c.moveCompleted !== false;
   form.serverSyncMinutes.value = c.serverSyncMinutes ?? 0;
+  showClientSync();
   renderMe();
   // Settings opens on the first section in its list (About), unless a caller asks for a particular one.
   const first = [...setDlg.querySelectorAll('.set-nav [data-sec]')].map((b) => b.dataset.sec).find((x) => SECTIONS[x] && sectionVisible(x));
@@ -2390,6 +2391,9 @@ function openSettings(sec) {
   setDlg.querySelector('.set-nav .active')?.focus({ focusVisible: false });
 }
 $('#btn-settings').onclick = () => openSettings();
+// The app's own timer only runs while the server's background sync is off, so its field only shows then.
+function showClientSync() { $('#client-sync-label').hidden = Number(form.serverSyncMinutes.value) > 0; }
+form.serverSyncMinutes.addEventListener('input', showClientSync);
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
