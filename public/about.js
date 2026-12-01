@@ -24,6 +24,7 @@ export function initAbout(ctx) {
     if (!u.commit) return `develop is at ${u.latest}; this build doesn't know its commit (built without TICKMARK_COMMIT)`;
     return u.available ? `${plural(u.behind, 'newer commit')} on develop (now at ${u.latest})` : `Up to date with develop${when}`;
   }
+  const OFFLINE_NOTE = '<b>Tickmark is running offline.</b> Any changes to your notes are kept on this device and sync once the connection is back. Until then, About, Appearance and Editor work here; the rest of Settings needs the server.';
   function deviceRow() {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return ['This device', `${standalone ? 'Installed app' : 'Browser tab'} · ${navigator.serviceWorker?.controller ? 'works offline'
@@ -32,13 +33,17 @@ export function initAbout(ctx) {
   async function loadAbout() {
     const dl = $('#about-list');
     let a;
-    try { a = await api('GET', '/api/about'); } catch (e) {
+    let offlineAt = null; // offline: what the server said last time, kept on this device
+    try { a = await api('GET', '/api/about'); store.set('about', { a, at: Date.now() }); } catch (e) {
       if (!e.offline) { dl.innerHTML = `<dt class="note err">${esc(e.message)}</dt>`; return; }
-      // Offline: say so plainly, and still show what this device knows by itself.
-      $('#about-update').hidden = false;
-      $('#about-update').innerHTML = '<p><b>Tickmark is running offline.</b> Any changes to your notes are kept on this device and sync once the connection is back. The rest of Settings needs the server.</p>';
-      dl.innerHTML = [deviceRow(), ...recentReloads(), ['This app\'s build', BUILD]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
-      return;
+      const saved = store.get('about');
+      if (!saved?.a) { // never seen online on this device: only what it knows by itself
+        $('#about-update').hidden = false;
+        $('#about-update').innerHTML = `<p>${OFFLINE_NOTE}</p>`;
+        dl.innerHTML = [deviceRow(), ...recentReloads(), ['This app\'s build', BUILD]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+        return;
+      }
+      ({ a } = saved); offlineAt = saved.at;
     }
     const dur = (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
     const u = a.update, dev = u?.channel === 'dev';
@@ -47,7 +52,7 @@ export function initAbout(ctx) {
       ['Server build', a.build],
       ['This app\'s build', BUILD === 'dev' ? 'dev (not served by Tickmark)' : BUILD + (BUILD === a.build ? ' (up to date)' : ' (reload to update)')],
       ...(a.node ? [['Running on', a.os ? `Node.js ${a.node} · ${a.os} (${a.arch})${a.docker ? ' · Docker' : ''}` : `Node.js ${a.node}`],
-        ['Up since', `${new Date(a.startedAt).toLocaleString()} (${dur(a.uptime)})`]] : []),
+        ...(offlineAt ? [] : [['Up since', `${new Date(a.startedAt).toLocaleString()} (${dur(a.uptime)})`]])] : []),
       ['Sign-in', a.mode === 'demo' ? 'Off (demo: a private sandbox per visitor)' : a.mode === 'multi' ? `On${a.users != null ? `, ${plural(a.users, 'user')}` : ''}${a.sso ? ' · SSO' : ''}${a.passwordSignIn === false ? ' · no passwords' : ''}` : 'Off (single user)'],
       ['Public links', a.publicUrl ? 'Available' : 'Need a public URL (TICKMARK_PUBLIC_URL)'],
       ['Note history', a.history ? 'On (git)' : 'Off: git isn\'t installed on the server'],
@@ -59,6 +64,7 @@ export function initAbout(ctx) {
     ];
     // At the top: that this is the :dev image, and a newer version or newer develop commits, with how to get them.
     const notes = [];
+    if (offlineAt) notes.push(`${OFFLINE_NOTE} The server details below are as of ${esc(new Date(offlineAt).toLocaleString())}.`);
     if (dev) notes.push('<b>This server runs the :dev image</b>: the develop branch, the next release as it is being made, not a stable release.');
     if (u?.available) {
       const how = !isMulti() || isAdmin() ? 'To update a Docker install: <code>docker compose pull &amp;&amp; docker compose up -d</code>. ' : 'Whoever runs this server can update it. ';
@@ -71,7 +77,7 @@ export function initAbout(ctx) {
     $('#about-update').hidden = !notes.length;
     $('#about-update').innerHTML = notes.map((n) => `<p>${n}</p>`).join('');
     // Check now asks GitHub straight away (the server otherwise checks every 12 hours).
-    const checkBtn = a.update?.enabled ? ' <button type="button" class="link-btn" id="about-check">Check now</button>' : '';
+    const checkBtn = a.update?.enabled && !offlineAt ? ' <button type="button" class="link-btn" id="about-check">Check now</button>' : '';
     dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${k === 'Updates' ? checkBtn : ''}</dd>`).join('') +
       `<dt>Source</dt><dd><a href="https://github.com/hempfieldtech/tickmark" target="_blank" rel="noopener">github.com/hempfieldtech/tickmark</a></dd>`;
   }

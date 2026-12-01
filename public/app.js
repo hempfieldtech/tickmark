@@ -140,6 +140,8 @@ function setOffline(on) {
   S.offline = on;
   document.documentElement.classList.toggle('offline', on);
   renderSync(); updateSaveState();
+  if (document.getElementById('dlg-settings')?.open) showSection(S.settingsSection); // grey out (or bring back) the sections that need the server
+  if (!on && Object.keys(prefQueue).length) sendPrefs(); // theme or editor changes made offline
   if (!on) { flushPending(); if (syncConfigured() && S.booted) scheduleSync(1500); } // back: upload what waited, then sync
 }
 /** Is the server there? (/api/version always goes to the network, never to the saved copy.) */
@@ -2254,12 +2256,17 @@ function sectionVisible(sec) {
   return true;
 }
 
+// Offline, these work on the device alone (About shows what the server said last); the others need the server.
+const LOCAL_SECTIONS = new Set(['about', 'appearance', 'editor']);
 function showSection(sec) {
   if (!SECTIONS[sec] || !sectionVisible(sec)) sec = S.me?.demo ? 'appearance' : 'caldav';
+  if (S.offline && !LOCAL_SECTIONS.has(sec)) sec = 'about';
   S.settingsSection = sec;
   $('#set-title').textContent = SECTIONS[sec];
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
     b.hidden = !sectionVisible(b.dataset.sec);
+    b.disabled = !!S.offline && !LOCAL_SECTIONS.has(b.dataset.sec);
+    b.title = b.disabled ? 'Needs the server: Tickmark is running offline' : '';
     b.classList.toggle('active', b.dataset.sec === sec);
     b.setAttribute('aria-current', b.dataset.sec === sec ? 'page' : 'false');
   });
