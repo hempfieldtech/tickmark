@@ -128,6 +128,16 @@ window.tickmarkReload = (reason, go = () => location.reload()) => {
 // and new files in the offline cache, drop that cache and the service worker and reload, once.
 (() => {
   if (/^\/s\//.test(location.pathname) || !document.querySelector('meta[name="tickmark-build"]')) return;
+  const serverAnswers = async () => {
+    if (navigator.onLine === false) return false;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch('/api/version', { cache: 'no-store', signal: ctl.signal }); // the service worker leaves /api/version to the network
+      clearTimeout(t);
+      return r.status < 500; // any answer from Tickmark (even "sign in first"); a proxy says 502 when it's down
+    } catch { return false; }
+  };
   // Start over from the server: drop the offline copy (service worker and its caches) and load the
   // page with a fresh address, so nothing can answer it from an old cache. Once per two minutes.
   window.tickmarkHeal = async (force = false, reason = 'the app didn\'t start') => {
@@ -135,6 +145,10 @@ window.tickmarkReload = (reason, go = () => location.reload()) => {
     let last = 0;
     try { last = +sessionStorage.getItem(KEY) || 0; } catch {}
     if (!force && Date.now() - last < 120000) return false; // already tried just now: don't loop
+    // Only with the server answering: dropping the offline copy while it can't be reached (offline, away
+    // from home, VPN off) leaves nothing to load, so the reload ends on the browser's own error page, and
+    // every offline start after that fails too. Offline, the saved copy is the best there is.
+    if (!(await serverAnswers())) return false;
     try { sessionStorage.setItem(KEY, String(Date.now())); } catch {}
     try { for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister(); } catch {}
     try { for (const k of await caches.keys()) if (k.startsWith('tickmark-')) await caches.delete(k); } catch {}

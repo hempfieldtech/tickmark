@@ -18,6 +18,7 @@ tags it, which publishes `:latest` and the version tags.
 - **About explains "online only" on plain http.** Browsers only allow offline use over HTTPS, so a device using an `http://` address other than localhost is told why it can't work offline.
 - **Board view from the command palette.** Note: Show as board (or Show as text, on a board note) does what the note's ⋯ menu item does.
 - **Firefox opens the app when the server can't be reached.** With the phone online but the server out of reach (away from home, VPN off), Firefox showed its own "can't connect" page instead of the saved copy. The service worker no longer uses navigation preload, which made Firefox fail the whole page load there. A new browser check covers it in every engine.
+- **The offline copy survives a repair attempt while offline.** When the app thought its saved copy was broken (it didn't start, or its files came from two versions), it dropped that copy and reloaded even with the server out of reach, which ended on the browser's error page and left nothing to start offline next time. It now repairs only once the server answers.
 - **More of the app in its own files.** Accounts and sign-in, branding, the Trash, Deleted tasks and sync history, public links, templates, note history, Properties, Help and Keybindings, About and Tasks, the API page, attachments, the command palette and the file tree each moved out of `app.js` (now about half its size) into a file of their own. Nothing changes in use. A new browser check runs every command in the palette once.
 
 ## 0.27.0

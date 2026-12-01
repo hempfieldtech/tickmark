@@ -23,5 +23,10 @@ export default async function () {
     ok('the sidebar shows the saved notes', (await ev(`document.querySelector('#tree')?.innerText || ''`)).includes('Away'));
     await t.openNote('Away');
     ok('a note opened before opens again', (await ev(`document.querySelector('#editor')?.value || ''`)).includes('- [ ] pack'));
+    // A repair (the app's "didn't start" reload, or a build mismatch) must not drop the offline copy while
+    // the server can't be reached: the reload would end on the browser's error page, and so would every
+    // offline start after it.
+    ok('a repair while the server is gone does nothing', (await ev('window.tickmarkHeal(true, "test")')) === false);
+    ok('the offline copy is still there after that', await ev('navigator.serviceWorker.getRegistrations().then((r) => r.length > 0)'));
   } finally { await t.close(); await br.stop(); if (!stopped) await srv.stop(); }
 }
