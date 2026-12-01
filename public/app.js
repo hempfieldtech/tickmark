@@ -177,15 +177,32 @@ document.addEventListener('pointerdown', (e) => { if (!el.menu.hidden && !el.men
  * for the action button, false for Cancel or Esc. `ok` names the action ("Delete", "Sign out");
  * `danger` makes it red. Opens on top of any open dialog.
  */
-function confirmDlg(text, { ok = 'OK', danger = false } = {}) {
-  const dlg = $('#dlg-confirm'), btn = $('#confirm-ok');
+function confirmDlg(text, { ok = 'OK', danger = false, extra = null, cancel = 'Cancel' } = {}) {
+  const dlg = $('#dlg-confirm'), btn = $('#confirm-ok'), ex = $('#confirm-extra');
   $('#confirm-text').textContent = text;
   btn.textContent = ok;
   btn.classList.toggle('danger', danger);
+  $('#confirm-cancel').textContent = cancel;
+  // A third choice (Save / Discard / Keep editing): resolves to 'extra' instead of true.
+  ex.hidden = !extra;
+  ex.textContent = extra || '';
   dlg.returnValue = '';
   dlg.showModal();
   btn.focus();
-  return new Promise((res) => { dlg.onclose = () => res(dlg.returnValue === 'ok'); });
+  return new Promise((res) => { dlg.onclose = () => res(dlg.returnValue === 'ok' ? true : dlg.returnValue === 'extra' ? 'extra' : false); });
+}
+/** Close `dlg` (by its cancel event, like Esc) on a click on the dimmed backdrop. Only when the press
+ *  started outside too, so dragging to select text and letting go outside keeps it open. */
+function closeOnBackdrop(dlg) {
+  let downOutside = false;
+  const outside = (e) => { const r = dlg.getBoundingClientRect(); return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+  dlg.addEventListener('click', (e) => {
+    if (!downOutside || !outside(e)) return;
+    downOutside = false;
+    if (dlg.requestClose) dlg.requestClose(); // fires cancel, so unsaved-change checks run
+    else if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close();
+  });
 }
 function ask(label, value = '') {
   const dlg = $('#dlg-prompt'), input = $('#prompt-input');
@@ -861,10 +878,16 @@ async function openCardEditor(path, line) {
   $('#card-title').focus();
 }
 async function closeCardEditor() {
-  if (cardFields() !== cardEd.start && !(await confirmDlg('Discard the changes to this item?', { ok: 'Discard', danger: true }))) return;
+  if (cardFields() !== cardEd.start) {
+    // Esc, Cancel or a click outside with changes pending: save them, throw them away, or keep editing.
+    const r = await confirmDlg('Save the changes to this item?', { ok: 'Save', extra: 'Discard', cancel: 'Keep editing' });
+    if (r === true) return $('#card-form').requestSubmit();
+    if (r !== 'extra') return;
+  }
   $('#dlg-card').close();
 }
 $('#dlg-card').addEventListener('cancel', (e) => { e.preventDefault(); closeCardEditor(); });
+closeOnBackdrop($('#dlg-card'));
 $('#dlg-card').querySelector('[data-close]').onclick = closeCardEditor;
 $('#card-clear-due').onclick = () => { $('#card-date').value = ''; $('#card-time').value = ''; };
 $('#card-open').onclick = () => { const { path, line } = cardEd; $('#dlg-card').close(); open(path, { line }); };
@@ -3390,17 +3413,8 @@ setDlg.querySelector('.set-nav').addEventListener('click', (e) => { if (e.target
 setDlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopPropagation(); setDrawer(false); } }, true);
 setDlg.addEventListener('cancel', (e) => { if (setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopImmediatePropagation(); setDrawer(false); } });
 setDlg.addEventListener('close', () => setDrawer(false));
-// A click outside Settings (on the dimmed backdrop) closes it, the way Esc does. Only when the press
-// started outside too, so dragging to select text and letting go outside doesn't close it.
-let setDownOutside = false;
-const outsideSet = (e) => { const r = setDlg.getBoundingClientRect(); return e.target === setDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
-setDlg.addEventListener('pointerdown', (e) => { setDownOutside = outsideSet(e); });
-setDlg.addEventListener('click', (e) => {
-  if (!setDownOutside || !outsideSet(e)) return;
-  setDownOutside = false;
-  if (setDlg.requestClose) setDlg.requestClose(); // fires cancel: the template editor's unsaved check
-  else if (setDlg.dispatchEvent(new Event('cancel', { cancelable: true }))) setDlg.close();
-});
+// A click outside Settings (on the dimmed backdrop) closes it, the way Esc does (the template editor's unsaved check runs).
+closeOnBackdrop(setDlg);
 setDlg.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showSection(g.dataset.goto); } });
 
 function openSettings(sec) {
