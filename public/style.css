@@ -922,9 +922,13 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .synclog .items .chg { display: block; color: var(--muted); font-size: 12.5px; }
 .account .row.end .btn[data-act="history"] { order: 0; }
 
-/* Phones: the bar under the note wraps; the share chip keeps to its row */
+/* Phones: the bar under the note wraps; the share chip keeps to its row. It wraps upwards (wrap-reverse
+   fills the bottom line first), so the word/character/line counts stay on the bottom row and the task
+   states move to the row above. On one line the order is unchanged. Not while the Vim prompt is open:
+   that takes a full row of its own at the bottom. */
 @media (max-width: 760px) {
   #wc-share { margin-left: 0; }
+  #word-count:not(:has(> #vim-prompt:not([hidden]))) { flex-wrap: wrap-reverse; }
   .line-numbers.view-edit #editor, .line-numbers.view-split #editor { padding-left: 52px; }
 }
 .view-read #vim-mode { display: none !important; }
