@@ -5,9 +5,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseTasks } from '../public/shared/tasks.js';
+import { parseTasks, localDate } from '../public/shared/tasks.js';
+import { detectCompletions, habitKey } from '../public/shared/habits.js';
+import { describeRecurrence } from '../public/shared/recur.js';
 import { sha } from './vault.js';
 
+// Notes in Templates/ are blueprints: their repeating items aren't habits (same rule as sync.js's isTemplate).
+const isTemplatePath = (p) => p.toLowerCase().startsWith('templates/');
 const WIKILINK = /\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]/g;
 
 export class Index {
@@ -33,6 +37,11 @@ export class Index {
       CREATE TABLE IF NOT EXISTS deleted_tasks (
         id INTEGER PRIMARY KEY, account TEXT, block_id TEXT, title TEXT, model TEXT, line TEXT, path TEXT,
         ics TEXT, href TEXT, source TEXT, deleted_at TEXT, section TEXT);
+      -- Habits: completions of repeating tasks (which leave no completed copy in the note), when each
+      -- repeating task was first seen, and the ones hidden from the tracker. Like sync_states, these
+      -- can't be rebuilt from the notes.
+      CREATE TABLE IF NOT EXISTS habit_log (key TEXT, occ TEXT, day TEXT, source TEXT, at TEXT, PRIMARY KEY (key, occ));
+      CREATE TABLE IF NOT EXISTS habit_seen (key TEXT PRIMARY KEY, first TEXT, hidden INTEGER DEFAULT 0);
     `);
     // Columns added after a table first shipped.
     for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section']]) {
@@ -63,7 +72,13 @@ export class Index {
     const title = path.basename(rel, '.md');
     const tasks = parseTasks(content, this.tagOpts);
     const lines = content.split('\n');
+    // Repeating tasks completed since the last version of this note (see shared/habits.js).
+    const today = this.today();
+    const before = prev ? this.db.prepare('SELECT raw FROM tasks WHERE path = ?').all(rel).flatMap((r) => parseTasks(r.raw || '', this.tagOpts)) : [];
+    const done = isTemplatePath(rel) ? [] : detectCompletions(before, tasks, rel, today);
     this.tx(() => {
+      for (const c of done) this.habitDone(c.key, c.occ, c.day, 'note');
+      if (!isTemplatePath(rel)) for (const t of tasks) if (t.recur && t.status !== 'cancelled') this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(habitKey(t, rel), today);
       this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title) VALUES (?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title);
       this.db.prepare('DELETE FROM fts WHERE path = ?').run(rel);
       this.db.prepare('INSERT INTO fts (path, title, body) VALUES (?, ?, ?)').run(rel, title, content);
@@ -79,6 +94,45 @@ export class Index {
       }
     });
     return true;
+  }
+
+  /** Today, as the server's local date (tests replace this). */
+  today() { return localDate(new Date()); }
+
+  /** Log a completion of a repeating task's occurrence `occ` on `day` (the first log of it wins). */
+  habitDone(key, occ, day, source = 'note') {
+    this.db.prepare('INSERT OR IGNORE INTO habit_log (key, occ, day, source, at) VALUES (?, ?, ?, ?, ?)').run(key, occ, day, source, new Date().toISOString());
+  }
+  /** Tick or untick a day by hand in the tracker. */
+  habitMark(key, day, done) {
+    if (done) this.habitDone(key, day, day, 'manual');
+    else this.db.prepare('DELETE FROM habit_log WHERE key = ? AND (day = ? OR occ = ?)').run(key, day, day);
+  }
+  habitHide(key, hidden) {
+    this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(key, this.today());
+    this.db.prepare('UPDATE habit_seen SET hidden = ? WHERE key = ?').run(hidden ? 1 : 0, key);
+  }
+  /** Every open repeating task with its completion log, for the tracker. */
+  habits() {
+    const rows = this.db.prepare("SELECT path, line, raw FROM tasks WHERE path NOT LIKE 'Templates/%' ORDER BY path COLLATE NOCASE, line").all();
+    const seen = new Map(this.db.prepare('SELECT key, first, hidden FROM habit_seen').all().map((r) => [r.key, r]));
+    const logStmt = this.db.prepare('SELECT occ, day, source FROM habit_log WHERE key = ? ORDER BY day');
+    const out = [], keys = new Set();
+    for (const r of rows) {
+      const [t] = parseTasks(r.raw || '', this.tagOpts);
+      if (!t?.recur || t.done || t.status === 'cancelled') continue;
+      const key = habitKey(t, r.path);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      const s = seen.get(key);
+      out.push({
+        key, path: r.path, line: r.line, raw: r.raw,
+        title: t.title.replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim(),
+        rule: t.recur, repeats: describeRecurrence(t.recur), due: t.due, priority: t.priority,
+        since: s?.first || null, hidden: !!s?.hidden, log: logStmt.all(key),
+      });
+    }
+    return out;
   }
 
   removeFile(rel) {

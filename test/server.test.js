@@ -1300,7 +1300,8 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
-    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false }, 'a new setup starts with every add-on off');
+    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false }, 'a new setup starts with every add-on off');
+    assert.equal((await c.call('GET', '/api/habits')).status, 404);
     // No public URL with a domain: public links (and, without sign-in, live collaboration) can't work yet.
     assert.match(cfg.featureNeeds.publicLinks, /public URL/);
     assert.match(cfg.featureNeeds.collab, /public links/);
@@ -1327,7 +1328,15 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
-    assert.ok(Object.values(f).every(Boolean), 'an upgrade takes nothing away');
+    assert.ok(Object.entries(f).every(([k, v]) => v === (k !== 'habits')), 'an upgrade takes nothing away (and adds nothing new)');
+  } finally { await srv.stop(); }
+  // A setup that already had switches gets a newer add-on (Habits) switched off.
+  const had = tmp();
+  fs.writeFileSync(path.join(had, 'config.json'), JSON.stringify({ accounts: [], features: { calendar: true, kanban: false } }));
+  srv = await startServer({ TICKMARK_DATA: had, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
+  try {
+    const f = (await client(srv.base).call('GET', '/api/config')).data.features;
+    assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['calendar']);
   } finally { await srv.stop(); }
   // Unset, a new setup starts with Calendar and Kanban.
   srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: undefined });
@@ -1462,5 +1471,47 @@ test('backups are off in the demo', async () => {
     await a.call('GET', '/api/auth/me');
     assert.equal((await a.call('GET', '/api/backup/notes')).status, 403);
     assert.equal((await a.call('GET', '/api/backup/server')).status, 403);
+  } finally { await srv.stop(); }
+});
+
+test('habits: checking a repeating task logs it, days can be ticked by hand, and habits can be hidden', async () => {
+  const data = tmp(), vault = tmp();
+  const srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault });
+  try {
+    const c = client(srv.base);
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const today = day(0);
+    const put = (content) => c.call('PUT', '/api/file?path=Daily.md', { content });
+    assert.equal((await put(`# Daily\n- [ ] Stretch 🔁 every day 📅 ${today}\n- [ ] Once 📅 ${today}\n`)).status, 200);
+    let r = (await c.call('GET', '/api/habits')).data;
+    assert.equal(r.today, today);
+    assert.equal(r.habits.length, 1, 'only repeating tasks are habits');
+    const h = r.habits[0];
+    assert.equal(h.title, 'Stretch');
+    assert.equal(h.repeats, 'every day');
+    assert.equal(h.since, today);
+    assert.deepEqual(h.log, []);
+    // Checking it in the app moves its date on by one: that's a completion.
+    await put(`# Daily\n- [ ] Stretch 🔁 every day 📅 ${day(1)}\n- [ ] Once 📅 ${today}\n`);
+    r = (await c.call('GET', '/api/habits')).data;
+    assert.deepEqual(r.habits[0].log.map((e) => [e.occ, e.day]), [[today, today]]);
+    // Moving the date further than one occurrence is a postponement, not a completion.
+    await put(`# Daily\n- [ ] Stretch 🔁 every day 📅 ${day(5)}\n- [ ] Once 📅 ${today}\n`);
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].log.length, 1);
+    // Ticked by hand, and unticked.
+    assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: day(-2), done: true })).status, 200);
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].log.length, 2);
+    await c.call('POST', '/api/habits/mark', { key: h.key, day: day(-2), done: false });
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].log.length, 1);
+    assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: day(1), done: true })).status, 400, 'not in the future');
+    assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: 'soon', done: true })).status, 400);
+    // Hidden, and back.
+    await c.call('POST', '/api/habits/hide', { key: h.key, hidden: true });
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, true);
+    await c.call('POST', '/api/habits/hide', { key: h.key, hidden: false });
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, false);
+    // Templates aren't habits.
+    await c.call('POST', '/api/file', { path: 'Templates/Routine.md', content: '- [ ] Floss 🔁 every day\n' });
+    assert.equal((await c.call('GET', '/api/habits')).data.habits.length, 1);
   } finally { await srv.stop(); }
 });

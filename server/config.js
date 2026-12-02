@@ -35,8 +35,10 @@ const DEFAULTS = {
 // Add-ons (Settings → Features): built-in features outside Tickmark's core (notes, CalDAV task sync,
 // sign-in) that each person can switch on or off. A new setup starts with Calendar and Kanban on and
 // the rest off (TICKMARK_FEATURES changes that); a setup saved before add-ons existed keeps all of
-// them on, so an upgrade takes nothing away.
-export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
+// them on, so an upgrade takes nothing away. An add-on that came later (Habits) starts off for setups
+// that already had switches: nobody's app changes under them.
+export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits'];
+const BEFORE_ADDONS = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
 const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
 const DEFAULT_FEATURES = 'calendar,kanban';
 /** What a new setup starts with: Calendar and Kanban, or TICKMARK_FEATURES ("all", "none", or names like "calendar,api"). */
@@ -140,7 +142,8 @@ export class Config {
     const existed = Object.keys(saved).length > 0;
     const m = migrate(saved);
     this.data = { ...DEFAULTS, ...m, accounts: (m.accounts || []).map((a) => ({ ...ACCOUNT_DEFAULTS, ...a })) };
-    this.data.features = cleanFeatures(existed ? allFeatures(true) : newSetupFeatures(), m.features || {});
+    const legacy = Object.fromEntries(BEFORE_ADDONS.map((f) => [f, true]));
+    this.data.features = cleanFeatures(existed ? (m.features ? {} : legacy) : newSetupFeatures(), m.features || {});
     for (const k of ['serverSyncMinutes', 'clientSyncMinutes']) this.data[k] = syncMinutes(this.data[k]); // older saves had no floor
     if (m !== saved || rewrite) this.write();
   }
