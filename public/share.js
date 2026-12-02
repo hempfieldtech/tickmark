@@ -7,6 +7,7 @@ import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
 import { lineCol, cursorsHTML } from './shared/caret.js';
 import { staticBoardHTML, sectionRange } from './shared/kanban.js';
+import { splitItemNotes } from './shared/item-notes.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (s) => document.querySelector(s);
@@ -143,6 +144,7 @@ function render(content, name) {
     if (m[1] === '-') { cb.checked = true; li.classList.add('cancelled-item'); } else cb.indeterminate = true;
     host.insertBefore(cb, host.firstChild);
   });
+  splitItemNotes($('#doc'));
   const lines = checkboxLines(content);
   $('#doc').querySelectorAll('input.pub-cb').forEach((cb, i) => {
     cb.dataset.line = lines[i] ?? '';
