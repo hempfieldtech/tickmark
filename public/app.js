@@ -520,6 +520,21 @@ function sectionOf(text, heading) {
   return start >= 0 ? { text: lines.slice(start).join('\n'), start } : null;
 }
 let embedSeq = 0;
+/**
+ * Another note changed on the server (a CalDAV sync, another device, another editor): if the open note
+ * shows it as an embed or board, drop its cached copy and redraw. `path` null: every embed (after time
+ * offline or in the background, when change notices may have been missed). Waits while a card or column
+ * is being dragged, so a redraw never pulls it out from under the pointer.
+ */
+function refreshEmbedsOf(path) {
+  if (path) embedCache.delete(path); else embedCache.clear();
+  if (S.mode !== 'note' || effectiveView() === 'edit') return;
+  const shown = [...el.preview.querySelectorAll('span.embed[data-path]')].some((b) => !path || b.dataset.path === path);
+  if (!shown) return;
+  clearTimeout(refreshEmbedsOf.later);
+  if (el.preview.querySelector('.dragging')) { refreshEmbedsOf.later = setTimeout(() => refreshEmbedsOf(path), 800); return; }
+  schedulePreview();
+}
 async function fillEmbeds(root, chain) {
   const path0 = S.path;
   for (const box of root.querySelectorAll('span.embed:not([data-done])')) {
@@ -531,6 +546,7 @@ async function fillEmbeds(root, chain) {
     const body = box.querySelector('.embed-body');
     body.dataset.scope = ++embedSeq; // its own CSS styles only this embed (see shared/html.js)
     if (!f) { box.classList.add('missing'); body.textContent = 'No such note yet.'; continue; }
+    box.dataset.path = f.path; // so a change to that note (a sync, another device) can redraw it: see refreshEmbedsOf
     if (chain.includes(f.path) || chain.length > 3) { body.textContent = chain.includes(f.path) ? 'Embeds itself, so it isn\'t shown here.' : 'Nested too deep to show.'; continue; }
     if (box.dataset.view === 'kanban' && feat('kanban')) {
       box.classList.add('kanban-embed');
@@ -2446,7 +2462,7 @@ form.addEventListener('submit', async (e) => {
 // been missed: the open note and the note list. A phone may also hand back a connection that looks open
 // but went dead in the background, so coming back after a while starts a fresh one.
 let liveEvents = null;
-function catchUp() { S.live = { ...S.live, caughtUpAt: Date.now() }; reloadIfClean(); scheduleTree(); }
+function catchUp() { S.live = { ...S.live, caughtUpAt: Date.now() }; reloadIfClean(); refreshEmbedsOf(null); scheduleTree(); }
 function connectEvents() {
   liveEvents?.close();
   const es = liveEvents = new EventSource(`/api/events?pid=${enc(PID)}`);
@@ -2454,7 +2470,8 @@ function connectEvents() {
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
     loadHabits(); // a note changed: maybe a habit was ticked there
-    if (d.path !== S.path || d.hash === S.hash) return;
+    if (d.path !== S.path) { refreshEmbedsOf(d.path); return; }
+    if (d.hash === S.hash) return;
     // Someone else changed the note. Collaborating: send our edits now, and the server's merge comes back.
     if (othersHere().length && el.editor.value !== S.base) flushSave();
     else reloadIfClean();
