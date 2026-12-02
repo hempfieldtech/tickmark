@@ -467,6 +467,8 @@ export class SyncEngine {
           // Completed elsewhere: a recurring todo moves on to its next date on both sides.
           if (m.done && m.recur && !L.model.done) {
             const a = advanceRecurring({ ...L.task, ...m }, { doneDate: R.doneDate || today, today });
+            // The habit tracker's log: that occurrence was done, on the day the task app says.
+            if (L.model.due) this.index.habitDone(bid, String(L.model.due).slice(0, 10), String(R.doneDate || today).slice(0, 10), 'sync');
             if (a) m = a.open;
           }
           let etag = R.etag;

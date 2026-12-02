@@ -143,8 +143,9 @@ Tickmark's core is always on: notes, checklists that sync both ways with your Ca
 | REST API | personal tokens and `/api/v1` |
 | Live collaboration | others' cursors when a note is open in more than one place, and guests editing through public links (off: editable links are read-only) |
 | Public links | sharing notes and folders at a public address (off: every link stops working) |
+| Habits | your repeating tasks as habits, with streaks (sidebar → Habits, see [Habits](#habits)) |
 
-An add-on that can't work on this server yet is greyed out with what it needs (Public links need `TICKMARK_PUBLIC_URL` with a domain; without sign-in, live collaboration needs them too), and becomes selectable once that's set up. Switching one off hides it, and the server refuses its endpoints too; what you made with it (themes, tokens, links, board notes) is kept for when it's back on. A new setup starts with Calendar and Kanban on and the rest off, unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. The demo has them all on.
+An add-on that can't work on this server yet is greyed out with what it needs (Public links need `TICKMARK_PUBLIC_URL` with a domain; without sign-in, live collaboration needs them too), and becomes selectable once that's set up. Switching one off hides it, and the server refuses its endpoints too; what you made with it (themes, tokens, links, board notes) is kept for when it's back on. A new setup starts with Calendar and Kanban on and the rest off, unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. An add-on added later (Habits) starts off on a setup that already has its switches, so nothing appears unasked. The demo has them all on.
 
 ## Update check
 
@@ -220,6 +221,17 @@ Checking it off moves its date on to the next one (`📅 2026-12-01`) and leaves
 | `FREQ=MONTHLY;BYDAY=-1FR` | any raw `RRULE`, e.g. one written by another app |
 
 A rule Tickmark doesn't understand stays in the task's text and isn't treated as recurring. "Every month" from the 31st lands on the last day of shorter months. Without a due date, the next one is set from the day you complete it. When a series ends (`until`, or a `COUNT` that runs out), the task simply stays completed.
+
+### Habits
+
+With the Habits add-on on (Settings → Features), **sidebar → Habits** shows every open repeating task as a habit card: its current streak, its best one, how many of its days in the last 30 it was done (for `every day` tasks, out of 30), and a grid of the last 15 weeks, one square per day, newest on the right.
+
+- **Done** checks the task in its note, exactly as clicking its checkbox does: it moves on to its next date. A task checked anywhere else counts too: in its note, on a board, in the Calendar, or in your task app (after the next sync).
+- **The grid**: filled squares are days it was done, red-tinted ones are days it was due and wasn't, outlined is today when it's due. Click a day to tick or untick it by hand, for a day it was done but never checked off.
+- **Streaks** count the task's own days: an `every weekday` habit isn't broken by a weekend, and doing it a day late (before the next one is due) still keeps that day. Today never breaks a streak until it's over. `… when done` tasks have no fixed days: their streak counts completions that come within one round of each other.
+- **⋯ → Hide from Habits** for repeating tasks that aren't habits (rent, say). **Hidden** at the top shows them again.
+
+Tickmark starts counting from the day it first sees a repeating task: days before that are left blank, never counted as missed. The log of completions is kept in the server's data folder (in `index.sqlite`, which backups include), since a repeating task leaves no completed copy in the note. Moving a repeating task's date on by exactly one step counts as doing it (that's what checking it does, and what task apps do); moving it further is a postponement. If a date change was counted by mistake, untick that day in the grid.
 
 On first sync each synced line gets a block id such as `^t3k9x2ab`. That id links the line to its todo, so you can move the line around or into another note. The preview hides the ids.
 

@@ -53,6 +53,9 @@
         <button id="btn-calendar" class="side-link" title="Your tasks by due date, across all notes (click again to close)">
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
           <span class="label">Calendar</span><span class="count" id="cal-count" title="Overdue"></span></button>
+        <button id="btn-habits" class="side-link" title="Your repeating tasks as habits: streaks and the days kept (click again to close)" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>
+          <span class="label">Habits</span></button>
         <button id="btn-trash" class="side-link" title="Notes and folders you moved to the trash">
           <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
           <span class="label">Trash</span><span class="count" id="trash-count"></span></button>
@@ -104,6 +107,14 @@
           <article id="preview" class="md"></article>
           <div id="backlinks"></div>
         </div>
+        <section id="habit-view" class="cal-view habit-view" hidden aria-labelledby="habit-title">
+          <header class="cal-head habit-head">
+            <h3 id="habit-title">Habits</h3>
+            <div class="habit-summary" id="habit-summary" aria-live="polite"></div>
+            <div class="cal-tools"><label class="check cal-done" id="habit-hidden-wrap" hidden><input type="checkbox" id="habit-show-hidden"> <span>Hidden</span></label></div>
+          </header>
+          <div class="habit-body"><div class="habit-grid" id="habit-grid"></div></div>
+        </section>
         <section id="cal-view" class="cal-view" hidden aria-labelledby="cal-title">
           <header class="cal-head">
             <div class="cal-nav">

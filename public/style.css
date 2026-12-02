@@ -1126,7 +1126,7 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 /* The Calendar fills the editor area (sidebar → Calendar, or ⋯ → Calendar… for one note). */
 .cal-view { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg); }
 .cal-view[hidden] { display: none; }
-#app.mode-calendar #topbar .seg, #app.mode-calendar #save-state { display: none; }
+#app.mode-calendar #topbar .seg, #app.mode-calendar #save-state, #app.mode-habits #topbar .seg, #app.mode-habits #save-state { display: none; }
 .side-link.active { background: var(--accent-soft); color: var(--accent); }
 .cal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .cal-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1226,3 +1226,60 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: none; }
 .touch-held { outline: 2px solid var(--accent); outline-offset: -2px; }
 .touch-ghost { position: fixed; z-index: 1000; margin: 0; pointer-events: none; opacity: .85; box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+
+/* ---- Habits (public/habits.js) */
+.habit-head h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the top bar already says Habits */
+.habit-summary { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.hb-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb-chip b { color: var(--text); }
+.hb-chip svg { width: 14px; height: 14px; flex: none; fill: var(--accent); stroke: none; }
+.hb-chip.all { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.hb-chip.all svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
+.habit-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.habit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; max-width: 1400px; margin: 0 auto; }
+.habit-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius, 10px); background: var(--panel); min-width: 0; }
+.habit-card.done-today { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.habit-card.is-hidden { opacity: .6; }
+.hb-top { display: flex; align-items: flex-start; gap: 6px; }
+.hb-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hb-title { color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.hb-title:hover { color: var(--accent); text-decoration: underline; }
+.hb-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb-more svg { fill: currentColor; stroke: none; }
+.hb-mid { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hb-streak { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.hb-streak svg { width: 26px; height: 26px; fill: var(--line); stroke: none; transition: fill .2s; }
+.hb-streak.warm svg { fill: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.hb-streak.hot svg { fill: var(--accent); }
+.hb-streak b { font-size: 26px; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.hb-streak span { font-size: 13px; }
+.hb-stats { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
+.hb-stats b { color: var(--text); }
+.hb-bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.hb-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.hb-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 3px; }
+.hb-cell { width: 100%; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--line) 55%, transparent); cursor: pointer; }
+.hb-cell.future { background: transparent; cursor: default; }
+.hb-cell.before { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.hb-cell.off { background: color-mix(in srgb, var(--line) 55%, transparent); }
+.hb-cell.missed { background: color-mix(in srgb, var(--danger) 28%, transparent); }
+.hb-cell.due { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hb-cell.done { background: var(--accent); }
+.hb-cell.today { outline: 1.5px solid var(--text); outline-offset: 1px; }
+.hb-cell:hover { filter: brightness(1.15); }
+.hb-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hb-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.hb-state { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+.hb-state svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.hb-state.ok { color: var(--accent); font-weight: 600; }
+.hb-state.now { color: var(--text); font-weight: 600; }
+.hb-state.late { color: var(--warn); font-weight: 600; }
+.habit-empty { grid-column: 1 / -1; max-width: 460px; margin: 40px auto; text-align: center; color: var(--muted); }
+.habit-empty h4 { color: var(--text); margin: 6px 0; font-size: 17px; }
+.hb-empty-icon svg { width: 44px; height: 44px; fill: var(--accent); opacity: .8; }
+@keyframes hb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.025); } 100% { transform: scale(1); } }
+@keyframes hb-bump { 0% { transform: scale(1); } 35% { transform: scale(1.35) rotate(-6deg); } 100% { transform: scale(1); } }
+.habit-card.pop { animation: hb-pop .45s ease-out; }
+.habit-card.pop .hb-streak svg, .habit-card.pop .hb-streak b { animation: hb-bump .55s ease-out; }
+@media (prefers-reduced-motion: reduce) { .habit-card.pop, .habit-card.pop .hb-streak svg, .habit-card.pop .hb-streak b { animation: none; } }
+@media (max-width: 700px) { .habit-body { padding: 10px; } .habit-grid { grid-template-columns: 1fr; } }

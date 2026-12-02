@@ -4,6 +4,12 @@ What changed in each release, newest first. Development happens on feature branc
 `develop` (published as the `:dev` image for testing); a release merges `develop` into `master` and
 tags it, which publishes `:latest` and the version tags.
 
+## Unreleased
+
+### Habits
+- **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit card with its streak, its best run, the days kept in the last 30, and a 15-week grid. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand in the grid, and habits that aren't habits can be hidden. The server keeps a log of completions, since a repeating task leaves no completed copy behind.
+- **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
+
 ## 0.28.0
 
 ### Offline

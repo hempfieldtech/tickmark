@@ -12,6 +12,7 @@ import { installFolds } from './editor-folds.js';
 import { SYNC_ICON } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
+import { initHabits } from './habits.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
 import { needsTouchDrag, initTouchDrag } from './touch-drag.js';
@@ -118,7 +119,7 @@ const S = {
   path: null, base: '', hash: null,
   saving: null, saveAgain: false,
   view: store.get('view', 'split'),
-  mode: 'empty', // empty | note | calendar
+  mode: 'empty', // empty | note | calendar | habits
   openFolders: new Set(store.get('openFolders', [])),
   sync: { state: 'idle' },
   lastSyncAt: 0,
@@ -1817,10 +1818,10 @@ $('#dlg-conflicts').querySelector('[data-close]').onclick = closeConflicts;
 $('#conflict-bar button').onclick = openConflicts;
 el.preview.addEventListener('click', (e) => { if (e.target.closest?.('.conflict-resolve')) { e.preventDefault(); openConflicts(); } });
 
-/** No note open (Vim's :q), also how the Calendar is left. */
+/** No note open (Vim's :q), also how the Calendar and Habits are left. */
 async function closeNote({ push = true } = {}) {
   if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); releaseHold({ left: true }); }
-  else if (S.mode !== 'calendar') return;
+  else if (S.mode !== 'calendar' && S.mode !== 'habits') return;
   S.path = null; S.mode = 'empty';
   el.title.value = ''; el.crumbs.textContent = '';
   if (push) history.pushState(null, '', location.pathname + location.search);
@@ -1867,8 +1868,9 @@ addEventListener('popstate', () => routeFromHash());
 function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === ':calendar') { if (feat('calendar')) openCalendar({ push: false }); }
+  else if (h === ':habits') { if (feat('habits')) openHabits({ push: false }); }
   else if (h) open(h, { push: false });
-  else if (S.mode === 'calendar') closeNote({ push: false }); // Back out of the Calendar
+  else if (S.mode === 'calendar' || S.mode === 'habits') closeNote({ push: false }); // Back out of the Calendar or Habits
 }
 
 // ---------------------------------------------------------------- views
@@ -1886,6 +1888,10 @@ function applyView() {
   el.app.classList.toggle('mode-calendar', S.mode === 'calendar');
   $('#btn-calendar').classList.toggle('active', S.mode === 'calendar');
   $('#btn-calendar').setAttribute('aria-pressed', S.mode === 'calendar');
+  $('#habit-view').hidden = S.mode !== 'habits';
+  el.app.classList.toggle('mode-habits', S.mode === 'habits');
+  $('#btn-habits').classList.toggle('active', S.mode === 'habits');
+  $('#btn-habits').setAttribute('aria-pressed', S.mode === 'habits');
   $('#btn-more').hidden = !note; // its menu is only about the open note
   if (S.hold && S.hold !== S.path) releaseHold({ left: true }); // left the note (the Calendar, say): it syncs now
   renderSaveButtons();
@@ -2211,6 +2217,7 @@ const setDlg = $('#dlg-settings');
 function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; } // off, or can't work here yet
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
+  ['habits', 'Habits', 'Your repeating tasks as habits: streaks, the days kept, and a grid of the last 15 weeks, in the sidebar.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
   ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
@@ -2240,6 +2247,8 @@ $('#features-list').addEventListener('change', async (e) => {
 function applyFeatures() {
   $('#btn-calendar').hidden = !feat('calendar');
   if (!feat('calendar') && S.mode === 'calendar') closeNote();
+  $('#btn-habits').hidden = !feat('habits');
+  if (!feat('habits') && S.mode === 'habits') closeNote();
   if (!feat('vim') && S.vim) { S.vim = false; vim.disable(); $('#vim-mode').hidden = true; } // the saved choice stays for when it's back
   else if (feat('vim') && !S.vim && S.config?.prefs?.vim) { S.vim = true; vim.enable(); }
   $('.css-card').hidden = !feat('themes');
@@ -2444,13 +2453,14 @@ function connectEvents() {
   let dropped = false;
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
+    loadHabits(); // a note changed: maybe a habit was ticked there
     if (d.path !== S.path || d.hash === S.hash) return;
     // Someone else changed the note. Collaborating: send our edits now, and the server's merge comes back.
     if (othersHere().length && el.editor.value !== S.base) flushSave();
     else reloadIfClean();
   });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
-  es.addEventListener('tree', () => scheduleTree());
+  es.addEventListener('tree', () => { scheduleTree(); loadHabits(); });
   // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
   es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
   es.addEventListener('prefs', (e) => { const p = JSON.parse(e.data); if (S.config) S.config.prefs = p; applyPrefs(p); });
@@ -2597,12 +2607,16 @@ const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_L
   atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });
+// public/habits.js
+const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc,
+  flushSave, mobile, open, renderPresence, renderTree, reportPresence, showMenu, sizeTitle, store, toast, toggleTask,
+  updateSaveState });
 // public/recovery.js
 const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trashedCount, updateTrashCount } = initRecovery({
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

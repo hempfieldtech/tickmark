@@ -457,6 +457,8 @@ test('recurring tasks', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, async (
     assert.deepEqual([w.model.done, w.model.due, w.model.recur], [false, '2026-12-01', 'FREQ=WEEKLY']);
     assert.match(w.ics, /DTSTART;VALUE=DATE:20261201/);
     assert.equal((await remote()).length, 2);
+    // Habits: that occurrence is logged as done.
+    assert.deepEqual(index.habits().find((h) => h.title === 'Water plants').log.map((e) => e.occ), ['2026-11-24']);
   });
 
   await t.test('completing it in another app moves it on', async () => {
@@ -467,6 +469,8 @@ test('recurring tasks', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, async (
     assert.match(read('Home.md'), /- \[ \] Pay rent #task 🔁 every month on the 1st 📅 2027-01-01 \^t\w+\n$/);
     const after = await byTitle('Pay rent');
     assert.deepEqual([after.model.done, after.model.due], [false, '2027-01-01']);
+    // Habits: logged for the occurrence it was, on the day the other app says, once.
+    assert.deepEqual(index.habits().find((h) => h.title === 'Pay rent').log.map((e) => [e.occ, e.day, e.source]), [['2026-12-01', '2026-12-02', 'sync']]);
   });
 
   await t.test('an app that completes one occurrence as an exception is understood', async () => {
@@ -475,6 +479,7 @@ test('recurring tasks', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, async (
     await client.put(w.url, ics, { etag: w.etag });
     await engine.run();
     assert.match(read('Home.md'), /- \[ \] Water plants #task 🔁 every week 📅 2026-12-08/);
+    assert.deepEqual(index.habits().find((h) => h.title === 'Water plants').log.map((e) => e.occ), ['2026-11-24', '2026-12-01']);
     const after = await byTitle('Water plants');
     assert.equal(after.model.due, '2026-12-08');
     assert.doesNotMatch(after.ics, /RECURRENCE-ID/, 'stale exception removed');

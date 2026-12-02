@@ -338,7 +338,7 @@ const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300, PUBLIC_STREAMS_P
 /** End the live pages of a link that was removed or changed, so they reconnect with what it allows now. */
 /** Is add-on `f` (Settings → Features, see config.js FEATURES) switched on for this workspace's owner? */
 const featureOn = (ws, f) => ws.config.get().features?.[f] !== false;
-const OFF_NAMES = { calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { habits: 'Habits', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -605,6 +605,22 @@ const routes = {
     return updateStatus();
   },
   'GET /api/tasks/all': ({ ws }) => ws.index.allTasks(),
+  // ---- habits: repeating tasks and how well they get done (public/habits.js)
+  'GET /api/habits': ({ ws }) => { needFeature(ws, 'habits'); return { today: ws.index.today(), habits: ws.index.habits() }; },
+  'POST /api/habits/mark': ({ ws }, q, body) => {
+    needFeature(ws, 'habits');
+    const key = String(body.key || ''), day = String(body.day || '');
+    if (!key || key.length > 2000 || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > ws.index.today()) throw Object.assign(new Error('Pick a day up to today'), { status: 400 });
+    ws.index.habitMark(key, day, body.done === true);
+    return { ok: true };
+  },
+  'POST /api/habits/hide': ({ ws }, q, body) => {
+    needFeature(ws, 'habits');
+    const key = String(body.key || '');
+    if (!key || key.length > 2000) throw Object.assign(new Error('Which habit?'), { status: 400 });
+    ws.index.habitHide(key, body.hidden === true);
+    return { ok: true };
+  },
   // ---- the README, for Help
   'GET /api/readme': () => {
     try { return { markdown: fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8') }; } catch { return { markdown: null }; }
