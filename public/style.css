@@ -374,6 +374,9 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .md ul:has(> li > .task-cb), .md ul:has(> li > p > .task-cb) { padding-left: .2em; }
 .md li ul:has(> li > .task-cb), .md li ul:has(> li > p > .task-cb) { padding-left: 1.6em; }
 .md li.done-item { color: var(--muted); }
+/* A task's notes (its description): own lines under the title, lined up with the text after the checkbox. */
+.md li .item-notes { margin: 0 0 2px calc(24px + .28em); color: var(--muted); font-size: .92em; white-space: pre-line; overflow-wrap: anywhere; }
+.md li > p + .item-notes { margin-top: -.6em; }
 .md li.done-item > .task-text { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .task-cb { appearance: none; width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -2px; border: 1.5px solid var(--muted); border-radius: 4px; cursor: pointer; display: inline-grid; place-content: center; background: var(--surface); }
 .task-cb:checked { background: var(--accent); border-color: var(--accent); }

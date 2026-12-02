@@ -30,6 +30,7 @@ import { initApiPanel } from './api-panel.js';
 import { initAttachments } from './attachments.js';
 import { initPalette } from './palette.js';
 import { initFileTree } from './file-tree.js';
+import { splitItemNotes } from './shared/item-notes.js';
 
 // ---------------------------------------------------------------- the right page for this code
 // The server stamps each module with the build it belongs to. If this app.js finds itself on a page
@@ -392,7 +393,7 @@ function drawStates(root) {
     const t = host.firstChild;
     const m = t?.nodeType === 3 && /^\[([/-])\]\s/.exec(t.textContent);
     if (!m) return;
-    t.textContent = t.textContent.slice(m[0].length);
+    t.textContent = ' ' + t.textContent.slice(m[0].length); // the space after the box, as [ ] items have
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.className = 'task-cb';
@@ -400,6 +401,7 @@ function drawStates(root) {
     if (m[1] === '-') cb.checked = true;
     host.insertBefore(cb, host.firstChild);
   });
+  splitItemNotes(root); // a task's notes go on their own lines under it
 }
 
 /** Markdown to clean HTML for a container matching `scope`. */
@@ -457,7 +459,7 @@ function renderPreview() {
       mark.title = 'Syncs with your CalDAV task list';
       mark.innerHTML = SYNC_ICON;
       if (cb.parentElement.tagName === 'P') cb.parentElement.append(mark);
-      else li?.insertBefore(mark, li.querySelector(':scope > ul, :scope > ol'));
+      else li?.insertBefore(mark, li.querySelector(':scope > .item-notes, :scope > ul, :scope > ol'));
     }
   });
   el.preview.querySelectorAll('a.wikilink').forEach((a) => { if (!a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)) a.classList.add('missing'); });
