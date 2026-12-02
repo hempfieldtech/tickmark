@@ -34,6 +34,14 @@ export default async function () {
       const stretch = `[...document.querySelectorAll('.habit-card')].find(c=>c.querySelector('.hb-title').textContent==='Stretch')`;
       ok('the streak counts the run before today', (await ev(`${stretch}.querySelector('.hb-streak b').textContent`)) === '3');
       ok('it says it is due today', /Due today/.test(await ev(`${stretch}.querySelector('.hb-state').textContent`)));
+      // A task-app tick only changes the date (the line stays put in the note): the order follows the date.
+      const order = () => ev(`[...document.querySelectorAll('.habit-card .hb-title')].map(a=>a.textContent).join(',')`);
+      ok('soonest due first', (await order()) === 'Stretch,Long walk', await order());
+      srv.write('Routine.md', srv.read('Routine.md').replace(`Stretch 🔁 every day 📅 ${T}`, `Stretch 🔁 every day 📅 ${day(5)}`));
+      await waitFor(async () => (await order()) === 'Long walk,Stretch', 8000).catch(() => {});
+      ok('a date changed outside the app reorders the cards', (await order()) === 'Long walk,Stretch', await order());
+      srv.write('Routine.md', srv.read('Routine.md').replace(`Stretch 🔁 every day 📅 ${day(5)}`, `Stretch 🔁 every day 📅 ${T}`));
+      await waitFor(async () => (await order()) === 'Stretch,Long walk', 8000).catch(() => {});
       ok('the summary counts what is due today', /Today 0 of 1/.test(await ev(`document.querySelector('#habit-summary').textContent`)));
       const walk0 = `[...document.querySelectorAll('.habit-card')].find(c=>c.querySelector('.hb-title').textContent==='Long walk')`;
       ok('a due time shows with the rule', /🔁 every week @ 07:15/.test(await ev(`${walk0}.querySelector('.hb-sub').textContent`)));
@@ -54,6 +62,7 @@ export default async function () {
       await waitFor(async () => (await ev(`${stretch}?.querySelector('.hb-streak b').textContent`)) === '4', 8000).catch(() => {});
       ok('the streak grew to 4', (await ev(`${stretch}.querySelector('.hb-streak b').textContent`)) === '4');
       ok('the card says done today', /Done today/.test(await ev(`${stretch}.querySelector('.hb-state').textContent`)));
+      ok('cards are in due order: Stretch (tomorrow) before Long walk (in 3 days)', (await ev(`[...document.querySelectorAll('.habit-card .hb-title')].map(a=>a.textContent).join(',')`)) === 'Stretch,Long walk');
       ok('no Done button once done', !(await ev(`!!${stretch}.querySelector('.hb-done')`)));
       ok('the summary says all done', /Today 1 of 1/.test(await ev(`document.querySelector('#habit-summary').textContent`)));
       await shot(t, 'habits-done');
