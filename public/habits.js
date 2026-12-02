@@ -102,7 +102,10 @@ export function initHabits(ctx) {
 
   function render() {
     const showHidden = $('#habit-show-hidden').checked;
-    const shown = hb.list.filter((h) => showHidden || !h.hidden);
+    // Soonest due first (a due time counts; undated last), so a card moves the same way after a tick
+    // here, in its note, on a board or in the task app: by its new date, not its place in the note.
+    const shown = hb.list.filter((h) => showHidden || !h.hidden)
+      .sort((a, b) => (a.due || '\uffff').localeCompare(b.due || '\uffff') || (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
     const hiddenN = hb.list.filter((h) => h.hidden).length;
     $('#habit-hidden-wrap').hidden = !hiddenN;
     $('#habit-hidden-wrap').querySelector('span').textContent = `Hidden (${hiddenN})`;
