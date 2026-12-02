@@ -10,6 +10,9 @@ tags it, which publishes `:latest` and the version tags.
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit card with its streak, its best run, the days kept in the last 30, and a 15-week grid. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand in the grid, and habits that aren't habits can be hidden. The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
+### Embeds
+- **Embedded notes and boards follow their note.** When a note shown as an embed (text or `|kanban`) changed on the server, from a CalDAV sync, another device or another editor, the note holding it kept showing the old copy until it was reopened. It now redraws as soon as the change arrives (after a drag in progress finishes), and catches up after time in the background.
+
 ## 0.28.0
 
 ### Offline
