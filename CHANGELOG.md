@@ -6,27 +6,40 @@ tags it, which publishes `:latest` and the version tags.
 
 ## 0.28.0
 
+### Offline
+- **One quiet indicator.** When the server can't be reached, the sync button and the bar under the note (phones too) say Offline in red, instead of a notice for every change kept on the device. Something that needs the server says so at most once a minute; when the server answers again the indicator clears and what waited uploads.
+- **Settings offline.** About, Appearance and Editor keep working: About shows what the server said last time, dated, and a theme or editor option changed offline is saved to your account once the server answers. The other sections are greyed out until then.
+- **Firefox opens the app when the server can't be reached** (phone online, server out of reach). Firefox showed its own "can't connect" page because of the service worker's navigation preload, which is no longer used.
+- **The offline copy survives a repair attempt while offline.** The app's self-repair (for a copy that didn't start, or mixed files from two versions) dropped the saved copy even with the server out of reach, leaving nothing to start offline. It now repairs only once the server answers.
+- **Notes stay current after time in the background.** Changes made while the live connection was down (a phone app in the background, Firefox for Android above all, or a server restart) were never shown. The app now catches up on the open note and the note list when the connection comes back, and starts a fresh connection when you return after a while.
+- **About explains "online only" on plain http**: browsers only allow offline use over HTTPS.
+
+### Phones and Firefox
+- **Drag with a finger in Firefox for Android**, which can't drag by touch itself: hold an item on a board, the Calendar or the sidebar for a moment, then move it. Dragging to the edge of a board scrolls it.
+- **Lists carry on with phone keyboards.** Enter in a list item starts the next one even when an Android keyboard sends Enter without a normal key press.
+- **The bar under the note wraps upwards on phones**: the word and character counts stay on the bottom row, the task states go on the row above.
+- **Side-by-side Settings fields line up** when one label wraps and its neighbour's doesn't.
+
+### Boards
 - **Card editor: State.** Set a card's state in its editor, by the same rules as clicking it.
-- **Card editor: Save doesn't lose your changes** when the note changed while the dialog was open (a sync, another device, even that line): only the fields you changed are put in, and the item is found again by its id or text.
-- **No white flash on reload** with a dark theme: each device remembers the theme's background and paints it before the stylesheet loads. The installed app's splash screen follows the theme too, and Settings → About lists the reloads the app did by itself, with why.
+- **Card editor: Save keeps everyone's changes** when the note changed while the dialog was open: only the fields you changed are put in, and the item is found again by its id or text.
 - **Drag board columns** by their heading to reorder them.
-- **Drag with a finger in Firefox for Android.** It can't drag anything by touch itself, so boards, the Calendar and the sidebar now do it there: hold an item for a moment, then move it. Dragging to the edge of a board scrolls it.
-- **Lists carry on with phone keyboards.** Enter in a list item starts the next one even when the keyboard sends Enter without a normal key press (Android keyboards often do, in Firefox above all).
-- Browser checks run in Firefox and WebKit (Safari's engine) as well as Chromium (`TICKMARK_ENGINE`, see `test/browser/README.md`), with new phone-size checks.
-- **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing.
-- **The `:dev` image follows `develop`.** Settings → About says the server runs the `:dev` image, not a stable release, and its update check counts the commits on `develop` since the image was built, with a link to what changed. Images now know their channel and commit (`TICKMARK_CHANNEL`, `TICKMARK_COMMIT`, set at build time).
-- **About explains "online only" on plain http.** Browsers only allow offline use over HTTPS, so a device using an `http://` address other than localhost is told why it can't work offline.
-- **Board view from the command palette.** Note: Show as board (or Show as text, on a board note) does what the note's ⋯ menu item does.
-- **Firefox opens the app when the server can't be reached.** With the phone online but the server out of reach (away from home, VPN off), Firefox showed its own "can't connect" page instead of the saved copy. The service worker no longer uses navigation preload, which made Firefox fail the whole page load there. A new browser check covers it in every engine.
-- **The offline copy survives a repair attempt while offline.** When the app thought its saved copy was broken (it didn't start, or its files came from two versions), it dropped that copy and reloaded even with the server out of reach, which ended on the browser's error page and left nothing to start offline next time. It now repairs only once the server answers.
-- **Offline is one quiet indicator.** When the server can't be reached, the sync button and the bottom bar (phones too) say Offline in red, instead of a notice for every change kept on the device. Something that needs the server says so at most once a minute, Settings → About explains that changes are kept on the device and sync once the connection is back, and when the server answers again the indicator clears and what waited uploads.
-- **Settings offline.** About, Appearance and Editor keep working: About shows the offline notice on top (beside the :dev notice) and what the server said last time, dated; a theme or editor option changed offline is saved to your account once the server answers. The sections that need the server are greyed out until then.
-- **Notes stay current after time in the background.** Changes made while the app's live connection was down (a phone app in the background, Firefox for Android above all, or a server restart) were never shown, since nothing is replayed when it reconnects. Now the app catches up on the open note and the note list whenever the connection comes back, and starts a fresh connection when you return after a while.
-- **Diagnostics are opt-in.** Settings → About → *Show diagnostics on this device* (off by default) shows *Reloaded itself* in a box that scrolls, plus the offline copy, edits waiting to upload, the live connection, storage and the browser, and *Copy diagnostics* for a bug report.
-- **Side-by-side fields line up.** In Settings on a wide phone, a field whose label fits on one line next to one that wraps grew taller; both now keep the same height and line up.
-- **The bar under the note wraps upwards on phones.** When it needs two rows, the word and character counts stay on the bottom row and the task states go on the row above.
-- README: **The two sync timers** explains server background sync and *Sync while open* (only one is ever in use).
-- **More of the app in its own files.** Accounts and sign-in, branding, the Trash, Deleted tasks and sync history, public links, templates, note history, Properties, Help and Keybindings, About and Tasks, the API page, attachments, the command palette and the file tree each moved out of `app.js` (now about half its size) into a file of their own. Nothing changes in use. A new browser check runs every command in the palette once.
+- **Board view from the command palette**: Note: Show as board, or Show as text on a board note.
+
+### Updates and the :dev image
+- **`:dev` image.** Pushes to `develop` publish `ghcr.io/…/tickmark:dev`, the next release, for testing. Settings → About says a server runs it, and its update check counts the commits on `develop` since the image was built, with a link to what changed (`TICKMARK_CHANNEL`, `TICKMARK_COMMIT`, set at build time).
+- **No white flash on reload** with a dark theme: each device remembers the theme's background and paints it before the stylesheet loads, and the installed app's splash screen follows the theme.
+
+### About and diagnostics
+- **Diagnostics, opt-in.** Settings → About → *Show diagnostics on this device* (off by default) shows when and why the app reloaded itself, the offline copy, edits waiting to upload, the live connection, storage and the browser; *Copy diagnostics* copies it all for a bug report.
+
+### Security
+- **Backups one at a time per person.** A second backup request while one is being made is refused, so nobody can tie up the server by starting many at once. Security pass: `Security test 0.28.0`.
+
+### Docs and code
+- README: **The two sync timers** (server background sync and *Sync while open*, only one ever in use), a new **Offline** section, diagnostics and dragging on phones.
+- **More of the app in its own files**: accounts and sign-in, branding, Trash, Deleted tasks and sync history, public links, templates, note history, Properties, Help and Keybindings, About and Tasks, the API page, attachments, the command palette and the file tree. `app.js` is about half its old size. Nothing changes in use.
+- Browser checks run in Firefox and WebKit (Safari's engine) as well as Chromium (`TICKMARK_ENGINE`, see `test/browser/README.md`), with new phone-size checks and one that runs every palette command.
 
 ## 0.27.0
 
