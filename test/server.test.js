@@ -1421,6 +1421,36 @@ test('backups: your notes for everyone, the whole server for admins, symlinks ne
   } finally { await srv.stop(); }
 });
 
+test('backups: one at a time per person', async () => {
+  const dir = tmp();
+  const data = path.join(dir, 'data'), vault = path.join(dir, 'vault');
+  addUser(data, 'alex', 'alex password', '--admin');
+  addUser(data, 'sam', 'sam password');
+  const srv = await startServer({ TICKMARK_DATA: data, TICKMARK_VAULT: vault });
+  const alex = client(srv.base), sam = client(srv.base);
+  await alex.call('POST', '/api/auth/login', { username: 'alex', password: 'alex password' });
+  await sam.call('POST', '/api/auth/login', { username: 'sam', password: 'sam password' });
+  const get = (c, url) => fetch(srv.base + url, { headers: { Cookie: [...c.jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+  try {
+    await alex.call('POST', '/api/file', { path: 'A.md', content: 'a' });
+    // Incompressible and bigger than the socket buffers, so an unread download stays in progress.
+    fs.writeFileSync(path.join(vault, 'alex', 'noise.bin'), crypto.randomBytes(48 * 1024 * 1024));
+    const first = await get(alex, '/api/backup/notes');
+    assert.equal(first.status, 200);
+    const second = await get(alex, '/api/backup/server');
+    assert.equal(second.status, 429, 'not while one is being made');
+    assert.match((await second.json()).error, /already being made/);
+    const other = await get(sam, '/api/backup/notes');
+    assert.equal(other.status, 200, 'someone else can');
+    await other.arrayBuffer();
+    await first.body.cancel();
+    let again;
+    for (let i = 0; i < 50; i++) { again = await get(alex, '/api/backup/notes'); if (again.status !== 429) break; await again.arrayBuffer(); await new Promise((r) => setTimeout(r, 100)); }
+    assert.equal(again.status, 200, 'again once the first stopped');
+    await again.arrayBuffer();
+  } finally { await srv.stop(); }
+});
+
 test('backups are off in the demo', async () => {
   const dir = tmp();
   const seed = path.join(dir, 'seed');

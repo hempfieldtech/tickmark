@@ -1063,6 +1063,7 @@ function publicAttachment(req, res, token, raw) {
   } catch (e) { json(res, e.status || 404, { error: e.status ? e.message : 'Not found' }); }
 }
 
+const backupsRunning = new Set(); // user names with a backup download in progress (see /api/backup)
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (!allowedHost(req)) {
@@ -1162,12 +1163,19 @@ const server = http.createServer(async (req, res) => {
     // everyone; the whole server (data folder and every vault) for admins, or the only user.
     if (key === 'GET /api/backup/notes' || key === 'GET /api/backup/server') {
       if (DEMO) return json(res, 403, { error: 'Backups aren\'t available in the demo' });
-      if (key === 'GET /api/backup/notes') {
-        const ws = wsOf();
-        return await sendZip(res, backupName('notes', user?.name), notesFiles({ vaultDir: ws.vault.root, dataDir: ws.dataDir }));
-      }
-      if (MULTI && !user.admin) return json(res, 403, { error: 'Only admins can download the server backup' });
-      return await sendZip(res, backupName('server'), serverFiles({ dataRoot: DATA, vaultRoot: VAULT, history: url.searchParams.get('history') === '1' }));
+      if (key === 'GET /api/backup/server' && MULTI && !user.admin) return json(res, 403, { error: 'Only admins can download the server backup' });
+      // One backup at a time per person: each one compresses a whole vault, so many at once would
+      // tie up the server for everyone.
+      const who = user?.name || '';
+      if (backupsRunning.has(who)) return json(res, 429, { error: 'A backup is already being made: wait for that download to finish' });
+      backupsRunning.add(who);
+      try {
+        if (key === 'GET /api/backup/notes') {
+          const ws = wsOf();
+          return await sendZip(res, backupName('notes', user?.name), notesFiles({ vaultDir: ws.vault.root, dataDir: ws.dataDir }));
+        }
+        return await sendZip(res, backupName('server'), serverFiles({ dataRoot: DATA, vaultRoot: VAULT, history: url.searchParams.get('history') === '1' }));
+      } finally { backupsRunning.delete(who); }
     }
     const handler = routes[key];
     if (!handler) return json(res, 404, { error: 'Unknown endpoint' });
