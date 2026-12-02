@@ -8,10 +8,14 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Habits
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit card with its streak, its best run, the days kept in the last 30, and a 15-week grid. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand in the grid, and habits that aren't habits can be hidden. The server keeps a log of completions, since a repeating task leaves no completed copy behind.
+- **A calmer habit card.** Name, rule and streak on one row, smaller day boxes, and the state, best run and kept rate on one line with a small Done button. Empty day boxes are coloured from the theme's text colour, so they show on every theme. A due time shows with the rule: "every day @ 15:30".
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
 ### Embeds
 - **Embedded notes and boards follow their note.** When a note shown as an embed (text or `|kanban`) changed on the server, from a CalDAV sync, another device or another editor, the note holding it kept showing the old copy until it was reopened. It now redraws as soon as the change arrives (after a drag in progress finishes), and catches up after time in the background.
+
+### Preview
+- **A task's notes go on their own lines.** Lines indented under a checklist item (its description in the task app) ran on after the item's title in the preview; they now sit under it, in embeds and public pages too.
 
 ## 0.28.0
 
