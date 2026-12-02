@@ -9,6 +9,7 @@ tags it, which publishes `:latest` and the version tags.
 ### Habits
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit card with its streak, its best run, the days kept in the last 30, and a 15-week grid. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand in the grid, and habits that aren't habits can be hidden. The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **A calmer habit card.** Name, rule and streak on one row, smaller day boxes, and the state, best run and kept rate on one line with a small Done button. Empty day boxes are coloured from the theme's text colour, so they show on every theme. A due time shows with the rule: "every day @ 15:30".
+- **Habit cards are in due-date order**, soonest first, so a card moves the same way whether it was ticked in Tickmark or in a task app.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
 ### Embeds
