@@ -81,21 +81,22 @@ export function initHabits(ctx) {
     }
     const rate = st.scheduled ? Math.round((st.kept / st.scheduled) * 100) : null;
     const hot = st.streak >= 3 ? ' hot' : st.streak ? ' warm' : '';
+    const time = /\d{2}:\d{2}/.exec(h.due?.slice(10) || '')?.[0];
+    const kept = rate == null ? '' : st.flexible
+      ? `<span title="Times done in the last 30 days">${st.kept} in 30 days</span>`
+      : `<span title="Days kept of the ones due in the last 30 days">${rate}% kept</span>`;
+    // Name and rule, then the streak; the day boxes; then where it stands, the numbers and Done.
     return `<article class="habit-card${st.doneToday ? ' done-today' : ''}${h.hidden ? ' is-hidden' : ''}" data-i="${hb.list.indexOf(h)}">
       <header class="hb-top">
         <div class="hb-name"><a href="#" class="hb-title" title="Open in its note">${esc(h.title || '(untitled)')}</a>
-          <span class="hb-sub">🔁 ${esc(h.repeats)} · ${esc(basename(h.path))}</span></div>
+          <span class="hb-sub" title="${esc(`Repeats ${h.repeats}${time ? ` at ${time}` : ''}, in ${basename(h.path)}`)}">🔁 ${esc(h.repeats)}${time ? ` @ ${esc(time)}` : ''} · ${esc(basename(h.path))}</span></div>
+        <div class="hb-streak${hot}" title="Current streak: ${st.streak} ${esc(unitWord(st.unit))}">${FLAME}<b>${st.streak}</b></div>
         <button type="button" class="icon-btn hb-more" aria-label="More" title="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
       </header>
-      <div class="hb-mid">
-        <div class="hb-streak${hot}" title="Current streak">${FLAME}<b>${st.streak}</b><span>${esc(unitWord(st.unit))}</span></div>
-        <div class="hb-stats"><span title="Longest streak">Best <b>${st.best}</b></span>
-          ${rate == null ? '' : `<span title="${st.flexible ? 'Times done in the last 30 days' : 'Days kept of the ones due in the last 30 days'}">${st.flexible ? `<b>${st.kept}</b> in 30 days` : `<b>${st.kept}</b>/${st.scheduled} · ${rate}%`}</span>`}</div>
-      </div>
-      ${rate == null ? '' : `<div class="hb-bar" aria-hidden="true"><i style="width:${Math.min(100, rate)}%"></i></div>`}
       <div class="hb-grid" role="group" aria-label="Last ${WEEKS} weeks">${cells.join('')}</div>
       <footer class="hb-foot"><span class="hb-state ${line.cls}">${line.cls === 'ok' ? CHECK : ''}${esc(line.text)}</span>
-        ${line.ready ? '<button type="button" class="btn primary hb-done">Done</button>' : ''}</footer>
+        <span class="hb-stats"><span title="Longest streak">Best ${st.best}</span>${kept}</span>
+        ${line.ready ? `<button type="button" class="btn small hb-done">${CHECK}Done</button>` : ''}</footer>
     </article>`;
   }
 

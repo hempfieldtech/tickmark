@@ -8,7 +8,7 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `$
 
 export default async function () {
   const T = day(0);
-  const note = `# Routine\n\n- [ ] Stretch 🔁 every day 📅 ${T}\n- [ ] Long walk 🔁 every week 📅 ${day(3)}\n- [ ] Call the bank 📅 ${T}\n`;
+  const note = `# Routine\n\n- [ ] Stretch 🔁 every day 📅 ${T}\n- [ ] Long walk 🔁 every week 📅 ${day(3)} 07:15\n- [ ] Call the bank 📅 ${T}\n`;
   const srv = await startServer({ notes: { 'Routine.md': note } });
   const br = await startBrowser();
   const shots = process.env.TICKMARK_SHOTS;
@@ -35,7 +35,17 @@ export default async function () {
       ok('the streak counts the run before today', (await ev(`${stretch}.querySelector('.hb-streak b').textContent`)) === '3');
       ok('it says it is due today', /Due today/.test(await ev(`${stretch}.querySelector('.hb-state').textContent`)));
       ok('the summary counts what is due today', /Today 0 of 1/.test(await ev(`document.querySelector('#habit-summary').textContent`)));
-      await shot(t, 'habits-before');
+      const walk0 = `[...document.querySelectorAll('.habit-card')].find(c=>c.querySelector('.hb-title').textContent==='Long walk')`;
+      ok('a due time shows with the rule', /🔁 every week @ 07:15/.test(await ev(`${walk0}.querySelector('.hb-sub').textContent`)));
+      ok('no time, no @', !/@/.test(await ev(`${stretch}.querySelector('.hb-sub').textContent`)));
+      // Empty day boxes stand out from the card on a light and a dark theme.
+      for (const theme of ['light', 'dark', 'nord']) {
+        const d = await ev(`(() => { document.documentElement.dataset.theme = '${theme}'; const c = document.querySelector('.hb-cell.off'); const rgb = (s) => s.match(/[\\d.]+/g).slice(0, 3).map(Number);
+          const a = rgb(getComputedStyle(c).backgroundColor), b = rgb(getComputedStyle(c.closest('.habit-card')).backgroundColor); return Math.max(...a.map((v, i) => Math.abs(v - b[i]))); })()`);
+        ok(`${theme}: an empty day box stands out from the card`, d >= 18, String(d));
+      }
+      await ev(`document.documentElement.dataset.theme = 'light'`);
+      await shot(t, 'habits-before'); if (process.env.TICKMARK_SHOTS) { await ev(`document.documentElement.dataset.theme = 'dracula'`); await shot(t, 'habits-dracula'); await ev(`document.documentElement.dataset.theme = 'light'`); }
 
       // Done: checks the task in its note, which moves it on to tomorrow.
       await ev(`${stretch}.querySelector('.hb-done').click()`);
