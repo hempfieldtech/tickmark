@@ -224,14 +224,21 @@ A rule Tickmark doesn't understand stays in the task's text and isn't treated as
 
 ### Habits
 
-With the Habits add-on on (Settings → Features), **sidebar → Habits** shows every open repeating task as a habit card: its current streak, its best one, how many of its days in the last 30 it was done (for `every day` tasks, out of 30), and a grid of the last 15 weeks, one square per day, newest on the right.
+With the Habits add-on on (Settings → Features), **sidebar → Habits** shows every open repeating task as a habit, with its current streak, soonest due first. **View** (top right, remembered per device) picks how:
+
+- **Overview** (the default): a heatmap of the last year for all your habits together (darker is more of that day's habits done; a phone shows the last 20 weeks), a Done tile for each habit due today, then this week as one row per habit.
+- **List**: one quiet row per habit, with a round check for Done and the last 7 days as dots.
+- **Week**: this week as a table, like a paper tracker.
+- **Today**: big tiles for what's due now, then a short Coming up list.
+
+In every view:
 
 - **Done** checks the task in its note, exactly as clicking its checkbox does: it moves on to its next date. A task checked anywhere else counts too: in its note, on a board, in the Calendar, or in your task app (after the next sync).
-- **The grid**: filled squares are days it was done, red-tinted ones are days it was due and wasn't, outlined is today when it's due. Click a day to tick or untick it by hand, for a day it was done but never checked off.
+- **The days**: filled ones are days it was done, red-tinted ones are days it was due and wasn't, outlined is today when it's due. Click a day to tick or untick it by hand, for a day it was done but never checked off.
 - **Streaks** count the task's own days: an `every weekday` habit isn't broken by a weekend, and doing it a day late (before the next one is due) still keeps that day. Today never breaks a streak until it's over. `… when done` tasks have no fixed days: their streak counts completions that come within one round of each other.
 - **⋯ → Hide from Habits** for repeating tasks that aren't habits (rent, say). **Hidden** at the top shows them again.
 
-Tickmark starts counting from the day it first sees a repeating task: days before that are left blank, never counted as missed. The log of completions is kept in the server's data folder (in `index.sqlite`, which backups include), since a repeating task leaves no completed copy in the note. Moving a repeating task's date on by exactly one step counts as doing it (that's what checking it does, and what task apps do); moving it further is a postponement. If a date change was counted by mistake, untick that day in the grid.
+Tickmark starts counting from the day it first sees a repeating task: days before that are left blank, never counted as missed. The log of completions is kept in the server's data folder (in `index.sqlite`, which backups include), since a repeating task leaves no completed copy in the note. Moving a repeating task's date on by exactly one step counts as doing it (that's what checking it does, and what task apps do); moving it further is a postponement. If a date change was counted by mistake, untick that day.
 
 On first sync each synced line gets a block id such as `^t3k9x2ab`. That id links the line to its todo, so you can move the line around or into another note. The preview hides the ids.
 
