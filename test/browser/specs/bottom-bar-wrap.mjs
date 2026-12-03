@@ -33,5 +33,20 @@ export default async function () {
     await t.goto(srv.url + '/?open=Short.md'); await sleep(1500);
     const bar = await t.ev(box('#word-count'));
     ok('phone, short note: the bar stays one line', bar.h < 40, JSON.stringify(bar));
+  } finally { await t.close(); }
+  // A note without checklist items shows no task states (zero counts are for notes that have some),
+  // and the Save button shows only where you type: Preview saves each tick at once.
+  const d = await tab(br, { width: 1280, height: 800 });
+  try {
+    await d.goto(srv.url + '/?open=Short.md'); await sleep(1500);
+    ok('no checklist items: no task states', await d.ev(`document.querySelector('#wc-tasks').hidden`));
+    await d.goto(srv.url + '/?open=Long.md'); await sleep(1500);
+    ok('with checklist items: to do and in progress show', /to do/.test(await d.ev(`document.querySelector('#wc-tasks').textContent`)));
+    const saveShown = () => d.ev(`!document.querySelector('#btn-save').hidden`);
+    for (const [v, want] of [['split', true], ['edit', true], ['read', false]]) {
+      await d.view(v); await sleep(200);
+      ok(`${v}: the Save button ${want ? 'shows' : 'is hidden'}`, (await saveShown()) === want);
+    }
+    ok('no page errors', !d.errors.length, d.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }
 }
