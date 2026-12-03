@@ -94,7 +94,8 @@ export function initCalendar(ctx) {
       (!cal.account || (cal.account === '-' ? !t.synced : taskAccount(t) === cal.account)));
   }
   function calEventsShown() {
-    if (!$('#cal-show-events').checked || cal.note || cal.account === '-') return [];
+    // Events belong to no note, so the note filter leaves them alone: Show events alone decides.
+    if (!$('#cal-show-events').checked || cal.account === '-') return [];
     return cal.events.filter((e) => !cal.account || e.account === cal.account);
   }
   const evDay = (v) => (v.length === 10 ? v : ymd(new Date(v)));

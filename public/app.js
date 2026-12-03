@@ -670,8 +670,10 @@ function renderWordCount() {
   if (S.lineNumbers) $('#wc-lines').textContent = plural(lines.length, 'line');
   const count = { ' ': 0, '/': 0, x: 0, '-': 0 };
   for (const ln of checkboxLines(text)) { const ch = lines[ln].match(/\[([ xX/-])\]/)?.[1]; if (ch) count[ch === 'X' ? 'x' : ch]++; }
-  // to do and in progress always show (to filter on) unless zero counts are turned off; a filtered state stays clickable at 0
-  const shown = TASK_STATES.filter(([ch, cls]) => count[ch] || S.taskFilter.has(cls) || (S.zeroCounts && (cls === 'todo' || cls === 'progress')));
+  // A note without checklist items shows no counts at all. With some, to do and in progress always show (to
+  // filter on) unless zero counts are turned off; a filtered state stays clickable at 0.
+  const any = Object.values(count).some(Boolean);
+  const shown = TASK_STATES.filter(([ch, cls]) => count[ch] || S.taskFilter.has(cls) || (any && S.zeroCounts && (cls === 'todo' || cls === 'progress')));
   const tasks = $('#wc-tasks');
   tasks.hidden = !shown.length;
   tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? `Showing ${name} items: click to show all` : `Show only ${name} items (click more to add them)`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
@@ -1731,7 +1733,8 @@ async function saveAndSync() {
  *  the note has changes that haven't gone to the task app yet. */
 function renderSaveButtons() {
   const note = S.mode === 'note' && !!S.path;
-  $('#btn-save').hidden = !note;
+  // In Preview a tick or a new task saves at once, so the button only shows there while something is held.
+  $('#btn-save').hidden = !note || (effectiveView() === 'read' && !S.hold);
   $('#btn-save-fab').hidden = !(note && mobile.matches && effectiveView() === 'edit');
   for (const b of [$('#btn-save'), $('#btn-save-fab')]) {
     b.classList.toggle('pending', !!S.hold);
