@@ -10,12 +10,19 @@ export function splitItemNotes(root) {
   for (const li of root.querySelectorAll('li')) {
     const host = li.firstChild?.nodeName === 'P' ? li.firstChild : li;
     if (!host.querySelector(':scope > input[type=checkbox]')) continue;
-    // The first line ends at the first line break among the item's own text nodes.
-    let node = host.firstChild, at = -1;
+    // The first line ends at the first line break among the item's own text nodes, after some of the
+    // title: in a list with blank lines Markdown puts a line break right after the checkbox
+    // ("<p><input> \nTitle"), which isn't the end of anything.
+    let node = host.firstChild, at = -1, seen = false;
     for (; node; node = node.nextSibling) {
       if (node.nodeType === 1 && /^(UL|OL|DIV)$/.test(node.nodeName)) { node = null; break; }
-      if (node.nodeType === 1 && node.nodeName === 'BR') { at = 0; break; }
-      if (node.nodeType === 3 && (at = node.textContent.indexOf('\n')) >= 0) break;
+      if (node.nodeType === 1 && node.nodeName === 'BR') { if (seen) { at = 0; break; } continue; }
+      if (node.nodeType === 3) {
+        const from = seen ? 0 : node.textContent.search(/\S/);
+        if (from < 0) continue;
+        seen = true;
+        if ((at = node.textContent.indexOf('\n', from)) >= 0) break;
+      } else if (node.nodeType === 1 && node.nodeName !== 'INPUT') seen = true;
     }
     if (!node) continue;
     const box = document.createElement('div');
