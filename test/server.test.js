@@ -1505,6 +1505,20 @@ test('habits: checking a repeating task logs it, days can be ticked by hand, and
     assert.equal((await c.call('GET', '/api/habits')).data.habits[0].log.length, 1);
     assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: day(1), done: true })).status, 400, 'not in the future');
     assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: 'soon', done: true })).status, 400);
+    // Skipped: logged first, so the tick that follows (its date moving on) isn't counted as done.
+    let cur = `# Daily\n- [ ] Stretch 🔁 every day 📅 ${day(5)}\n- [ ] Once 📅 ${today}\n`;
+    assert.equal((await c.call('POST', '/api/habits/skip', { key: h.key, occ: day(5) })).status, 200);
+    await put(cur.replace(day(5), day(6)));
+    r = (await c.call('GET', '/api/habits')).data;
+    assert.deepEqual(r.habits[0].log.filter((e) => e.occ === day(5)).map((e) => e.source), ['skip']);
+    // Undone (the tick never happened), and refused without a day.
+    await c.call('POST', '/api/habits/skip', { key: h.key, occ: day(5), undo: true });
+    assert.equal((await c.call('GET', '/api/habits')).data.habits[0].log.some((e) => e.source === 'skip'), false);
+    assert.equal((await c.call('POST', '/api/habits/skip', { key: h.key })).status, 400);
+    // A skipped day ticked by hand becomes a plain done day.
+    await c.call('POST', '/api/habits/skip', { key: h.key, occ: day(-3) });
+    await c.call('POST', '/api/habits/mark', { key: h.key, day: day(-3), done: true });
+    assert.deepEqual((await c.call('GET', '/api/habits')).data.habits[0].log.filter((e) => e.occ === day(-3)).map((e) => e.source), ['manual']);
     // Hidden, and back.
     await c.call('POST', '/api/habits/hide', { key: h.key, hidden: true });
     assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, true);

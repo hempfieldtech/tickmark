@@ -1266,6 +1266,8 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 .hb-cell.missed { background: color-mix(in srgb, var(--danger) 40%, var(--panel)); }
 .hb-cell.due { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .hb-cell.done { background: var(--accent); }
+/* Skipped: diagonal stripes, neither done nor missed */
+.hb-cell.skip { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, var(--panel)) 0 2px, color-mix(in srgb, var(--text) 10%, var(--panel)) 2px 4px); }
 .hb-cell.today { outline: 1.5px solid var(--text); outline-offset: 1px; }
 .hb-cell:hover { filter: brightness(1.15); }
 .hb-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1286,6 +1288,10 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 @media (max-width: 700px) { .habit-body { padding: 10px; } }
 .habit-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .habit-pick select { padding: 3px 6px; font-size: 13px; }
+/* Selects styled as filter buttons (View, the heatmap's range): the open list follows the theme too. */
+select.cal-filter { padding: 4px 6px; cursor: pointer; outline: none; }
+select.cal-filter:focus-visible { border-color: var(--accent); }
+select.cal-filter option { background: var(--surface); color: var(--text); }
 .hv-sub { font-size: 12px; color: var(--muted); }
 .hb-streak { flex: none; }
 /* List: quiet rows */
@@ -1360,6 +1366,16 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 .hv-heatbox.wide .hv-heatmap { grid-template-columns: repeat(52, 1fr); grid-template-rows: repeat(7, auto); grid-auto-columns: auto; gap: 2px; }
 .hv-heatbox.wide .hv-heatmap .hv-heat { width: auto; height: auto; aspect-ratio: 1; border-radius: 2px; }
 .hv-mixfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hv-mixfoot .hv-sub { flex: 1; }
+/* Month: this month as a calendar, weekday letters on top, the day number in each square. */
+.hv-heatbox.wide.month .hv-heatmap { grid-auto-flow: row; grid-template-columns: repeat(7, 1fr); grid-template-rows: none; grid-auto-rows: auto; gap: 4px; }
+.hv-heatbox.wide.month .hv-heatmap > b { font-size: 11px; font-weight: 500; color: var(--muted); text-align: center; text-transform: uppercase; }
+.hv-heatbox.wide.month .hv-heatmap .hv-heat { aspect-ratio: auto; height: 38px; border-radius: 6px; position: relative; }
+.hv-heatbox.wide.month .hv-heat i { position: absolute; top: 3px; left: 6px; font-style: normal; font-size: 11px; color: var(--muted); }
+.hv-heatbox.wide.month .hv-heat.l3 i, .hv-heatbox.wide.month .hv-heat.l4 i { color: var(--bg); }
+.hv-heatbox.wide.month .hv-heat.future { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, var(--panel)); }
+.hv-heatbox.wide.month .hv-heat.pad { background: transparent; }
+@media (max-width: 560px) { .hv-heatbox.wide.month .hv-heatmap .hv-heat { height: 30px; } }
 .hv-tiles.mini { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .hv-tiles.mini .hv-tile { padding: 12px 8px 10px; border-radius: 14px; gap: 4px; }
 .hv-tiles.mini .hv-ring { width: 52px; height: 52px; margin-bottom: 2px; font-size: 13px; }
@@ -1384,7 +1400,7 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
   .hv-mixweek .hv-name .hv-sub { display: none; }
   .hv-tail { min-width: 0; }
   .hv-heatbox.wide .hv-heatmap { grid-template-columns: repeat(20, 1fr); }
-  .hv-heatbox.wide .hv-heatmap .hv-heat:nth-child(-n+224) { display: none; } /* the first 32 of 52 weeks */
+  .hv-heatbox.wide:not(.month) .hv-heatmap .hv-heat:nth-child(-n+224) { display: none; } /* the first 32 of 52 weeks */
 }
 .hv-heat { width: 14px; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, var(--panel)); }
 .hv-heatmap .hv-heat.future { background: transparent; }

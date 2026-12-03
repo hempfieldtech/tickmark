@@ -111,15 +111,20 @@ export function streakUnit(rule) {
 
 /**
  * Everything the tracker shows for one habit:
- *   { streak, best, unit, kept, scheduled, doneToday, days: { 'YYYY-MM-DD': 'done' | 'missed' | 'due' | 'off' | 'before' } }
- * `habit` is { rule, due, since, log: [{ occ, day }] }; `from` is the first day the grid shows.
- * Days before `since` (when tracking began) are 'before', never missed.
+ *   { streak, best, unit, kept, scheduled, doneToday, skippedToday, days: { 'YYYY-MM-DD': 'done' | 'skip' | 'missed' | 'due' | 'off' | 'before' } }
+ * `habit` is { rule, due, since, log: [{ occ, day, source }] }; `from` is the first day the grid shows.
+ * Days before `since` (when tracking began) are 'before', never missed. A log entry with source
+ * 'skip' is a skipped occurrence: it neither counts towards a streak nor breaks one.
  */
 export function habitStats(habit, today, { from = addDays(today, -104), rateDays = 30 } = {}) {
-  const { rule, log = [] } = habit;
+  const { rule, log: all = [] } = habit;
+  const log = all.filter((e) => e.source !== 'skip'), skips = all.filter((e) => e.source === 'skip');
   const anchor = dayOf(habit.due) || today;
   const doneDays = new Set(log.map((e) => e.day));
-  const since = [habit.since, ...log.map((e) => e.day)].filter(Boolean).sort()[0] || today;
+  // A skip shows on the day it was for, or (skipped ahead of time) on the day it was skipped.
+  const skipDays = new Set(skips.map((e) => (e.occ <= today ? e.occ : e.day)));
+  const skippedToday = skips.some((e) => e.day === today);
+  const since = [habit.since, ...all.map((e) => e.day)].filter(Boolean).sort()[0] || today;
   const days = {};
   const flexible = isFlexible(rule);
 
@@ -127,14 +132,20 @@ export function habitStats(habit, today, { from = addDays(today, -104), rateDays
     // Streak: completions in a row, each within one round (plus a day of grace) of the one before,
     // the latest within one round of today.
     const per = periodDays(rule) + 1;
+    // A skip keeps the chain going without adding to it.
     const done = [...doneDays].sort();
+    const links = [...new Set([...done, ...skips.map((e) => e.day)])].sort();
     let run = 0, best = 0, prev = null;
-    for (const d of done) { run = prev && diffDays(prev, d) <= per ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+    for (const d of links) {
+      const isDone = doneDays.has(d);
+      run = prev && diffDays(prev, d) <= per ? run + (isDone ? 1 : 0) : isDone ? 1 : 0;
+      best = Math.max(best, run); prev = d;
+    }
     const streak = prev && diffDays(prev, today) <= per ? run : 0;
-    for (let d = from; d <= today; d = addDays(d, 1)) days[d] = doneDays.has(d) ? 'done' : d < since ? 'before' : 'off';
+    for (let d = from; d <= today; d = addDays(d, 1)) days[d] = doneDays.has(d) ? 'done' : skipDays.has(d) ? 'skip' : d < since ? 'before' : 'off';
     const start = addDays(today, -rateDays + 1);
     const kept = done.filter((d) => d >= start && d <= today).length;
-    return { streak, best, unit: 'time', flexible, kept, scheduled: Math.max(kept, Math.round(rateDays / periodDays(rule))), doneToday: doneDays.has(today), days, since };
+    return { streak, best, unit: 'time', flexible, kept, scheduled: Math.max(kept, Math.round(rateDays / periodDays(rule))), doneToday: doneDays.has(today), skippedToday, days, since };
   }
 
   // Fixed days: an occurrence is kept when a completion was for it (its 📅 date), or was done on or
@@ -142,30 +153,30 @@ export function habitStats(habit, today, { from = addDays(today, -104), rateDays
   const occAll = [];
   const scanFrom = [from, since].sort()[0];
   for (let d = scanFrom; d <= today; d = addDays(d, 1)) if (scheduledOn(rule, anchor, d)) occAll.push(d);
-  const occSet = new Set(log.map((e) => e.occ));
+  const occSet = new Set(log.map((e) => e.occ)), skipOcc = new Set(skips.map((e) => e.occ));
   const kept = (i) => {
     const s = occAll[i], next = occAll[i + 1] || addDays(today, 1);
     return occSet.has(s) || [...doneDays].some((d) => d >= s && d < next);
   };
-  const status = occAll.map((s, i) => (s < since ? 'before' : kept(i) ? 'kept' : s === today ? 'pending' : 'missed'));
+  const status = occAll.map((s, i) => (s < since ? 'before' : kept(i) ? 'kept' : skipOcc.has(s) ? 'skipped' : s === today ? 'pending' : 'missed'));
   let streak = 0;
   for (let i = status.length - 1; i >= 0; i--) {
-    if (status[i] === 'pending') continue;
+    if (status[i] === 'pending' || status[i] === 'skipped') continue;
     if (status[i] !== 'kept') break;
     streak++;
   }
   let best = 0, run = 0;
-  for (const s of status) { if (s === 'kept') best = Math.max(best, ++run); else if (s !== 'pending') run = 0; }
+  for (const s of status) { if (s === 'kept') best = Math.max(best, ++run); else if (s !== 'pending' && s !== 'skipped') run = 0; }
   const st = new Map(occAll.map((s, i) => [s, status[i]]));
   for (let d = from; d <= today; d = addDays(d, 1)) {
     const s = st.get(d);
-    days[d] = doneDays.has(d) ? 'done' : !s ? (d < since ? 'before' : 'off') : s === 'missed' ? 'missed' : s === 'pending' ? 'due' : s === 'before' ? 'before' : 'off';
+    days[d] = doneDays.has(d) ? 'done' : skipDays.has(d) || s === 'skipped' ? 'skip' : !s ? (d < since ? 'before' : 'off') : s === 'missed' ? 'missed' : s === 'pending' ? 'due' : s === 'before' ? 'before' : 'off';
   }
   const start = [addDays(today, -rateDays + 1), since].sort()[1];
-  const inRate = status.filter((s, i) => occAll[i] >= start && s !== 'pending' && s !== 'before');
+  const inRate = status.filter((s, i) => occAll[i] >= start && s !== 'pending' && s !== 'before' && s !== 'skipped');
   return {
     streak, best, unit: streakUnit(rule), flexible, days, since,
     kept: inRate.filter((s) => s === 'kept').length, scheduled: inRate.length,
-    doneToday: doneDays.has(today),
+    doneToday: doneDays.has(today), skippedToday,
   };
 }

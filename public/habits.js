@@ -58,10 +58,11 @@ export function initHabits(ctx) {
     return addDays(today, -(((dow - weekStart() + 7) % 7) + 7 * (WEEKS - 1)));
   }
   const unitWord = (u) => (u === 'time' ? 'in a row' : `${u} streak`);
-  const STATE_LABEL = { done: 'done', missed: 'missed', due: 'due today', off: 'not scheduled', before: 'before tracking began' };
+  const STATE_LABEL = { done: 'done', skip: 'skipped', missed: 'missed', due: 'due today', off: 'not scheduled', before: 'before tracking began' };
 
   function stateLine(h, st) {
     const due = h.due ? h.due.slice(0, 10) : null, t = hb.today;
+    if (st.skippedToday && !st.doneToday && (!due || due > t)) return { cls: '', text: `Skipped today${due ? ` · next ${fmtDay(due)}` : ''}`, ready: false };
     if (st.doneToday && (!due || due > t)) return { cls: 'ok', text: `Done today${due ? ` · next ${fmtDay(due, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`, ready: false };
     if (!due) return { cls: '', text: 'No date yet', ready: true };
     if (due < t) return { cls: 'late', text: `Overdue since ${fmtDay(due)}`, ready: true };
@@ -128,22 +129,36 @@ export function initHabits(ctx) {
         <a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${line.cls === 'late' ? esc(line.text) : ruleText(h)}</span>${streakBadge(h.st)}${MORE}</div>`;
   }
 
-  /** Overview: every habit together. One heatmap of how much got done each day, then a ranking. */
-  /** One cell per day for every habit together; `weeks` back from this week (stats taken that far). */
-  function heatmap(shown, weeks) {
-    const from = addDays(gridFrom(hb.today), -7 * (weeks - WEEKS));
-    const days = (h) => (h.stLong ||= habitStats(h, hb.today, { from })).days;
-    const cells = [], weekAgo = addDays(hb.today, -6);
+  /** One cell per day for every habit together: a year of weeks back from this week, or (range
+   *  'month') this month laid out as a calendar, with the day numbers. Stats are taken a year back. */
+  function heatmap(shown, range = 'year') {
+    const yearFrom = addDays(gridFrom(hb.today), -7 * (YEAR_WEEKS - WEEKS));
+    const days = (h) => (h.stLong ||= habitStats(h, hb.today, { from: yearFrom })).days;
+    const weekAgo = addDays(hb.today, -6);
     let wkDone = 0, wkDue = 0;
-    for (let d = from, i = 0; i < weeks * 7; d = addDays(d, 1), i++) {
-      if (d > hb.today) { cells.push('<span class="hv-heat future"></span>'); continue; }
+    for (let d = weekAgo; d <= hb.today; d = addDays(d, 1)) { const c = count(d); wkDone += c.done; wkDue += c.due; }
+    function count(d) {
       let done = 0, due = 0, tracked = false;
       for (const h of shown) { const s = days(h)[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; }
-      if (d >= weekAgo) { wkDone += done; wkDue += due; }
-      if (!tracked) { cells.push(`<span class="hv-heat none" title="${esc(fmtDay(d))}: before tracking began"></span>`); continue; }
-      const lvl = !due ? (done ? 4 : 0) : Math.ceil((done / due) * 4);
-      cells.push(`<span class="hv-heat l${lvl}${d === hb.today ? ' today' : ''}" title="${esc(fmtDay(d))}: ${done} of ${due || done} done"></span>`);
+      return { done, due, tracked };
     }
+    const cellFor = (d, label = '') => {
+      if (d > hb.today) return `<span class="hv-heat future">${label}</span>`;
+      const { done, due, tracked } = count(d);
+      if (!tracked) return `<span class="hv-heat none" title="${esc(fmtDay(d))}: before tracking began">${label}</span>`;
+      const lvl = !due ? (done ? 4 : 0) : Math.ceil((done / due) * 4);
+      return `<span class="hv-heat l${lvl}${d === hb.today ? ' today' : ''}" title="${esc(fmtDay(d))}: ${done} of ${due || done} done">${label}</span>`;
+    };
+    const cells = [];
+    if (range === 'month') {
+      const first = hb.today.slice(0, 8) + '01';
+      const lead = (new Date(`${first}T12:00:00`).getDay() - weekStart() + 7) % 7;
+      for (let i = 0; i < lead; i++) cells.push('<span class="hv-heat pad" aria-hidden="true"></span>');
+      for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = addDays(d, 1)) cells.push(cellFor(d, `<i>${+d.slice(8)}</i>`));
+      const head = Array.from({ length: 7 }, (_, i) => `<b>${esc(fmtDay(addDays(first, i - lead), { weekday: 'narrow' }))}</b>`);
+      return { cells: [...head, ...cells], wkDone, wkDue };
+    }
+    for (let d = yearFrom, i = 0; i < YEAR_WEEKS * 7; d = addDays(d, 1), i++) cells.push(cellFor(d));
     return { cells, wkDone, wkDue };
   }
   const heatLegend = `<div class="hv-legend"><span>Less</span>${[0, 1, 2, 3, 4].map((l) => `<span class="hv-heat l${l}"></span>`).join('')}<span>More</span></div>`;
@@ -152,15 +167,19 @@ export function initHabits(ctx) {
    *  it, then this week as quiet List-style rows. Each habit is one [data-hi] row; a tile says
    *  data-ti, so counting [data-hi] still counts habits. */
   const YEAR_WEEKS = 52; // a year of squares fills the width (phones show the last 20: see style.css)
+  const RANGES = { year: 'Year', month: 'Month' };
+  const heatRange = () => (RANGES[store.get('habitHeat', 'year')] ? store.get('habitHeat', 'year') : 'year');
   function overviewView(shown) {
     for (const h of shown) statsOf(h);
-    const { cells, wkDone, wkDue } = heatmap(shown, YEAR_WEEKS);
+    const range = heatRange();
+    const { cells, wkDone, wkDue } = heatmap(shown, range);
     const now = shown.filter(dueNow);
     const days = Array.from({ length: 7 }, (_, i) => addDays(addDays(gridFrom(hb.today), 7 * (WEEKS - 1)), i));
     const head = days.map((d) => `<span class="${d === hb.today ? 'is-today' : ''}"><small>${esc(fmtDay(d, { weekday: 'narrow' }))}</small>${+d.slice(8)}</span>`).join('');
     return `<div class="hv-combo">
-      <div class="hv-heatbox wide"><div class="hv-heatmap" aria-label="All habits, last ${YEAR_WEEKS} weeks">${cells.join('')}</div>
-        <div class="hv-mixfoot"><span class="hv-sub">${wkDue ? `${Math.round((wkDone / wkDue) * 100)}% kept this week` : 'Nothing due this week yet'}</span>${heatLegend}</div></div>
+      <div class="hv-heatbox wide${range === 'month' ? ' month' : ''}"><div class="hv-heatmap" aria-label="${range === 'month' ? `All habits, ${esc(fmtDay(hb.today, { month: 'long', year: 'numeric' }))}` : `All habits, last ${YEAR_WEEKS} weeks`}">${cells.join('')}</div>
+        <div class="hv-mixfoot"><select class="cal-filter hv-range" aria-label="How much the heatmap shows">${Object.entries(RANGES).map(([v, n]) => `<option value="${v}"${v === range ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <span class="hv-sub">${wkDue ? `${Math.round((wkDone / wkDue) * 100)}% kept this week` : 'Nothing due this week yet'}</span>${heatLegend}</div></div>
       ${now.length ? `<div class="hv-tiles mini">${now.map((h) => tile(h).replace(/ data-hi="/, ' data-ti="')).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
       <div class="hv-list hv-mixweek"><div class="hv-mixhead"><span>This week</span>${head}<span></span></div>
       ${shown.map((h) => `<div class="hv-row${h.hidden ? ' is-hidden' : ''}${h.st.doneToday ? ' done-today' : ''}" data-hi="${hi(h)}">
@@ -232,6 +251,26 @@ export function initHabits(ctx) {
     }, 900);
   }
 
+  /** Skip: check the task off in its note (so it moves on to its next date, and the task app follows),
+   *  but tell the server first, so that occurrence counts as skipped: no streak gained, none broken. */
+  async function skip(h) {
+    if (hb.busy.has(h.key)) return;
+    const occ = h.due ? h.due.slice(0, 10) : hb.today;
+    hb.busy.add(h.key);
+    try { await api('POST', '/api/habits/skip', { key: h.key, occ }); } catch (e) { hb.busy.delete(h.key); toast(e.message); return; }
+    let changed = false;
+    await editBoard(h.path, (text) => {
+      const lines = text.split('\n');
+      if (lines[h.line] !== h.raw) { toast('That task changed meanwhile: try again'); return text; }
+      const next = toggleTask(text, h.line);
+      changed = next !== text;
+      return next;
+    });
+    if (!changed) await api('POST', '/api/habits/skip', { key: h.key, occ, undo: true }).catch(() => {});
+    else toast(`${h.title}: skipped, the streak stays as it was`);
+    setTimeout(async () => { await load(); hb.busy.delete(h.key); }, 900);
+  }
+
   async function toggleDay(h, day, cell) {
     const done = !cell.classList.contains('done');
     const keep = ['dot', 'big', 'round'].filter((c) => cell.classList.contains(c)).map((c) => ' ' + c).join('');
@@ -255,6 +294,7 @@ export function initHabits(ctx) {
     if (more) {
       showMenu(more, [
         { label: 'Open in its note', run: () => open(h.path, { line: h.line }) },
+        ...(h.hidden ? [] : [{ label: 'Skip this one', run: () => skip(h) }]),
         h.hidden
           ? { label: 'Show in Habits', run: () => hide(h, false) }
           : { label: 'Hide from Habits', run: () => hide(h, true) },
@@ -268,6 +308,7 @@ export function initHabits(ctx) {
   }
   $('#habit-show-hidden').onchange = (e) => { store.set('habitShowHidden', e.target.checked); render(); };
   $('#habit-view-pick').onchange = (e) => { store.set('habitView', e.target.value); render(); };
+  view.addEventListener('change', (e) => { if (e.target.matches('.hv-range')) { store.set('habitHeat', e.target.value); render(); } });
   $('#btn-habits').onclick = () => (S.mode === 'habits' ? leaveHabits() : openHabits());
   addEventListener('focus', () => { if (S.mode === 'habits') load(); });
 

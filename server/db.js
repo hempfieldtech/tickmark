@@ -105,8 +105,16 @@ export class Index {
   }
   /** Tick or untick a day by hand in the tracker. */
   habitMark(key, day, done) {
-    if (done) this.habitDone(key, day, day, 'manual');
-    else this.db.prepare('DELETE FROM habit_log WHERE key = ? AND (day = ? OR occ = ?)').run(key, day, day);
+    if (done) {
+      this.db.prepare("DELETE FROM habit_log WHERE key = ? AND source = 'skip' AND (day = ? OR occ = ?)").run(key, day, day);
+      this.habitDone(key, day, day, 'manual');
+    } else this.db.prepare('DELETE FROM habit_log WHERE key = ? AND (day = ? OR occ = ?)').run(key, day, day);
+  }
+  /** Skip occurrence `occ`: logged first, so the tick in the note that follows (which moves the task
+   *  on to its next date) finds the occurrence taken and isn't counted as done. `undo` takes it back. */
+  habitSkip(key, occ, undo = false) {
+    if (undo) this.db.prepare("DELETE FROM habit_log WHERE key = ? AND occ = ? AND source = 'skip'").run(key, occ);
+    else this.habitDone(key, occ, this.today(), 'skip');
   }
   habitHide(key, hidden) {
     this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(key, this.today());
