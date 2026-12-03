@@ -87,7 +87,7 @@ export default async function () {
       // The trial views: each one shows every habit and works the same controls.
       const pick = (v) => ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`);
       const nShown = await ev(`document.querySelectorAll('.habit-card').length`);
-      for (const v of ['list', 'week', 'overview']) {
+      for (const v of ['list', 'week', 'overview', 'mix']) {
         await pick(v); await sleep(200);
         ok(`${v} view: one entry per habit`, (await ev(`document.querySelectorAll('#habit-grid [data-hi]').length`)) === nShown);
         ok(`${v} view: titles and menus`, await ev(`[...document.querySelectorAll('#habit-grid [data-hi]')].every(e => e.querySelector('.hb-title') && e.querySelector('.hb-more'))`));
@@ -95,6 +95,17 @@ export default async function () {
       await pick('today'); await sleep(200);
       ok('today view: what is done today is a tile', await ev(`[...document.querySelectorAll('.hv-tile')].some(e => /Stretch/.test(e.textContent))`));
       ok('today view: the rest is coming up', await ev(`[...document.querySelectorAll('.hv-later li')].some(e => /Long walk/.test(e.textContent))`));
+      await pick('mix'); await sleep(200);
+      await shot(t, 'habits-mix');
+      ok('mix view: heatmap, then tiles, then the week', await ev(`(() => { const m = document.querySelector('.hv-combo'); const k = [...m.children].map(e => e.className); return k[0].includes('hv-heatbox') && k[1].includes('hv-tiles') && k[2].includes('hv-mixweek'); })()`));
+      ok('mix view: the heatmap is full width', await ev(`(() => { const b = document.querySelector('.hv-combo .hv-heatbox').getBoundingClientRect(), m = document.querySelector('.hv-combo').getBoundingClientRect(); return Math.abs(b.width - m.width) < 2; })()`));
+      ok('mix view: what is done today is a tile', await ev(`[...document.querySelectorAll('.hv-combo .hv-tile')].some(e => /Stretch/.test(e.textContent))`));
+      ok('mix view: seven days per row', await ev(`[...document.querySelectorAll('.hv-mixweek .hv-row')].every(r => r.querySelectorAll('.hb-cell').length === 7)`));
+      const mcell = `[...document.querySelectorAll('.hv-mixweek .hv-row')].find(r=>/Stretch/.test(r.textContent)).querySelector('button.hb-cell:not(.today)')`;
+      const mWas = await ev(`${mcell}.classList.contains('done')`);
+      await ev(`${mcell}.click()`); await sleep(900);
+      ok('mix view: a day ticks from the week', (await ev(`${mcell}.classList.contains('done')`)) === !mWas);
+      await ev(`${mcell}.click()`); await sleep(900);
       await pick('week'); await sleep(200);
       const wcell = `[...document.querySelectorAll('.hv-week tr[data-hi]')].find(r=>/Stretch/.test(r.textContent)).querySelector('button.hb-cell:not(.today)')`;
       const wasDone = await ev(`${wcell}.classList.contains('done')`);
@@ -118,8 +129,9 @@ export default async function () {
       await p.ev(`document.querySelector('#btn-habits').click()`); await sleep(1200);
       ok('phone: cards show', (await p.ev(`document.querySelectorAll('.habit-card').length`)) >= 1);
       ok('phone: nothing is wider than the screen', await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.habit-card')].every(c=>c.getBoundingClientRect().right <= innerWidth + 1)`));
-      for (const v of ['list', 'week', 'today', 'overview']) {
+      for (const v of ['list', 'week', 'today', 'overview', 'mix']) {
         await p.ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`); await sleep(200);
+        if (v === 'mix') await shot(p, 'habits-mix-phone');
         ok(`phone, ${v} view: fits the screen`, await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('#habit-grid *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)`));
       }
       await p.ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = 'cards'; s.dispatchEvent(new Event('change')); })()`);

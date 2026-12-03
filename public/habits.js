@@ -143,44 +143,53 @@ export function initHabits(ctx) {
   }
 
   /** Today: only what's due now, as big tiles to tap; everything else in a short "Coming up" list. */
+  const dueNow = (h) => h.st.doneToday || (h.due && h.due.slice(0, 10) <= hb.today);
   function todayView(shown) {
     for (const h of shown) statsOf(h);
-    const now = shown.filter((h) => h.st.doneToday || (h.due && h.due.slice(0, 10) <= hb.today));
+    const now = shown.filter(dueNow);
     const later = shown.filter((h) => !now.includes(h));
-    const tile = (h) => {
+    return `<div class="hv-today">${now.length ? `<div class="hv-tiles">${now.map(tile).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
+      ${later.length ? `<h4 class="hv-h">Coming up</h4><ul class="hv-later">${later.map((h) => `<li data-hi="${hi(h)}"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span>${h.due ? esc(fmtDay(h.due.slice(0, 10))) : 'No date'}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}</span>${streakBadge(h.st)}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+  function tile(h) {
       const line = stateLine(h, h.st);
       const ring = line.ready
         ? `<button type="button" class="hv-ring hb-done" aria-label="Done: ${esc(h.title)}"><span>Done</span></button>`
         : `<span class="hv-ring on" aria-hidden="true">${CHECK}</span>`;
       return `<div class="hv-tile${h.st.doneToday ? ' done-today' : ''}${line.cls === 'late' ? ' late' : ''}${h.hidden ? ' is-hidden' : ''}" data-hi="${hi(h)}">${ring}
         <a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${line.cls === 'late' ? esc(line.text) : ruleText(h)}</span>${streakBadge(h.st)}</div>`;
-    };
-    return `<div class="hv-today">${now.length ? `<div class="hv-tiles">${now.map(tile).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
-      ${later.length ? `<h4 class="hv-h">Coming up</h4><ul class="hv-later">${later.map((h) => `<li data-hi="${hi(h)}"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span>${h.due ? esc(fmtDay(h.due.slice(0, 10))) : 'No date'}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}</span>${streakBadge(h.st)}</li>`).join('')}</ul>` : ''}</div>`;
   }
 
   /** Overview: every habit together. One heatmap of how much got done each day, then a ranking. */
-  function overviewView(shown) {
-    const from = gridFrom(hb.today);
-    for (const h of shown) statsOf(h);
+  /** One cell per day for every habit together; `weeks` back from this week (stats taken that far). */
+  function heatmap(shown, weeks = WEEKS) {
+    const from = addDays(gridFrom(hb.today), -7 * (weeks - WEEKS));
+    const days = weeks === WEEKS ? (h) => h.st.days : (h) => (h.stLong ||= habitStats(h, hb.today, { from })).days;
     const cells = [], weekAgo = addDays(hb.today, -6);
     let wkDone = 0, wkDue = 0;
-    for (let d = from, i = 0; i < WEEKS * 7; d = addDays(d, 1), i++) {
+    for (let d = from, i = 0; i < weeks * 7; d = addDays(d, 1), i++) {
       if (d > hb.today) { cells.push('<span class="hv-heat future"></span>'); continue; }
       let done = 0, due = 0, tracked = false;
-      for (const h of shown) { const s = h.st.days[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; }
+      for (const h of shown) { const s = days(h)[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; }
       if (d >= weekAgo) { wkDone += done; wkDue += due; }
       if (!tracked) { cells.push(`<span class="hv-heat none" title="${esc(fmtDay(d))}: before tracking began"></span>`); continue; }
       const lvl = !due ? (done ? 4 : 0) : Math.ceil((done / due) * 4);
       cells.push(`<span class="hv-heat l${lvl}${d === hb.today ? ' today' : ''}" title="${esc(fmtDay(d))}: ${done} of ${due || done} done"></span>`);
     }
+    return { cells, wkDone, wkDue };
+  }
+  const heatLegend = `<div class="hv-legend"><span>Less</span>${[0, 1, 2, 3, 4].map((l) => `<span class="hv-heat l${l}"></span>`).join('')}<span>More</span></div>`;
+
+  function overviewView(shown) {
+    for (const h of shown) statsOf(h);
+    const { cells, wkDone, wkDue } = heatmap(shown);
     const ranked = [...shown].sort((a, b) => b.st.streak - a.st.streak || b.st.best - a.st.best);
     const kept = shown.reduce((a, h) => a + (h.st.kept || 0), 0), sched = shown.reduce((a, h) => a + (h.st.scheduled || 0), 0);
     const big = (n, label) => `<div class="hv-big"><b>${n}</b><span>${label}</span></div>`;
     return `<div class="hv-over">
       <div class="hv-top">
         <div class="hv-heatbox"><div class="hv-heatmap" aria-label="All habits, last ${WEEKS} weeks">${cells.join('')}</div>
-          <div class="hv-legend"><span>Less</span>${[0, 1, 2, 3, 4].map((l) => `<span class="hv-heat l${l}"></span>`).join('')}<span>More</span></div></div>
+          ${heatLegend}</div>
         <div class="hv-bigs">${big(wkDue ? `${Math.round((wkDone / wkDue) * 100)}%` : '–', 'kept this week')}${big(sched ? `${Math.round((kept / sched) * 100)}%` : '–', 'kept in 30 days')}${big(Math.max(0, ...shown.map((h) => h.st.best)), 'best run')}</div>
       </div>
       <table class="hv-rank"><thead><tr><th>Habit</th><th>Streak</th><th>Best</th><th>Last 30 days</th><th></th></tr></thead><tbody>
@@ -191,7 +200,27 @@ export function initHabits(ctx) {
         <td class="hv-act">${line.ready ? `<button type="button" class="btn small hb-done">${CHECK}Done</button>` : `<span class="hb-state ${line.cls}">${line.cls === 'ok' ? CHECK : ''}${line.cls === 'ok' ? 'Done' : esc(line.text)}</span>`}${MORE}</td></tr>`; }).join('')}
       </tbody></table></div>`;
   }
-  const VIEWS = { cards: (shown) => shown.map(card).join(''), list: listView, week: weekView, today: todayView, overview: overviewView };
+  /** Mix (the friend's design): the all-habits heatmap across the top, today's Done buttons under
+   *  it, then this week as quiet List-style rows. The tiles only act (no menu): each habit's row
+   *  below carries its menu, so every habit is one [data-hi] row plus at most one tile. */
+  const MIX_WEEKS = 52; // a year of squares fills the width (phones show the last 20: see style.css)
+  function mixView(shown) {
+    for (const h of shown) statsOf(h);
+    const { cells, wkDone, wkDue } = heatmap(shown, MIX_WEEKS);
+    const now = shown.filter(dueNow);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(addDays(gridFrom(hb.today), 7 * (WEEKS - 1)), i));
+    const head = days.map((d) => `<span class="${d === hb.today ? 'is-today' : ''}"><small>${esc(fmtDay(d, { weekday: 'narrow' }))}</small>${+d.slice(8)}</span>`).join('');
+    return `<div class="hv-combo">
+      <div class="hv-heatbox wide"><div class="hv-heatmap" aria-label="All habits, last ${MIX_WEEKS} weeks">${cells.join('')}</div>
+        <div class="hv-mixfoot"><span class="hv-sub">${wkDue ? `${Math.round((wkDone / wkDue) * 100)}% kept this week` : 'Nothing due this week yet'}</span>${heatLegend}</div></div>
+      ${now.length ? `<div class="hv-tiles mini">${now.map((h) => tile(h).replace(/ data-hi="/, ' data-ti="')).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
+      <div class="hv-list hv-mixweek"><div class="hv-mixhead"><span>This week</span>${head}<span></span></div>
+      ${shown.map((h) => `<div class="hv-row${h.hidden ? ' is-hidden' : ''}${h.st.doneToday ? ' done-today' : ''}" data-hi="${hi(h)}">
+        <div class="hv-name"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${ruleText(h)}</span></div>
+        ${days.map((d) => cell(h, d, ' round')).join('')}<span class="hv-tail">${streakBadge(h.st)}${MORE}</span></div>`).join('')}</div>
+    </div>`;
+  }
+  const VIEWS = { cards: (shown) => shown.map(card).join(''), list: listView, week: weekView, today: todayView, overview: overviewView, mix: mixView };
   const viewName = () => (VIEWS[store.get('habitView', 'cards')] ? store.get('habitView', 'cards') : 'cards');
 
   function render() {
@@ -226,7 +255,8 @@ export function initHabits(ctx) {
   }
 
   // Cards say which habit by its place in the list: a key can hold a NUL (note + title), which HTML can't.
-  const habitOf = (node) => { const i = node.closest('[data-hi]')?.dataset.hi; return i == null ? null : hb.list[+i]; };
+  // (Mix's tiles say data-ti: the habit's row below is its [data-hi] entry.)
+  const habitOf = (node) => { const e = node.closest('[data-hi], [data-ti]'); const i = e?.dataset.hi ?? e?.dataset.ti; return i == null ? null : hb.list[+i]; };
 
   async function markDone(h, btn) {
     if (hb.busy.has(h.key)) return;
@@ -256,7 +286,7 @@ export function initHabits(ctx) {
 
   async function toggleDay(h, day, cell) {
     const done = !cell.classList.contains('done');
-    const keep = ['dot', 'big'].filter((c) => cell.classList.contains(c)).map((c) => ' ' + c).join('');
+    const keep = ['dot', 'big', 'round'].filter((c) => cell.classList.contains(c)).map((c) => ' ' + c).join('');
     cell.className = `hb-cell ${done ? 'done' : 'off'}${day === hb.today ? ' today' : ''}${keep}`; // straight away; the reload settles it
     try {
       await api('POST', '/api/habits/mark', { key: h.key, day, done });
