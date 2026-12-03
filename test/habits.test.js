@@ -88,6 +88,28 @@ test('habitStats: streaks, best run, the 30-day rate, and days before tracking b
   assert.equal(fl.days['2026-11-15'], 'off', 'no fixed days, so nothing is missed');
 });
 
+test('a skipped occurrence neither counts towards a streak nor breaks it', () => {
+  const today = '2026-12-03';
+  const r = rule('every day');
+  const done = (d) => ({ occ: d, day: d, source: 'note' });
+  const log = [done('2026-11-28'), done('2026-11-29'), { occ: '2026-11-30', day: '2026-11-30', source: 'skip' }, done('2026-12-01'), done('2026-12-02')];
+  let s = habitStats({ rule: r, due: today, since: '2026-11-28', log }, today, { from: '2026-11-25' });
+  assert.equal(s.streak, 4, 'the skip is stepped over');
+  assert.equal(s.best, 4);
+  assert.equal(s.days['2026-11-30'], 'skip');
+  assert.equal(s.kept, 4);
+  assert.equal(s.scheduled, 4, 'a skipped day is not scheduled for the rate');
+  // Skipped today: the streak stays, and today is no longer due.
+  s = habitStats({ rule: r, due: '2026-12-04', since: '2026-11-28', log: [...log, { occ: today, day: today, source: 'skip' }] }, today, { from: '2026-11-25' });
+  assert.equal(s.streak, 4);
+  assert.ok(s.skippedToday && !s.doneToday);
+  assert.equal(s.days[today], 'skip');
+  // "When done" rules: a skip keeps the chain going without adding to it.
+  const fl = habitStats({ rule: rule('every 3 days when done'), due: '2026-12-06', since: '2026-11-01', log: [done('2026-11-22'), done('2026-11-25'), { occ: '2026-11-28', day: '2026-11-28', source: 'skip' }, done('2026-12-01')] }, today);
+  assert.equal(fl.streak, 3);
+  assert.equal(fl.days['2026-11-28'], 'skip');
+});
+
 test('the index logs completions when a note changes, and remembers when each habit was first seen', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-habits-'));
   const ix = new Index(path.join(dir, 'index.sqlite'));

@@ -9,6 +9,9 @@ tags it, which publishes `:latest` and the version tags.
 ### Habits
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
+- **Skip** (⋯ → Skip this one, every view): moves the task on to its next date, in its note and the task app, without counting it as done. A skipped day (striped) neither adds to a streak nor breaks it, and isn't counted in how many were kept.
+- **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
+- **The View dropdown follows the theme** instead of the browser's own white box.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
 ### Embeds
@@ -18,6 +21,13 @@ tags it, which publishes `:latest` and the version tags.
 - **A task's notes go on their own lines.** Lines indented under a checklist item (its description in the task app) ran on after the item's title in the preview; they now sit under it, in embeds and public pages too.
 - **Wrapped tasks line up.** When a task's title, tags, rule and date wrap (on a phone), the next line starts under the title instead of under the checkbox, where it looked like another item. Sub-items and notes start under the title too.
 - **A blank line between tasks no longer turns titles into notes.** With a blank line anywhere in a list, every task's title moved onto a greyed line under its checkbox, looking like a sub-item.
+
+### Calendar
+- **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
+
+### Editor
+- **Save shows where you type.** In Preview a tick or a new task saves at once, so the Save button only shows in Source and Split view (and in Preview only while typed changes are still waiting to go out).
+- **No task counts on notes without tasks.** The bar under the note showed "0 to do · 0 in progress" on every note; it now shows the task states only on notes that have checklist items.
 
 ## 0.28.0
 

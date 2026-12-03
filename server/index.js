@@ -614,6 +614,13 @@ const routes = {
     ws.index.habitMark(key, day, body.done === true);
     return { ok: true };
   },
+  'POST /api/habits/skip': ({ ws }, q, body) => {
+    needFeature(ws, 'habits');
+    const key = String(body.key || ''), occ = String(body.occ || '');
+    if (!key || key.length > 2000 || !/^\d{4}-\d{2}-\d{2}$/.test(occ)) throw Object.assign(new Error('Which habit, which day?'), { status: 400 });
+    ws.index.habitSkip(key, occ, body.undo === true);
+    return { ok: true };
+  },
   'POST /api/habits/hide': ({ ws }, q, body) => {
     needFeature(ws, 'habits');
     const key = String(body.key || '');

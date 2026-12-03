@@ -121,6 +121,38 @@ export default async function () {
       await t.goto(srv.url + '/#:habits'); await sleep(1500);
       ok('a removed view falls back to Overview', (await ev(`document.querySelector('#habit-view-pick').value`)) === 'overview');
 
+      // The heatmap's range: a year of weeks by default, or this month as a calendar.
+      const range = (v) => ev(`(() => { const s = document.querySelector('.hv-range'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      ok('heatmap: Year by default', (await ev(`document.querySelector('.hv-range').value`)) === 'year' && (await ev(`document.querySelectorAll('.hv-heatmap .hv-heat').length`)) === 364);
+      await range('month'); await sleep(200);
+      const dim = new Date(+T.slice(0, 4), +T.slice(5, 7), 0).getDate();
+      ok('heatmap: Month shows each day of this month, numbered', (await ev(`[...document.querySelectorAll('.hv-heatbox.month .hv-heat:not(.pad) i')].map(i => i.textContent).join(',')`)) === Array.from({ length: dim }, (_, i) => i + 1).join(','));
+      ok('heatmap: Month has the weekday letters and 7 columns', await ev(`document.querySelectorAll('.hv-heatbox.month .hv-heatmap > b').length === 7 && getComputedStyle(document.querySelector('.hv-heatbox.month .hv-heatmap')).gridTemplateColumns.split(' ').length === 7`));
+      await shot(t, 'habits-month');
+      await t.goto(srv.url + '/#:habits'); await sleep(1500);
+      ok('heatmap: the range is kept', (await ev(`document.querySelector('.hv-range').value`)) === 'month');
+      await range('year'); await sleep(200);
+
+      // The View dropdown follows the theme (it was the browser's own white box on dark themes).
+      for (const theme of ['dark', 'light']) {
+        const same = await ev(`(() => { document.documentElement.dataset.theme = '${theme}'; const s = document.querySelector('#habit-view-pick'); const p = document.createElement('i'); p.style.background = 'var(--surface)'; p.style.color = 'var(--text)'; document.body.append(p);
+          const a = getComputedStyle(s), b = getComputedStyle(p), r = a.backgroundColor === b.backgroundColor && a.color === b.color; p.remove(); return r; })()`);
+        ok(`${theme}: the View dropdown uses the theme's colours`, same);
+      }
+
+      // Skip: the task moves on in its note, the day shows as skipped, the streak stays. (Stretch was
+      // done today further up: set it back to due today and not done first.)
+      await srv.api('POST', '/api/habits/mark', { key, day: T, done: false });
+      srv.write('Routine.md', srv.read('Routine.md').replace(/Stretch 🔁 every day 📅 \S+/, `Stretch 🔁 every day 📅 ${T}`));
+      await waitFor(async () => /Due today/.test(await ev(`${row('Stretch')}.querySelector('.hb-state').textContent`)), 8000).catch(() => {});
+      await ev(`${row('Stretch')}.querySelector('.hb-more').click()`); await sleep(200);
+      await ev(`[...document.querySelectorAll('#menu button')].find(b=>/Skip this one/.test(b.textContent)).click()`); await sleep(2000);
+      ok('skip: the task moved on to tomorrow in its note', srv.read('Routine.md').includes(`Stretch 🔁 every day 📅 ${day(1)}`), srv.read('Routine.md'));
+      ok('skip: the streak stays at 3', (await ev(`${row('Stretch')}.querySelector('.hb-streak b').textContent`)) === '3');
+      ok('skip: it says skipped today', /Skipped today/.test(await ev(`${row('Stretch')}.querySelector('.hb-state').textContent`)));
+      ok('skip: today is marked skipped', await ev(`!!${row('Stretch')}.querySelector('.hb-cell.today.skip')`));
+      ok('skip: not counted as done', !(await srv.api('GET', '/api/habits')).habits.find((h) => h.title === 'Stretch').log.some((e) => e.day === T && e.source !== 'skip'));
+
       // The sidebar link again goes back.
       await ev(`document.querySelector('#btn-habits').click()`); await sleep(600);
       ok('clicking Habits again leaves it', (await ev('location.hash')) !== '#:habits' && (await ev(`document.querySelector('#habit-view').hidden`)));
@@ -139,6 +171,11 @@ export default async function () {
         ok(`phone, ${v} view: fits the screen`, await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('#habit-grid *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)`));
       }
       await p.ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = 'overview'; s.dispatchEvent(new Event('change')); })()`);
+      await p.ev(`(() => { const s = document.querySelector('.hv-range'); s.value = 'month'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(200);
+      ok('phone, month heatmap: fits the screen', await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('#habit-grid *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)`));
+      ok('phone, month heatmap: every day shows', (await p.ev(`[...document.querySelectorAll('.hv-heatbox.month .hv-heat:not(.pad)')].filter(e => e.offsetWidth > 0).length`)) >= 28);
+      await shot(p, 'habits-month-phone');
+      await p.ev(`(() => { const s = document.querySelector('.hv-range'); s.value = 'year'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await shot(p, 'habits-phone');
       ok('phone: no page errors', !p.errors.length, p.errors.join('\n'));
     } finally { await p.close(); }
