@@ -84,6 +84,27 @@ export default async function () {
       await ev(`document.querySelector('#habit-show-hidden').click()`); await sleep(300);
       ok('Hidden shows it again, dimmed', await ev(`!!document.querySelector('.habit-card.is-hidden')`));
 
+      // The trial views: each one shows every habit and works the same controls.
+      const pick = (v) => ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`);
+      const nShown = await ev(`document.querySelectorAll('.habit-card').length`);
+      for (const v of ['list', 'week', 'overview']) {
+        await pick(v); await sleep(200);
+        ok(`${v} view: one entry per habit`, (await ev(`document.querySelectorAll('#habit-grid [data-hi]').length`)) === nShown);
+        ok(`${v} view: titles and menus`, await ev(`[...document.querySelectorAll('#habit-grid [data-hi]')].every(e => e.querySelector('.hb-title') && e.querySelector('.hb-more'))`));
+      }
+      await pick('today'); await sleep(200);
+      ok('today view: what is done today is a tile', await ev(`[...document.querySelectorAll('.hv-tile')].some(e => /Stretch/.test(e.textContent))`));
+      ok('today view: the rest is coming up', await ev(`[...document.querySelectorAll('.hv-later li')].some(e => /Long walk/.test(e.textContent))`));
+      await pick('week'); await sleep(200);
+      const wcell = `[...document.querySelectorAll('.hv-week tr[data-hi]')].find(r=>/Stretch/.test(r.textContent)).querySelector('button.hb-cell:not(.today)')`;
+      const wasDone = await ev(`${wcell}.classList.contains('done')`);
+      await ev(`${wcell}.click()`); await sleep(900);
+      ok('week view: a day ticks from the table', (await ev(`${wcell}.classList.contains('done')`)) === !wasDone);
+      await ev(`${wcell}.click()`); await sleep(900);
+      await t.goto(srv.url + '/#:habits'); await sleep(1500);
+      ok('the chosen view is kept', (await ev(`document.querySelector('#habit-view-pick').value`)) === 'week' && (await ev(`!!document.querySelector('.hv-week')`)));
+      await pick('cards'); await sleep(200);
+
       // The sidebar link again goes back.
       await ev(`document.querySelector('#btn-habits').click()`); await sleep(600);
       ok('clicking Habits again leaves it', (await ev('location.hash')) !== '#:habits' && (await ev(`document.querySelector('#habit-view').hidden`)));
@@ -97,6 +118,11 @@ export default async function () {
       await p.ev(`document.querySelector('#btn-habits').click()`); await sleep(1200);
       ok('phone: cards show', (await p.ev(`document.querySelectorAll('.habit-card').length`)) >= 1);
       ok('phone: nothing is wider than the screen', await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.habit-card')].every(c=>c.getBoundingClientRect().right <= innerWidth + 1)`));
+      for (const v of ['list', 'week', 'today', 'overview']) {
+        await p.ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`); await sleep(200);
+        ok(`phone, ${v} view: fits the screen`, await p.ev(`document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('#habit-grid *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)`));
+      }
+      await p.ev(`(() => { const s = document.querySelector('#habit-view-pick'); s.value = 'cards'; s.dispatchEvent(new Event('change')); })()`);
       await shot(p, 'habits-phone');
       ok('phone: no page errors', !p.errors.length, p.errors.join('\n'));
     } finally { await p.close(); }
