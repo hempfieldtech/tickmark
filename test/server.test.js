@@ -1519,6 +1519,12 @@ test('habits: checking a repeating task logs it, days can be ticked by hand, and
     await c.call('POST', '/api/habits/skip', { key: h.key, occ: day(-3) });
     await c.call('POST', '/api/habits/mark', { key: h.key, day: day(-3), done: true });
     assert.deepEqual((await c.call('GET', '/api/habits')).data.habits[0].log.filter((e) => e.occ === day(-3)).map((e) => e.source), ['manual']);
+    // Only real habits, and days in reach: nothing made up fills the log.
+    assert.equal((await c.call('POST', '/api/habits/mark', { key: 'made-up', day: today, done: true })).status, 400);
+    assert.equal((await c.call('POST', '/api/habits/skip', { key: 'made-up', occ: today })).status, 400);
+    assert.equal((await c.call('POST', '/api/habits/hide', { key: 'made-up', hidden: true })).status, 400);
+    assert.equal((await c.call('POST', '/api/habits/mark', { key: h.key, day: '1990-01-01', done: true })).status, 400);
+    assert.equal((await c.call('POST', '/api/habits/skip', { key: h.key, occ: '2999-01-01' })).status, 400);
     // Hidden, and back.
     await c.call('POST', '/api/habits/hide', { key: h.key, hidden: true });
     assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, true);

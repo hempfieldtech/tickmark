@@ -36,6 +36,7 @@ import { Shares, shareBlocker } from './shares.js';
 import { lineDiff } from './history.js';
 import { DEMO, DemoSessions, demoBlocked } from './demo.js';
 import { sendZip, notesFiles, serverFiles, backupName } from './backup.js';
+import { addDays } from '../public/shared/habits.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.TICKMARK_DATA || path.join(ROOT, 'data'));
@@ -338,6 +339,14 @@ const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300, PUBLIC_STREAMS_P
 /** End the live pages of a link that was removed or changed, so they reconnect with what it allows now. */
 /** Is add-on `f` (Settings → Features, see config.js FEATURES) switched on for this workspace's owner? */
 const featureOn = (ws, f) => ws.config.get().features?.[f] !== false;
+// Habits: only a habit that exists now can be marked, skipped or hidden, and only for days in reach,
+// so a request can't fill the log with made-up keys or dates (a demo visitor's sandbox included).
+const HABIT_DAYS_BACK = 731;
+function habitKeyOf(ws, body) {
+  const key = String(body.key || '');
+  if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
+  return key;
+}
 const OFF_NAMES = { habits: 'Habits', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
@@ -609,23 +618,21 @@ const routes = {
   'GET /api/habits': ({ ws }) => { needFeature(ws, 'habits'); return { today: ws.index.today(), habits: ws.index.habits() }; },
   'POST /api/habits/mark': ({ ws }, q, body) => {
     needFeature(ws, 'habits');
-    const key = String(body.key || ''), day = String(body.day || '');
-    if (!key || key.length > 2000 || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > ws.index.today()) throw Object.assign(new Error('Pick a day up to today'), { status: 400 });
+    const key = habitKeyOf(ws, body), day = String(body.day || ''), today = ws.index.today();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || day < addDays(today, -HABIT_DAYS_BACK)) throw Object.assign(new Error('Pick a day up to today, at most two years back'), { status: 400 });
     ws.index.habitMark(key, day, body.done === true);
     return { ok: true };
   },
   'POST /api/habits/skip': ({ ws }, q, body) => {
     needFeature(ws, 'habits');
-    const key = String(body.key || ''), occ = String(body.occ || '');
-    if (!key || key.length > 2000 || !/^\d{4}-\d{2}-\d{2}$/.test(occ)) throw Object.assign(new Error('Which habit, which day?'), { status: 400 });
+    const key = habitKeyOf(ws, body), occ = String(body.occ || ''), today = ws.index.today();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(occ) || occ < addDays(today, -HABIT_DAYS_BACK) || occ > addDays(today, HABIT_DAYS_BACK)) throw Object.assign(new Error('Which day?'), { status: 400 });
     ws.index.habitSkip(key, occ, body.undo === true);
     return { ok: true };
   },
   'POST /api/habits/hide': ({ ws }, q, body) => {
     needFeature(ws, 'habits');
-    const key = String(body.key || '');
-    if (!key || key.length > 2000) throw Object.assign(new Error('Which habit?'), { status: 400 });
-    ws.index.habitHide(key, body.hidden === true);
+    ws.index.habitHide(habitKeyOf(ws, body), body.hidden === true);
     return { ok: true };
   },
   // ---- the README, for Help
