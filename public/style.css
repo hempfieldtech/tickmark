@@ -1365,6 +1365,38 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 .hv-big { display: flex; flex-direction: column; justify-content: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius, 10px); }
 .hv-big b { font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .hv-big span { font-size: 12px; color: var(--muted); }
+/* Mix: heatmap across the top, today's Done tiles, then this week as List-style rows */
+.hv-combo { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.hv-heatbox.wide { width: 100%; box-sizing: border-box; }
+.hv-heatbox.wide .hv-heatmap { grid-template-columns: repeat(52, 1fr); grid-template-rows: repeat(7, auto); grid-auto-columns: auto; gap: 2px; }
+.hv-heatbox.wide .hv-heatmap .hv-heat { width: auto; height: auto; aspect-ratio: 1; border-radius: 2px; }
+.hv-mixfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hv-tiles.mini { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.hv-tiles.mini .hv-tile { padding: 12px 8px 10px; border-radius: 14px; gap: 4px; }
+.hv-tiles.mini .hv-ring { width: 52px; height: 52px; margin-bottom: 2px; font-size: 13px; }
+.hv-tiles.mini .hv-ring svg { width: 26px; height: 26px; }
+.hv-tiles.mini .hb-title { font-size: 14px; }
+.hv-mixweek { max-width: none; width: 100%; }
+.hv-mixweek .hv-row, .hv-mixhead { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px) auto; gap: 4px; align-items: center; justify-items: center; }
+.hv-mixweek .hv-name, .hv-mixhead > span:first-child { justify-self: stretch; }
+.hv-mixhead { padding: 8px 12px 4px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.hv-mixhead > span:first-child { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; align-items: flex-start; }
+.hv-mixhead > span { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.hv-mixhead small { font-size: 10px; text-transform: uppercase; }
+.hv-mixhead .is-today { color: var(--accent); font-weight: 600; }
+.hv-mixweek .hv-mixhead + .hv-row { border-top: 0; }
+.hb-cell.round { width: 20px; height: 20px; border-radius: 50%; }
+.hv-tail { display: flex; align-items: center; gap: 2px; min-width: 70px; justify-content: flex-end; }
+.hv-mixweek .hb-streak svg { width: 14px; height: 14px; }
+.hv-mixweek .hb-streak b { font-size: 14px; }
+@media (max-width: 560px) {
+  .hv-mixweek .hv-row, .hv-mixhead { grid-template-columns: minmax(0, 1fr) repeat(7, 22px) auto; gap: 2px; padding-left: 8px; padding-right: 4px; }
+  .hb-cell.round { width: 17px; height: 17px; }
+  .hv-mixweek .hv-name .hv-sub { display: none; }
+  .hv-tail { min-width: 0; }
+  .hv-heatbox.wide .hv-heatmap { grid-template-columns: repeat(20, 1fr); }
+  .hv-heatbox.wide .hv-heatmap .hv-heat:nth-child(-n+224) { display: none; } /* the first 32 of 52 weeks */
+}
 .hv-heat { width: 14px; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, var(--panel)); }
 .hv-heatmap .hv-heat.future { background: transparent; }
 .hv-heat.none { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, var(--panel)); }
