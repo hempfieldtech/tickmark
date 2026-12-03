@@ -30,6 +30,7 @@ export function initHabits(ctx) {
     document.title = `Habits · ${S.brand?.name || 'Tickmark'}`;
     if (push && location.hash !== '#:habits') history.pushState(null, '', '#:habits');
     $('#habit-show-hidden').checked = !!store.get('habitShowHidden', false);
+    $('#habit-view-pick').value = viewName();
     if (mobile.matches) el.app.classList.remove('sidebar-open');
     applyView(); updateSaveState(); renderTree(); reportPresence(); renderPresence();
     load();
@@ -86,7 +87,7 @@ export function initHabits(ctx) {
       ? `<span title="Times done in the last 30 days">${st.kept} in 30 days</span>`
       : `<span title="Days kept of the ones due in the last 30 days">${rate}% kept</span>`;
     // Name and rule, then the streak; the day boxes; then where it stands, the numbers and Done.
-    return `<article class="habit-card${st.doneToday ? ' done-today' : ''}${h.hidden ? ' is-hidden' : ''}" data-i="${hb.list.indexOf(h)}">
+    return `<article class="habit-card${st.doneToday ? ' done-today' : ''}${h.hidden ? ' is-hidden' : ''}" data-hi="${hb.list.indexOf(h)}">
       <header class="hb-top">
         <div class="hb-name"><a href="#" class="hb-title" title="Open in its note">${esc(h.title || '(untitled)')}</a>
           <span class="hb-sub" title="${esc(`Repeats ${h.repeats}${time ? ` at ${time}` : ''}, in ${basename(h.path)}`)}">🔁 ${esc(h.repeats)}${time ? ` @ ${esc(time)}` : ''} · ${esc(basename(h.path))}</span></div>
@@ -100,6 +101,99 @@ export function initHabits(ctx) {
     </article>`;
   }
 
+  // ---- The other views (a trial: the dropdown in the header picks one; see VIEWS). Each habit's
+  // element carries data-hi, and the same classes as the card's controls (.hb-title, .hb-done,
+  // button.hb-cell[data-day], .hb-more), so the click handler below serves every view.
+  const MORE = '<button type="button" class="icon-btn hb-more" aria-label="More" title="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
+  const timeOf = (h) => /\d{2}:\d{2}/.exec(h.due?.slice(10) || '')?.[0];
+  const ruleText = (h) => `🔁 ${esc(h.repeats)}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}`;
+  const hi = (h) => hb.list.indexOf(h);
+  const statsOf = (h) => (h.st = habitStats(h, hb.today, { from: gridFrom(hb.today) }));
+  function cell(h, d, extra = '') {
+    if (d > hb.today) return `<span class="hb-cell future${extra}" aria-hidden="true"></span>`;
+    const s = h.st.days[d] || 'off';
+    return `<button type="button" class="hb-cell ${s}${d === hb.today ? ' today' : ''}${extra}" data-day="${d}" title="${esc(fmtDay(d))}: ${STATE_LABEL[s]}${s === 'done' ? ' (click to untick)' : ' (click to tick)'}" aria-label="${esc(fmtDay(d))}, ${STATE_LABEL[s]}"></button>`;
+  }
+  const lastDays = (n) => Array.from({ length: n }, (_, i) => addDays(hb.today, i - n + 1));
+  const streakBadge = (st) => `<span class="hb-streak${st.streak >= 3 ? ' hot' : st.streak ? ' warm' : ''}" title="Current streak: ${st.streak} ${esc(unitWord(st.unit))}">${FLAME}<b>${st.streak}</b></span>`;
+
+  /** List: one quiet row per habit, a round check, the last week as dots, the streak. */
+  function listView(shown) {
+    return `<div class="hv-list">${shown.map((h) => {
+      const st = statsOf(h), line = stateLine(h, st);
+      const check = line.ready
+        ? `<button type="button" class="hv-check hb-done" title="Done" aria-label="Done: ${esc(h.title)}"></button>`
+        : `<span class="hv-check${st.doneToday ? ' on' : ''}" aria-hidden="true">${st.doneToday ? CHECK : ''}</span>`;
+      return `<div class="hv-row${h.hidden ? ' is-hidden' : ''}${st.doneToday ? ' done-today' : ''}" data-hi="${hi(h)}">${check}
+        <div class="hv-name"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${ruleText(h)} · <span class="hb-state ${line.cls}">${esc(line.text)}</span></span></div>
+        <div class="hv-dots" role="group" aria-label="Last 7 days">${lastDays(7).map((d) => cell(h, d, ' dot')).join('')}</div>
+        ${streakBadge(st)}${MORE}</div>`;
+    }).join('')}</div>`;
+  }
+
+  /** Week: a table, habits down the side and this week's days across, like a paper tracker. */
+  function weekView(shown) {
+    const first = addDays(gridFrom(hb.today), 7 * (WEEKS - 1));
+    const days = Array.from({ length: 7 }, (_, i) => addDays(first, i));
+    const head = days.map((d) => `<th class="${d === hb.today ? 'is-today' : ''}"><span>${esc(fmtDay(d, { weekday: 'short' }))}</span><b>${+d.slice(8)}</b></th>`).join('');
+    return `<div class="hv-week-wrap"><table class="hv-week"><thead><tr><th class="hv-wname">Habit</th>${head}<th title="Current streak">Streak</th><th></th></tr></thead><tbody>
+      ${shown.map((h) => { const st = statsOf(h); return `<tr data-hi="${hi(h)}" class="${h.hidden ? 'is-hidden' : ''}"><td class="hv-wname"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${ruleText(h)}</span></td>
+        ${days.map((d) => `<td class="${d === hb.today ? 'is-today' : ''}">${cell(h, d, ' big')}</td>`).join('')}<td>${streakBadge(st)}</td><td>${MORE}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  }
+
+  /** Today: only what's due now, as big tiles to tap; everything else in a short "Coming up" list. */
+  function todayView(shown) {
+    for (const h of shown) statsOf(h);
+    const now = shown.filter((h) => h.st.doneToday || (h.due && h.due.slice(0, 10) <= hb.today));
+    const later = shown.filter((h) => !now.includes(h));
+    const tile = (h) => {
+      const line = stateLine(h, h.st);
+      const ring = line.ready
+        ? `<button type="button" class="hv-ring hb-done" aria-label="Done: ${esc(h.title)}"><span>Done</span></button>`
+        : `<span class="hv-ring on" aria-hidden="true">${CHECK}</span>`;
+      return `<div class="hv-tile${h.st.doneToday ? ' done-today' : ''}${line.cls === 'late' ? ' late' : ''}${h.hidden ? ' is-hidden' : ''}" data-hi="${hi(h)}">${ring}
+        <a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${line.cls === 'late' ? esc(line.text) : ruleText(h)}</span>${streakBadge(h.st)}</div>`;
+    };
+    return `<div class="hv-today">${now.length ? `<div class="hv-tiles">${now.map(tile).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
+      ${later.length ? `<h4 class="hv-h">Coming up</h4><ul class="hv-later">${later.map((h) => `<li data-hi="${hi(h)}"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span>${h.due ? esc(fmtDay(h.due.slice(0, 10))) : 'No date'}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}</span>${streakBadge(h.st)}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+
+  /** Overview: every habit together. One heatmap of how much got done each day, then a ranking. */
+  function overviewView(shown) {
+    const from = gridFrom(hb.today);
+    for (const h of shown) statsOf(h);
+    const cells = [], weekAgo = addDays(hb.today, -6);
+    let wkDone = 0, wkDue = 0;
+    for (let d = from, i = 0; i < WEEKS * 7; d = addDays(d, 1), i++) {
+      if (d > hb.today) { cells.push('<span class="hv-heat future"></span>'); continue; }
+      let done = 0, due = 0, tracked = false;
+      for (const h of shown) { const s = h.st.days[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; }
+      if (d >= weekAgo) { wkDone += done; wkDue += due; }
+      if (!tracked) { cells.push(`<span class="hv-heat none" title="${esc(fmtDay(d))}: before tracking began"></span>`); continue; }
+      const lvl = !due ? (done ? 4 : 0) : Math.ceil((done / due) * 4);
+      cells.push(`<span class="hv-heat l${lvl}${d === hb.today ? ' today' : ''}" title="${esc(fmtDay(d))}: ${done} of ${due || done} done"></span>`);
+    }
+    const ranked = [...shown].sort((a, b) => b.st.streak - a.st.streak || b.st.best - a.st.best);
+    const kept = shown.reduce((a, h) => a + (h.st.kept || 0), 0), sched = shown.reduce((a, h) => a + (h.st.scheduled || 0), 0);
+    const big = (n, label) => `<div class="hv-big"><b>${n}</b><span>${label}</span></div>`;
+    return `<div class="hv-over">
+      <div class="hv-top">
+        <div class="hv-heatbox"><div class="hv-heatmap" aria-label="All habits, last ${WEEKS} weeks">${cells.join('')}</div>
+          <div class="hv-legend"><span>Less</span>${[0, 1, 2, 3, 4].map((l) => `<span class="hv-heat l${l}"></span>`).join('')}<span>More</span></div></div>
+        <div class="hv-bigs">${big(wkDue ? `${Math.round((wkDone / wkDue) * 100)}%` : '–', 'kept this week')}${big(sched ? `${Math.round((kept / sched) * 100)}%` : '–', 'kept in 30 days')}${big(Math.max(0, ...shown.map((h) => h.st.best)), 'best run')}</div>
+      </div>
+      <table class="hv-rank"><thead><tr><th>Habit</th><th>Streak</th><th>Best</th><th>Last 30 days</th><th></th></tr></thead><tbody>
+      ${ranked.map((h) => { const st = h.st, rate = st.scheduled ? Math.round((st.kept / st.scheduled) * 100) : null; const line = stateLine(h, st);
+        return `<tr data-hi="${hi(h)}" class="${h.hidden ? 'is-hidden' : ''}"><td><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${ruleText(h)}</span></td>
+        <td>${streakBadge(st)}</td><td>${st.best}</td>
+        <td>${rate == null ? '<span class="hv-sub">not yet</span>' : `<span class="hv-meter"><i style="width:${Math.min(100, rate)}%"></i></span> ${st.flexible ? `${st.kept}×` : `${rate}%`}`}</td>
+        <td class="hv-act">${line.ready ? `<button type="button" class="btn small hb-done">${CHECK}Done</button>` : `<span class="hb-state ${line.cls}">${line.cls === 'ok' ? CHECK : ''}${line.cls === 'ok' ? 'Done' : esc(line.text)}</span>`}${MORE}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  }
+  const VIEWS = { cards: (shown) => shown.map(card).join(''), list: listView, week: weekView, today: todayView, overview: overviewView };
+  const viewName = () => (VIEWS[store.get('habitView', 'cards')] ? store.get('habitView', 'cards') : 'cards');
+
   function render() {
     const showHidden = $('#habit-show-hidden').checked;
     // Soonest due first (a due time counts; undated last), so a card moves the same way after a tick
@@ -111,12 +205,15 @@ export function initHabits(ctx) {
     $('#habit-hidden-wrap').querySelector('span').textContent = `Hidden (${hiddenN})`;
     const grid = $('#habit-grid');
     if (!hb.list.length) {
+      grid.className = 'habit-grid hv-cards';
       grid.innerHTML = `<div class="habit-empty"><div class="hb-empty-icon">${FLAME}</div><h4>No habits yet</h4>
         <p>Every checklist item that repeats shows up here. Give one a rule, for example <code>🔁 every day</code> (type <code>:recur</code> in the editor), and check it off when it's done.</p></div>`;
       $('#habit-summary').innerHTML = '';
       return;
     }
-    grid.innerHTML = shown.map(card).join('') || '<p class="note">Every habit is hidden. Tick Hidden to see them.</p>';
+    const v = viewName();
+    grid.className = `habit-grid hv-${v}`;
+    grid.innerHTML = shown.length ? VIEWS[v](shown) : '<p class="note">Every habit is hidden. Tick Hidden to see them.</p>';
     // The summary: what's left for today, and the best run going.
     const live = hb.list.filter((h) => !h.hidden);
     for (const h of live) h.st ||= habitStats(h, hb.today, { from: gridFrom(hb.today) });
@@ -129,7 +226,7 @@ export function initHabits(ctx) {
   }
 
   // Cards say which habit by its place in the list: a key can hold a NUL (note + title), which HTML can't.
-  const habitOf = (node) => { const i = node.closest('.habit-card')?.dataset.i; return i == null ? null : hb.list[+i]; };
+  const habitOf = (node) => { const i = node.closest('[data-hi]')?.dataset.hi; return i == null ? null : hb.list[+i]; };
 
   async function markDone(h, btn) {
     if (hb.busy.has(h.key)) return;
@@ -150,7 +247,7 @@ export function initHabits(ctx) {
       hb.busy.delete(h.key);
       if (!changed) return;
       const now = hb.list.find((x) => x.key === h.key);
-      const c = now && view.querySelector(`.habit-card[data-i="${hb.list.indexOf(now)}"]`);
+      const c = now && view.querySelector(`[data-hi="${hb.list.indexOf(now)}"]`);
       c?.classList.add('pop');
       const s = now?.st?.streak || 0;
       if (s > before && MILESTONES[s]) toast(`${MILESTONES[s]} ${h.title}`);
@@ -159,7 +256,8 @@ export function initHabits(ctx) {
 
   async function toggleDay(h, day, cell) {
     const done = !cell.classList.contains('done');
-    cell.className = `hb-cell ${done ? 'done' : 'off'}${day === hb.today ? ' today' : ''}`; // straight away; the reload settles it
+    const keep = ['dot', 'big'].filter((c) => cell.classList.contains(c)).map((c) => ' ' + c).join('');
+    cell.className = `hb-cell ${done ? 'done' : 'off'}${day === hb.today ? ' today' : ''}${keep}`; // straight away; the reload settles it
     try {
       await api('POST', '/api/habits/mark', { key: h.key, day, done });
     } catch (e) { toast(e.message); }
@@ -191,6 +289,7 @@ export function initHabits(ctx) {
     load();
   }
   $('#habit-show-hidden').onchange = (e) => { store.set('habitShowHidden', e.target.checked); render(); };
+  $('#habit-view-pick').onchange = (e) => { store.set('habitView', e.target.value); render(); };
   $('#btn-habits').onclick = () => (S.mode === 'habits' ? leaveHabits() : openHabits());
   addEventListener('focus', () => { if (S.mode === 'habits') load(); });
 
