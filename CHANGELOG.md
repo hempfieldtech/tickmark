@@ -16,6 +16,7 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Preview
 - **A task's notes go on their own lines.** Lines indented under a checklist item (its description in the task app) ran on after the item's title in the preview; they now sit under it, in embeds and public pages too.
+- **Wrapped tasks line up.** When a task's title, tags, rule and date wrap (on a phone), the next line starts under the title instead of under the checkbox, where it looked like another item. Sub-items and notes start under the title too.
 
 ## 0.28.0
 

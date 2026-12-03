@@ -6,6 +6,7 @@ export default async function () {
   const srv = await startServer({ notes: {
     'Tasks.md': '# Tasks\n\n- [ ] Buy milk ^tabc123\n    Two litres\n    From the corner shop\n- [/] Paint fence\n    Blue, not green\n    - [ ] Buy paint\n- [ ] No notes here\n',
     'Holder.md': '# Holder\n\n![[Tasks]]\n',
+    'Wrap.md': '# Wrap\n\n- [ ] A weekly task whose title and rule wrap on a phone 🔁 every week 📅 2026-12-09\n- [ ] Next task\n',
   } });
   const br = await startBrowser();
   const t = await tab(br, {});
@@ -34,5 +35,19 @@ export default async function () {
     await waitFor(() => ev(`!!document.querySelector('#preview .embed .item-notes')`), 8000).catch(() => {});
     ok('embeds split notes too', await ev(`!!document.querySelector('#preview .embed .item-notes')`));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
-  } finally { await t.close(); await br.stop(); await srv.stop(); }
+  } finally { await t.close(); }
+
+  // On a phone a long task wraps: the wrapped part starts under the title, not under the checkbox
+  // (it looked like another item there).
+  const p = await tab(br, { width: 360, height: 700, mobile: true });
+  try {
+    await p.goto(srv.url + '/');
+    await p.openNote('Wrap');
+    await p.view('read');
+    await waitFor(() => p.ev(`!!document.querySelector('#preview li .due')`), 8000).catch(() => {});
+    const r = await p.ev(`(() => { const li = document.querySelector('#preview li'), cb = li.querySelector('.task-cb'); const rg = document.createRange(); rg.setStartAfter(cb); rg.setEndAfter(li.lastChild);
+      const rects = [...rg.getClientRects()].filter(x => x.width > 1); return { lines: new Set(rects.map(x => Math.round(x.top))).size, left: Math.min(...rects.map(x => x.left)), cb: cb.getBoundingClientRect().right }; })()`);
+    ok('phone: the long task wraps', r.lines > 1, JSON.stringify(r));
+    ok('phone: every wrapped line starts right of the checkbox', r.left >= r.cb, JSON.stringify(r));
+  } finally { await p.close(); await br.stop(); await srv.stop(); }
 }
