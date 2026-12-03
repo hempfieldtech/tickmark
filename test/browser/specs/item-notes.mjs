@@ -6,8 +6,11 @@ export default async function () {
   const srv = await startServer({ notes: {
     'Tasks.md': '# Tasks\n\n- [ ] Buy milk ^tabc123\n    Two litres\n    From the corner shop\n- [/] Paint fence\n    Blue, not green\n    - [ ] Buy paint\n- [ ] No notes here\n',
     'Holder.md': '# Holder\n\n![[Tasks]]\n',
+    'Gap.md': '# Gap\n\n- [ ] First\n- [ ] Second #task 🔁 every week 📅 2026-12-09\n\n- [ ] Third after a blank line\n    Its note\n- [ ] Fourth\n',
     'Wrap.md': '# Wrap\n\n- [ ] A weekly task whose title and rule wrap on a phone 🔁 every week 📅 2026-12-09\n- [ ] Next task\n',
-  } });
+  },
+  // An account that is never reached, so #task items get their sync mark (which once slid over a chip).
+  config: { accounts: [{ id: 'a1', name: 'Test', url: 'http://127.0.0.1:9/', calendarUrl: 'http://127.0.0.1:9/c/', itemTags: ['task'], sectionTags: ['sync'] }] } });
   const br = await startBrowser();
   const t = await tab(br, {});
   const { ev } = t;
@@ -29,6 +32,16 @@ export default async function () {
     await ev(`document.querySelector('#preview .item-notes').closest('li').querySelector('input').click()`);
     await waitFor(() => /- \[x\] Buy milk/.test(srv.read('Tasks.md')), 8000).catch(() => {});
     ok('ticking an item with notes edits the right line', /- \[x\] Buy milk.*\n {4}Two litres/.test(srv.read('Tasks.md')), srv.read('Tasks.md'));
+
+    // A blank line between tasks makes Markdown wrap each item in a paragraph that starts with a line
+    // break after the checkbox: that is not where the title ends.
+    await t.openNote('Gap');
+    await t.view('read');
+    await waitFor(() => ev(`document.querySelectorAll('#preview li').length === 4`), 8000).catch(() => {});
+    const gap = await ev(`[...document.querySelectorAll('#preview li')].map(li => ({ notes: li.querySelector('.item-notes')?.textContent.trim() || '', title: [...li.querySelector('p').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() }))`);
+    ok('blank line: every title stays on its checkbox line', gap.map((g) => g.title).join('|') === 'First|Second|Third after a blank line|Fourth', JSON.stringify(gap));
+    ok('blank line: the sync mark sits in its own place, not over a chip', await ev(`(() => { const m = [...document.querySelectorAll('#preview li')][1].querySelector('p > .sync-mark'); if (!m) return false; const a = m.getBoundingClientRect(), b = m.querySelector('svg').getBoundingClientRect(); return b.left >= a.left - 1 && b.right <= a.right + 1; })()`));
+    ok('blank line: only real notes become notes', gap.map((g) => g.notes).join('|') === '||Its note|', JSON.stringify(gap));
 
     await t.openNote('Holder');
     await t.view('read');

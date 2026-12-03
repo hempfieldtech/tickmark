@@ -376,7 +376,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
    on a phone) carries on under the title, not under the checkbox where it looked like another item.
    Its sub-items, notes and later paragraphs start at the title too. */
 .md li:has(> .task-cb), .md li:has(> p > .task-cb) { --cb-indent: calc(24px + .28em); padding-left: var(--cb-indent); text-indent: calc(-1 * var(--cb-indent)); }
-.md li:has(> .task-cb) > :not(.task-cb), .md li:has(> p > .task-cb) > :not(p:first-child) { text-indent: 0; }
+.md li:has(> .task-cb) > :not(.task-cb), .md li:has(> p > .task-cb) > :not(p:first-child), .md li > p:first-child:has(> .task-cb) > * { text-indent: 0; }
 .md li:has(> .task-cb) li:not(:has(> .task-cb, > p > .task-cb)), .md li:has(> p > .task-cb) li:not(:has(> .task-cb, > p > .task-cb)) { text-indent: 0; }
 .md li ul:has(> li > .task-cb), .md li ul:has(> li > p > .task-cb) { padding-left: 0; }
 .md li:has(> .task-cb) > ul:not(:has(> li > .task-cb, > li > p > .task-cb)), .md li:has(> .task-cb) > ol { padding-left: 1.2em; }
