@@ -11,6 +11,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
 - **Skip** (⋯ → Skip this one, every view): moves the task on to its next date, in its note and the task app, without counting it as done. A skipped day (striped) neither adds to a streak nor breaks it, and isn't counted in how many were kept.
 - **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
+- **Only real habits and days in reach** can be marked, skipped or hidden (security pass 0.29.0): the server took any name and any date, so a demo visitor could keep growing their sandbox's database.
 - **The View dropdown follows the theme** instead of the browser's own white box.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
