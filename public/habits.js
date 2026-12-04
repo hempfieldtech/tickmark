@@ -10,6 +10,7 @@
 // app.js calls initHabits() once with what it needs (the `ctx` names below) and gets back openHabits.
 
 import { habitStats, addDays } from './shared/habits.js';
+import { changeItem } from './shared/tasks.js';
 
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -225,12 +226,24 @@ export function initHabits(ctx) {
   // (Overview's tiles say data-ti: the habit's row below is its [data-hi] entry.)
   const habitOf = (node) => { const e = node.closest('[data-hi], [data-ti]'); const i = e?.dataset.hi ?? e?.dataset.ti; return i == null ? null : hb.list[+i]; };
 
+  /** Show a tick (or skip) at once, before the server has it: the reload after the save settles it. */
+  function assume(h, source) {
+    h.log = [...(h.log || []), { occ: h.due ? h.due.slice(0, 10) : hb.today, day: hb.today, source }];
+    // Its next date, as checking the line off will set it (the time of day, if any, stays).
+    const next = changeItem(h.raw.replace(/^\s+/, ''), 0).text.match(/📅\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+    if (next && h.due) h.due = next + h.due.slice(10);
+    h.st = null;
+    render();
+  }
+
   async function markDone(h, btn) {
     if (hb.busy.has(h.key)) return;
     hb.busy.add(h.key);
     btn.disabled = true;
     const before = h.st?.streak || 0;
     let changed = false;
+    assume(h, 'note');
+    // The server logs the completion while it saves the note, so the reload right after has it.
     await editBoard(h.path, (text) => {
       const lines = text.split('\n');
       if (lines[h.line] !== h.raw) { toast('That task changed meanwhile: try again'); return text; }
@@ -238,26 +251,24 @@ export function initHabits(ctx) {
       changed = next !== text;
       return next;
     });
-    // The server logs the completion when it sees the note change; give it a moment.
-    setTimeout(async () => {
-      await load();
-      hb.busy.delete(h.key);
-      if (!changed) return;
-      const now = hb.list.find((x) => x.key === h.key);
-      const c = now && view.querySelector(`[data-hi="${hb.list.indexOf(now)}"]`);
-      c?.classList.add('pop');
-      const s = now?.st?.streak || 0;
-      if (s > before && MILESTONES[s]) toast(`${MILESTONES[s]} ${h.title}`);
-    }, 900);
+    await load();
+    hb.busy.delete(h.key);
+    if (!changed) return;
+    const now = hb.list.find((x) => x.key === h.key);
+    const c = now && view.querySelector(`[data-hi="${hb.list.indexOf(now)}"]`);
+    c?.classList.add('pop');
+    const s = now?.st?.streak || 0;
+    if (s > before && MILESTONES[s]) toast(`${MILESTONES[s]} ${h.title}`);
   }
 
   /** Skip: check the task off in its note (so it moves on to its next date, and the task app follows),
-   *  but tell the server first, so that occurrence counts as skipped: no streak gained, none broken. */
+   *  but tell the server first, so that occurrence counts as skipped: like a miss for the streak. */
   async function skip(h) {
     if (hb.busy.has(h.key)) return;
     const occ = h.due ? h.due.slice(0, 10) : hb.today;
     hb.busy.add(h.key);
-    try { await api('POST', '/api/habits/skip', { key: h.key, occ }); } catch (e) { hb.busy.delete(h.key); toast(e.message); return; }
+    assume(h, 'skip');
+    try { await api('POST', '/api/habits/skip', { key: h.key, occ }); } catch (e) { hb.busy.delete(h.key); toast(e.message); load(); return; }
     let changed = false;
     await editBoard(h.path, (text) => {
       const lines = text.split('\n');
@@ -267,8 +278,9 @@ export function initHabits(ctx) {
       return next;
     });
     if (!changed) await api('POST', '/api/habits/skip', { key: h.key, occ, undo: true }).catch(() => {});
-    else toast(`${h.title}: skipped, the streak stays as it was`);
-    setTimeout(async () => { await load(); hb.busy.delete(h.key); }, 900);
+    else toast(`${h.title}: skipped, the streak starts again`);
+    await load();
+    hb.busy.delete(h.key);
   }
 
   async function toggleDay(h, day, cell) {

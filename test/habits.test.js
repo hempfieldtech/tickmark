@@ -88,25 +88,26 @@ test('habitStats: streaks, best run, the 30-day rate, and days before tracking b
   assert.equal(fl.days['2026-11-15'], 'off', 'no fixed days, so nothing is missed');
 });
 
-test('a skipped occurrence neither counts towards a streak nor breaks it', () => {
+test('a skipped occurrence counts against the streak, like a miss', () => {
   const today = '2026-12-03';
   const r = rule('every day');
   const done = (d) => ({ occ: d, day: d, source: 'note' });
   const log = [done('2026-11-28'), done('2026-11-29'), { occ: '2026-11-30', day: '2026-11-30', source: 'skip' }, done('2026-12-01'), done('2026-12-02')];
   let s = habitStats({ rule: r, due: today, since: '2026-11-28', log }, today, { from: '2026-11-25' });
-  assert.equal(s.streak, 4, 'the skip is stepped over');
-  assert.equal(s.best, 4);
-  assert.equal(s.days['2026-11-30'], 'skip');
+  assert.equal(s.streak, 2, 'the skip breaks the streak');
+  assert.equal(s.best, 2);
+  assert.equal(s.days['2026-11-30'], 'skip', 'but it still shows as a skip, not a miss');
   assert.equal(s.kept, 4);
-  assert.equal(s.scheduled, 4, 'a skipped day is not scheduled for the rate');
-  // Skipped today: the streak stays, and today is no longer due.
+  assert.equal(s.scheduled, 5, 'a skipped day counts as not kept');
+  // Skipped today: the streak is gone, and today is no longer due.
   s = habitStats({ rule: r, due: '2026-12-04', since: '2026-11-28', log: [...log, { occ: today, day: today, source: 'skip' }] }, today, { from: '2026-11-25' });
-  assert.equal(s.streak, 4);
+  assert.equal(s.streak, 0);
   assert.ok(s.skippedToday && !s.doneToday);
   assert.equal(s.days[today], 'skip');
-  // "When done" rules: a skip keeps the chain going without adding to it.
+  // "When done" rules: a skip breaks the chain too.
   const fl = habitStats({ rule: rule('every 3 days when done'), due: '2026-12-06', since: '2026-11-01', log: [done('2026-11-22'), done('2026-11-25'), { occ: '2026-11-28', day: '2026-11-28', source: 'skip' }, done('2026-12-01')] }, today);
-  assert.equal(fl.streak, 3);
+  assert.equal(fl.streak, 1);
+  assert.equal(fl.best, 2);
   assert.equal(fl.days['2026-11-28'], 'skip');
 });
 
