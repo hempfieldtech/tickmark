@@ -10,6 +10,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
 - **Skip** (⋯ → Skip this one, every view): moves the task on to its next date, in its note and the task app, without counting it as done. A skipped day shows striped and counts against the streak like a missed one (it starts again), and as not kept.
+- **Done and Skip show at once**: Habits shows the tick, the next date and the new order before the save is back, then checks with the server right after it (it used to wait almost a second, then reload).
 - **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
 - **Only real habits and days in reach** can be marked, skipped or hidden (security pass 0.29.0): the server took any name and any date, so a demo visitor could keep growing their sandbox's database.
 - **The View dropdown follows the theme** instead of the browser's own white box.
@@ -26,6 +27,9 @@ tags it, which publishes `:latest` and the version tags.
 ### Speed
 - **The app's files go out compressed** (Brotli or gzip, whichever the browser takes): a first start or the first after an update downloads about 280 KB instead of 920 KB, about 0.4 s faster on a phone. Only the app's own files: API answers stay uncompressed, since compressing private data next to text others can influence can leak it.
 - **The Calendar link's overdue number** comes from a count-only request instead of every dated task (40 KB and growing) at start and every 5 minutes in each tab.
+- **The preview redraws only what changed.** Each draw is built off screen and only the top-level blocks whose HTML changed replace the old ones, so typing in a long note is about three to four times faster, and images, embeds and boards elsewhere in the note no longer flicker. An embed is still redrawn when its own note changes.
+- **Slow notes wait for a pause in typing.** When a note's preview took over 40 ms to draw on that device, typing redraws it after a fifth of a second without keys instead of on every key.
+- **Long notes show their first part at once.** A note of 600 lines or more draws up to a heading past line 150 first and the rest in the next moment.
 - **Dates in notes draw faster**: one date formatter is kept instead of a new one per date, the slowest part of drawing a note with many dated items.
 
 ### Calendar

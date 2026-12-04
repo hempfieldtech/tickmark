@@ -271,8 +271,8 @@ export function initBoards(ctx) {
       const key = board.dataset.key;
       if (btn.classList.contains('kb-add')) openKbAdd(btn);
       else if (btn.classList.contains('kb-archive-all')) kanbanArchiveAll(board.dataset.path, range);
-      else if (btn.classList.contains('kb-reset-w')) { store.del(kbWidthKey(key)); renderPreview(); }
-      else { if (kbShowArchived.has(key)) kbShowArchived.delete(key); else kbShowArchived.add(key); renderPreview(); }
+      else if (btn.classList.contains('kb-reset-w')) { store.del(kbWidthKey(key)); renderPreview({ full: true }); }
+      else { if (kbShowArchived.has(key)) kbShowArchived.delete(key); else kbShowArchived.add(key); renderPreview({ full: true }); }
       return;
     }
     const more = e.target.closest('.kb-more');
