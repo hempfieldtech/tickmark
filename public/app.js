@@ -409,6 +409,52 @@ function drawStates(root) {
 /** Markdown to clean HTML for a container matching `scope`. */
 const md = (text, scope) => cleanHtml(marked.parse(text), scope);
 
+/**
+ * An Edit / Preview switch for a dialog's Markdown description (the card editor's, a new event's).
+ * It opens on Preview when there is text and on Edit when there's none: call `ta.mdReset()` after
+ * filling the field. A click on the preview (not on a link) goes back to editing.
+ */
+let descSeq = 0;
+function mdToggle(ta) {
+  const label = ta.closest('label');
+  if (label && ta.id) label.htmlFor = ta.id; // the switch's buttons must not become the label's control
+  const seg = document.createElement('span');
+  seg.className = 'seg md-mode';
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-label', 'Show the description as');
+  seg.innerHTML = '<button type="button" role="radio" data-m="edit">Edit</button><button type="button" role="radio" data-m="preview">Preview</button>';
+  ta.before(seg);
+  const view = document.createElement('div');
+  view.className = 'md md-desc';
+  view.dataset.scope = 'd' + ++descSeq;
+  view.title = 'Click to edit';
+  view.hidden = true;
+  (label || ta).after(view);
+  const set = (m) => {
+    const pv = m === 'preview';
+    if (pv) {
+      const save = cbIndex;
+      view.innerHTML = ta.value.trim() ? md(ta.value, `.md-desc[data-scope="${view.dataset.scope}"]`) : '<p class="note">No description yet.</p>';
+      cbIndex = save;
+      drawStates(view);
+      view.querySelectorAll('input').forEach((i) => (i.disabled = true));
+    }
+    ta.hidden = pv; view.hidden = !pv;
+    seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.m === m)));
+  };
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    set(b.dataset.m);
+    if (b.dataset.m === 'edit') ta.focus();
+  });
+  view.addEventListener('click', (e) => { if (e.target.closest('a')) return; set('edit'); ta.focus(); });
+  ta.mdReset = () => set(ta.value.trim() ? 'preview' : 'edit');
+  ta.mdReset();
+}
+mdToggle($('#card-notes'));
+mdToggle($('#cal-new-desc'));
+
 
 // The preview is redrawn by parts: each new draw is built off the page, and only the top-level blocks
 // whose HTML changed replace the old ones (the rest stay as they are, with their images, embeds and
