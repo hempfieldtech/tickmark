@@ -178,7 +178,9 @@ export function initCalendar(ctx) {
   }
   function updateCalCount(tasks) {
     const today = ymd(new Date());
-    const n = tasks.filter((t) => t.due && t.due.slice(0, 10) < today && OPEN_STATES.has(t.state)).length;
+    showCalCount(tasks.filter((t) => t.due && t.due.slice(0, 10) < today && OPEN_STATES.has(t.state)).length);
+  }
+  function showCalCount(n) {
     $('#cal-count').textContent = n ? n : '';
     $('#cal-count').title = n ? `${n} overdue` : '';
   }
@@ -458,7 +460,8 @@ export function initCalendar(ctx) {
   // Back in the calendar after editing a note: fresh tasks.
   addEventListener('focus', () => { if (S.mode === 'calendar') loadCalendar({ events: false }); });
   // The sidebar's Calendar link counts overdue tasks: at start, then every few minutes.
-  const refreshCalCount = () => api('GET', '/api/tasks/all').then(updateCalCount, () => {});
+  // Just the number (a few bytes), not every dated task: this runs at start and every 5 minutes in each tab.
+  const refreshCalCount = () => api('GET', `/api/tasks/overdue?today=${ymd(new Date())}`).then((r) => showCalCount(r.overdue), () => {});
   setTimeout(refreshCalCount, 3000);
   setInterval(refreshCalCount, 5 * 60000);
 

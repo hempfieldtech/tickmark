@@ -16,6 +16,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { VaultError } from './vault.js';
@@ -283,6 +284,35 @@ function eventUrl(a, href) {
     /%2f|%5c/i.test(url.pathname) || dec.split('/').some((s) => s === '..' || s === '.')) throw Object.assign(new Error('Not an event in that calendar'), { status: 400 });
   return url.href;
 }
+// ---- compression: the app's own files (pages, scripts, styles, icons) go out compressed when the
+// browser accepts it, about a quarter of the size. Each file is compressed once per content and kept.
+// Only these: API answers carry private data next to text others can influence (notes, shared
+// links), and compressing such a mix can leak the private part (BREACH), so they stay as they are.
+const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
+const packed = new Map();
+function packFor(req, body, type) {
+  if (body.length < 1024 || !COMPRESSIBLE.test(type || '')) return null;
+  const accept = String(req.headers['accept-encoding'] || '');
+  const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
+  if (!enc) return null;
+  const key = enc + ':' + crypto.createHash('sha1').update(body).digest('hex');
+  let out = packed.get(key);
+  if (!out) {
+    out = enc === 'br'
+      ? zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } })
+      : zlib.gzipSync(body, { level: 9 });
+    if (packed.size > 300) packed.clear(); // one build's files are far fewer; an old build's go
+    packed.set(key, out);
+  }
+  return { enc, out };
+}
+/** Send an app file, compressed when the browser takes it (see packFor). */
+function sendFile(req, res, headers, body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const p = packFor(req, buf, headers['Content-Type']);
+  res.writeHead(200, { ...headers, Vary: 'Accept-Encoding', ...(p ? { 'Content-Encoding': p.enc } : {}), 'Content-Length': (p ? p.out : buf).length });
+  res.end(req.method === 'HEAD' ? undefined : p ? p.out : buf);
+}
 /** `from './x.js'` and `import('./x.js')` → `…/x.js?v=<build>`. */
 const versionImports = (src) => src.replace(/(\bfrom\s*|\bimport\s*\(\s*|^import\s*)(['"])(\.{1,2}\/[^'"?\n]+\.js)\2/gm, `$1$2$3?v=${BUILD}$2`);
 function serveStatic(req, res, pathname) {
@@ -300,17 +330,16 @@ function serveStatic(req, res, pathname) {
       if (err) return json(res, 404, { error: 'Not found' });
       const out = rel === '/index.html' ? branding.html(src).replace('content="dev"', `content="${BUILD}"`).replace(/(href|src)="\/(style\.css|app\.js|theme\.js)"/g, `$1="/$2?v=${BUILD}"`)
         : themedManifest(branding.manifest(src), new URL(req.url, 'http://x').searchParams, req.headers.cookie);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' });
-      res.end(out);
+      sendFile(req, res, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' }, out);
     });
   }
   // The service worker's cache is named after the build, so a new version replaces the old cache.
   if (rel === '/sw.js') {
     return fs.readFile(path.join(PUBLIC, 'sw.js'), 'utf8', (err, src) => {
       if (err) return json(res, 404, { error: 'Not found' });
-      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
-      res.end(src.replace(/const CACHE = '[^']*'/, `const CACHE = 'tickmark-${BUILD}'`)
-        .replace(/const SHELL = \[[^\]]*\]/, `const SHELL = ${JSON.stringify(SHELL_FILES)}`));
+      sendFile(req, res, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' },
+        src.replace(/const CACHE = '[^']*'/, `const CACHE = 'tickmark-${BUILD}'`)
+          .replace(/const SHELL = \[[^\]]*\]/, `const SHELL = ${JSON.stringify(SHELL_FILES)}`));
     });
   }
   const abs = path.resolve(PUBLIC, '.' + rel);
@@ -320,17 +349,18 @@ function serveStatic(req, res, pathname) {
   if (rel.endsWith('.js') && !rel.startsWith('/vendor/')) {
     return fs.readFile(abs, 'utf8', (err, src) => {
       if (err) return json(res, 404, { error: 'Not found' });
-      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-      res.end(versionImports(src).replace(/'__TICKMARK_BUILD__'/g, JSON.stringify(BUILD)));
+      sendFile(req, res, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' },
+        versionImports(src).replace(/'__TICKMARK_BUILD__'/g, JSON.stringify(BUILD)));
     });
   }
   fs.stat(abs, (err, st) => {
     if (err || !st.isFile()) return json(res, 404, { error: 'Not found' });
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
-    });
+    const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
+    // Text files (styles, the vendored Markdown parser, icons) are read whole and compressed; images and fonts stream as they are.
+    if (COMPRESSIBLE.test(headers['Content-Type']) && st.size < 4 * 1048576) {
+      return fs.readFile(abs, (e, buf) => (e ? json(res, 404, { error: 'Not found' }) : sendFile(req, res, headers, buf)));
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(abs).pipe(res);
   });
 }
@@ -614,6 +644,11 @@ const routes = {
     return updateStatus();
   },
   'GET /api/tasks/all': ({ ws }) => ws.index.allTasks(),
+  // The sidebar's overdue number; `today` is the browser's own date (it may be in another time zone).
+  'GET /api/tasks/overdue': ({ ws }, q) => {
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(q.get('today') || '') ? q.get('today') : ws.index.today();
+    return { overdue: ws.index.overdueCount(today) };
+  },
   // ---- habits: repeating tasks and how well they get done (public/habits.js)
   'GET /api/habits': ({ ws }) => { needFeature(ws, 'habits'); return { today: ws.index.today(), habits: ws.index.habits() }; },
   'POST /api/habits/mark': ({ ws }, q, body) => {

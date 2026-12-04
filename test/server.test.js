@@ -1027,6 +1027,47 @@ test('every checklist item across notes, with its state (for About)', async () =
   } finally { await srv.stop(); }
 });
 
+test('the overdue count: open dated items due before the browser\'s today', async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const { call } = client(srv.base);
+  try {
+    await call('POST', '/api/file', { path: 'Plan.md', content: '- [ ] Late 📅 2026-01-02\n- [/] Late too 📅 2026-01-03 09:00\n- [x] Done late 📅 2026-01-01\n- [-] Dropped 📅 2026-01-01\n- [ ] Today 📅 2026-01-05 08:00\n- [ ] Undated\n' });
+    await call('POST', '/api/file', { path: 'Templates/Day.md', content: '- [ ] Template 📅 2026-01-01\n' });
+    assert.deepEqual((await call('GET', '/api/tasks/overdue?today=2026-01-05')).data, { overdue: 2 });
+    assert.deepEqual((await call('GET', '/api/tasks/overdue?today=2026-01-06')).data, { overdue: 3 });
+    // The same number the full list gives (what the Calendar link counted before).
+    const all = (await call('GET', '/api/tasks/all')).data;
+    assert.equal(all.filter((t) => t.due && t.due.slice(0, 10) < '2026-01-06' && (t.state === 'todo' || t.state === 'doing')).length, 3);
+    assert.equal((await call('GET', '/api/tasks/overdue?today=nonsense')).status, 200, 'a bad date falls back to the server\'s');
+  } finally { await srv.stop(); }
+});
+
+test('the app\'s files go out compressed when the browser accepts it; API answers never do', async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const zlib = await import('node:zlib');
+  try {
+    for (const [file, mark] of [['/app.js', 'initHabits'], ['/style.css', '.hb-cell'], ['/', '<html'], ['/vendor/marked.esm.js', 'marked'], ['/shared/tasks.js', 'export']]) {
+      for (const enc of ['br', 'gzip']) {
+        const r = await fetch(srv.base + file, { headers: { 'Accept-Encoding': enc } });
+        assert.equal(r.headers.get('content-encoding'), enc, `${file} as ${enc}`);
+        assert.match(r.headers.get('vary') || '', /Accept-Encoding/);
+        const raw = Buffer.from(await r.arrayBuffer()); // fetch leaves it compressed only when it can't decode; node decodes br and gzip
+        assert.ok(raw.toString('utf8').includes(mark) || (enc === 'br' ? zlib.brotliDecompressSync(raw) : zlib.gunzipSync(raw)).toString().includes(mark), file);
+      }
+      const plain = await new Promise((resolve, reject) => http.get(srv.base + file, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => resolve({ h: res.headers, body: Buffer.concat(b).toString() })); }).on('error', reject));
+      assert.equal(plain.h['content-encoding'], undefined, `${file} plain when not asked`);
+      assert.ok(plain.body.includes(mark));
+      assert.equal(+plain.h['content-length'], Buffer.byteLength(plain.body));
+    }
+    const api = await fetch(srv.base + '/api/tree', { headers: { 'Accept-Encoding': 'br, gzip' } });
+    assert.equal(api.headers.get('content-encoding'), null, 'API answers are never compressed');
+    const png = await fetch(srv.base + '/icon-192.png', { headers: { 'Accept-Encoding': 'br, gzip' } });
+    if (png.status === 200) assert.equal(png.headers.get('content-encoding'), null, 'images as they are');
+  } finally { await srv.stop(); }
+});
+
 test('theme and editor preferences are saved with the user\'s settings', async () => {
   const dir = tmp();
   const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
