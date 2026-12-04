@@ -193,6 +193,13 @@ export class Index {
       }));
   }
 
+  /** How many open (to do or in progress) dated items are due before `today`: the Calendar link's
+   *  number, without sending every task. Same rule as the Calendar's own overdue marking. */
+  overdueCount(today) {
+    return this.db.prepare(`SELECT raw FROM tasks WHERE path NOT LIKE 'Templates/%' AND due IS NOT NULL AND substr(due, 1, 10) < ?`)
+      .all(today).filter((t) => { const c = /\[(.)\]/.exec(t.raw || '')?.[1]; return c == null || c === ' ' || c === '/'; }).length;
+  }
+
   pathsWithSyncedTasks() {
     return this.db.prepare('SELECT DISTINCT path FROM tasks WHERE synced = 1 UNION SELECT DISTINCT path FROM sync_states WHERE path IS NOT NULL').all().map((r) => r.path);
   }

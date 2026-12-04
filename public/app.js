@@ -294,10 +294,12 @@ let cbIndex = 0;
 /** Number the next rendered checkbox from 0 again (each render of a whole note starts over). */
 const resetCheckboxes = () => { cbIndex = 0; };
 const today = () => localDate(new Date());
+// One formatter each, kept: toLocaleDateString builds a new one per call, which made dates the slowest
+// part of drawing a note with many dated items.
+const dueFmt = { year: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), short: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }) };
 function fmtDue(date, time) {
   const d = new Date(date + 'T00:00');
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+  const label = (d.getFullYear() === new Date().getFullYear() ? dueFmt.short : dueFmt.year).format(d);
   return time ? `${label} ${time}` : label;
 }
 const dueClass = (date) => (date < today() ? 'overdue' : date === today() ? 'today' : '');
