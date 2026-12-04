@@ -295,7 +295,7 @@ export function initCalendar(ctx) {
     $('#cal-new-kind').hidden = !evs.length;
     $('#cal-new-name').value = '';
     $('#cal-new-date').value = day || ymd(new Date());
-    $('#cal-new-time').value = ''; $('#cal-new-end').value = ''; $('#cal-new-desc').value = '';
+    $('#cal-new-time').value = ''; $('#cal-new-end').value = ''; $('#cal-new-desc').value = ''; $('#cal-new-desc').mdReset?.();
     $('#cal-new-allday').checked = true;
     $('#cal-notes').innerHTML = S.files.filter((f) => !isTemplate(f.path)).map((f) => `<option value="${esc(f.path.replace(/\.md$/i, ''))}">`).join('');
     const accts = (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl && (a.itemTags || []).length);

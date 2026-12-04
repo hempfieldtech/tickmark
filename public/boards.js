@@ -427,6 +427,7 @@ export function initBoards(ctx) {
     $('#card-state').value = cardEd.was.state;
     $('#card-title').value = t.title;
     $('#card-notes').value = itemNotes(text.split('\n'), line).text;
+    $('#card-notes').mdReset?.();
     $('#card-date').value = date || '';
     $('#card-time').value = time || '';
     fillCardRepeat(t.recur);
