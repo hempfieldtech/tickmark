@@ -410,8 +410,38 @@ function drawStates(root) {
 const md = (text, scope) => cleanHtml(marked.parse(text), scope);
 
 
-function renderPreview() {
+// The preview is redrawn by parts: each new draw is built off the page, and only the top-level blocks
+// whose HTML changed replace the old ones (the rest stay as they are, with their images, embeds and
+// boards). A block's "signature" is its HTML as drawn before anything that depends on its place in
+// the note (checkbox numbers, sync marks) or arrives later (embeds) is added.
+const previewSig = new WeakMap(); // top-level preview node → its signature
+let previewKey = ''; // what else a draw depends on: the note, its sync tags, add-ons; a change redraws all
+/** How long the last preview draw took (ms): typing in a slow note waits for a pause (see onEdited). */
+let previewMs = 0;
+const BIG_NOTE = 600; // lines: a note this long shows its first part at once and the rest just after
+const SLOW_PREVIEW = 40; // ms
+const PREVIEW_PAUSE = 200; // ms
+
+/** Where a long note's first part can end: a heading after line 150 (outside code), or nowhere. */
+function firstPartEnd(body) {
+  const lines = body.split('\n');
+  if (lines.length < BIG_NOTE) return -1;
+  let fence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
+    if (!fence && i >= 150 && /^#{1,6}\s/.test(lines[i]) && !lines[i - 1].trim()) return lines.slice(0, i).join('\n').length;
+  }
+  return -1;
+}
+
+/**
+ * Draw the preview. `{ full: true }`: replace every block (for a change the blocks' HTML doesn't show,
+ * such as a board's own settings). `{ first: true }`: a long note draws its first part now and the
+ * rest in the next moment, so it shows at once.
+ */
+function renderPreview(opts) {
   if (S.mode !== 'note') return;
+  const t0 = performance.now();
   const text = el.editor.value;
   let body = text, head = '';
   const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
@@ -423,51 +453,93 @@ function renderPreview() {
   cbIndex = 0;
   // `kanban: true` in the frontmatter: the preview is the note's checklist as a board.
   if (fm && isBoardNote(text) && feat('kanban')) {
+    previewKey = '';
     el.preview.innerHTML = head + '<div class="board-note"></div>';
     renderKanban(el.preview.querySelector('.board-note'), S.path, text, null, S.path + '#');
     return;
   }
-  el.preview.innerHTML = head + md(body, '#preview');
-  // Markdown only knows [ ] and [x]: turn "[/] …" and "[-] …" list items into checkboxes too, then
-  // number every checkbox in document order (the order checkboxLines() lists their source lines).
-  drawStates(el.preview);
-  el.preview.querySelectorAll('input.task-cb').forEach((cb, i) => (cb.dataset.i = i));
-
-  const lines = checkboxLines(text);
-  const parsed = isTemplate(S.path) ? [] : parseTasks(text, tagOpts());
-  const synced = new Set(parsed.filter((t) => t.synced).map((t) => t.line));
-  // The 📅 mark: only on items already linked to a CalDAV task (they have their ^id); new ones get it
-  // after their first sync. A #sync heading gets the mark itself, and #sync in the frontmatter a line under it.
-  const linked = new Set(parsed.filter((t) => t.synced && t.blockId).map((t) => t.line));
-  if (!isTemplate(S.path)) markSyncScopes(text);
-  el.preview.querySelectorAll('input.task-cb').forEach((cb) => {
-    const line = lines[+cb.dataset.i];
+  const cut = opts?.first === true ? firstPartEnd(body) : -1;
+  if (cut > 0) {
+    body = body.slice(0, cut);
+    const path = S.path;
+    requestAnimationFrame(() => setTimeout(() => { if (S.path === path) renderPreview(); }, 0));
+  }
+  const fresh = document.createElement('div');
+  fresh.innerHTML = head + md(body, '#preview');
+  // Markdown only knows [ ] and [x]: turn "[/] …" and "[-] …" list items into checkboxes too.
+  drawStates(fresh);
+  // What each item's own text says (its state); the number markdown gave it is set below, on the page.
+  fresh.querySelectorAll('input.task-cb').forEach((cb) => {
+    cb.removeAttribute('data-i');
     const li = cb.closest('li');
-    if (line == null) { cb.disabled = true; return; }
-    cb.dataset.line = line;
-    if (cb.dataset.state === 'progress') { cb.indeterminate = true; cb.title = 'In progress'; li?.classList.add('progress-item'); }
-    if (cb.dataset.state === 'cancelled') { cb.title = 'Cancelled'; li?.classList.add('cancelled-item'); }
+    if (cb.dataset.state === 'progress') { cb.indeterminate = true; li?.classList.add('progress-item'); }
+    if (cb.dataset.state === 'cancelled') li?.classList.add('cancelled-item');
     if (li) li.dataset.st = cb.dataset.state === 'progress' ? 'progress' : cb.dataset.state === 'cancelled' ? 'cancelled' : cb.checked ? 'done' : 'todo';
     if (cb.checked && li) {
       li.classList.add('done-item');
       li.querySelectorAll(':scope > .due, :scope > p > .due').forEach((d) => d.classList.remove('overdue', 'today'));
     }
-    if (synced.has(line)) {
-      cb.classList.add('synced');
-      cb.title = linked.has(line) ? 'Syncs with your CalDAV task list' : 'Goes to your CalDAV task list at the next sync';
-      if (!linked.has(line)) return;
-      const mark = document.createElement('span');
-      mark.className = 'sync-mark';
-      mark.title = 'Syncs with your CalDAV task list';
-      mark.innerHTML = SYNC_ICON;
-      if (cb.parentElement.tagName === 'P') cb.parentElement.append(mark);
-      else li?.insertBefore(mark, li.querySelector(':scope > .item-notes, :scope > ul, :scope > ol'));
-    }
   });
-  el.preview.querySelectorAll('a.wikilink').forEach((a) => { if (!a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)) a.classList.add('missing'); });
+  if (!isTemplate(S.path)) markSyncScopes(fresh, text);
+
+  const key = [S.path, JSON.stringify(tagOpts()), JSON.stringify((S.config?.accounts || []).map((a) => [a.name, a.sectionTags])), feat('kanban')].join('\0');
+  const reuse = opts?.full !== true && key === previewKey;
+  previewKey = key;
+  el.preview.querySelector(':scope > .filter-banner')?.remove(); // applyTaskFilter puts it back
+  const next = [...fresh.childNodes];
+  const sigs = next.map((n) => (n.nodeType === 1 ? n.outerHTML : `#${n.nodeType}:${n.textContent}`));
+  if (!reuse) el.preview.replaceChildren(...next);
+  else {
+    // Keep the unchanged blocks at the start and the end; replace what's between.
+    const old = [...el.preview.childNodes];
+    const same = (n, s) => previewSig.get(n) === s && !(n.nodeType === 1 && staleEmbeds(n));
+    let a = 0, b = 0;
+    while (a < old.length && a < next.length && same(old[a], sigs[a])) a++;
+    while (b < old.length - a && b < next.length - a && same(old[old.length - 1 - b], sigs[next.length - 1 - b])) b++;
+    const anchor = b ? old[old.length - b] : null;
+    for (const n of old.slice(a, old.length - b)) n.remove();
+    const add = next.slice(a, next.length - b);
+    if (add.length) { const frag = document.createDocumentFragment(); frag.append(...add); el.preview.insertBefore(frag, anchor); }
+  }
+  next.forEach((n, i) => { if (n.parentNode === el.preview) previewSig.set(n, sigs[i]); });
+
+  // Number the note's own checkboxes in document order (the order checkboxLines() lists their source
+  // lines; an embed's checkboxes belong to the other note), and mark the ones that sync.
+  const own = [...el.preview.querySelectorAll('input.task-cb')].filter((cb) => !cb.closest('.embed'));
+  const lines = checkboxLines(text);
+  const parsed = isTemplate(S.path) ? [] : parseTasks(text, tagOpts());
+  const synced = new Set(parsed.filter((t) => t.synced).map((t) => t.line));
+  // The 📅 mark: only on items already linked to a CalDAV task (they have their ^id); new ones get it
+  // after their first sync.
+  const linked = new Set(parsed.filter((t) => t.synced && t.blockId).map((t) => t.line));
+  own.forEach((cb, i) => {
+    cb.dataset.i = i;
+    const line = lines[i];
+    const li = cb.closest('li');
+    cb.disabled = line == null;
+    if (line == null) { delete cb.dataset.line; return; }
+    cb.dataset.line = line;
+    const on = synced.has(line), link = on && linked.has(line);
+    cb.classList.toggle('synced', on);
+    const title = on ? (link ? 'Syncs with your CalDAV task list' : 'Goes to your CalDAV task list at the next sync')
+      : cb.dataset.state === 'progress' ? 'In progress' : cb.dataset.state === 'cancelled' ? 'Cancelled' : '';
+    if (cb.title !== title) cb.title = title;
+    const host = cb.parentElement.tagName === 'P' ? cb.parentElement : li;
+    const mark = host?.querySelector(':scope > .sync-mark');
+    if (link && !mark && host) {
+      const m = document.createElement('span');
+      m.className = 'sync-mark';
+      m.title = 'Syncs with your CalDAV task list';
+      m.innerHTML = SYNC_ICON;
+      if (host !== li) host.append(m);
+      else li.insertBefore(m, li.querySelector(':scope > .item-notes, :scope > ul, :scope > ol'));
+    } else if (!link && mark) mark.remove();
+  });
+  el.preview.querySelectorAll('a.wikilink').forEach((a) => a.classList.toggle('missing', !a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)));
   applyFolds(true);
   applyTaskFilter();
   fillEmbeds(el.preview, [S.path]);
+  if (cut < 0) previewMs = performance.now() - t0;
 }
 
 /** The preview's sync scopes: a 📅 on each heading with a section tag (#sync), and a line under the
@@ -477,10 +549,10 @@ function accountNameFor(tag) {
   const a = (S.config?.accounts || []).find((x) => (x.sectionTags || []).map(normTag).includes(normTag(tag)));
   return a?.name?.trim() || 'your CalDAV task list';
 }
-function markSyncScopes(text) {
+function markSyncScopes(root, text) {
   const sect = new Set(tagOpts().sectionTags.map(normTag));
   const mark = (title) => { const m = document.createElement('span'); m.className = 'sync-mark'; m.title = title; m.innerHTML = SYNC_ICON; return m; };
-  el.preview.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
+  root.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
     if (h.closest('.embed')) return;
     const t = [...h.querySelectorAll('.tag')].find((x) => sect.has(normTag(x.textContent)));
     if (t) h.append(mark(`Every checklist item under this heading syncs with ${accountNameFor(t.textContent)} (${t.textContent})`));
@@ -493,13 +565,26 @@ function markSyncScopes(text) {
     note.className = 'sync-scope-note';
     note.append(mark(''), ` Every checklist item in this note syncs with ${accountNameFor(hit)}.`);
     note.title = `#${hit} in the note's tags`;
-    const fmBox = el.preview.querySelector(':scope > .frontmatter');
-    if (fmBox) fmBox.after(note); else el.preview.prepend(note);
+    const fmBox = root.querySelector(':scope > .frontmatter');
+    if (fmBox) fmBox.after(note); else root.prepend(note);
   }
 }
 
 // ---- embedded notes: ![[Note]] and ![[Note#Heading]], read-only, up to three levels deep
 const embedCache = new Map(); // path → { mtime, content }
+// Which version of its note each embed shows (see staleEmbeds): a kept preview block whose embed is
+// out of date is redrawn. dropEmbed() is called whenever an embedded note is known to have changed.
+const embedVer = new Map(); // path → count of known changes
+let embedGen = 0; // every embed at once (after time offline or in the background)
+function dropEmbed(path) {
+  if (path) { embedCache.delete(path); embedVer.set(path, (embedVer.get(path) || 0) + 1); } else { embedCache.clear(); embedGen++; }
+}
+function embedStamp(target) {
+  const f = resolveLink(target.split('#')[0]);
+  if (!f) return `-${embedGen}`;
+  return `${f.path}|${f.mtime}|${embedVer.get(f.path) || 0}|${embedGen}|${localStorage.getItem(store.key(pendingKey(f.path))) ? 1 : 0}`;
+}
+const staleEmbeds = (node) => [...node.querySelectorAll('span.embed[data-stamp]')].some((b) => b.dataset.stamp !== embedStamp(b.dataset.target));
 async function embedText(path) {
   const pend = store.get(pendingKey(path)); // changed offline and not uploaded yet: show that
   if (pend) return pend.content;
@@ -531,7 +616,7 @@ let embedSeq = 0;
  * is being dragged, so a redraw never pulls it out from under the pointer.
  */
 function refreshEmbedsOf(path) {
-  if (path) embedCache.delete(path); else embedCache.clear();
+  dropEmbed(path);
   if (S.mode !== 'note' || effectiveView() === 'edit') return;
   const shown = [...el.preview.querySelectorAll('span.embed[data-path]')].some((b) => !path || b.dataset.path === path);
   if (!shown) return;
@@ -543,6 +628,7 @@ async function fillEmbeds(root, chain) {
   const path0 = S.path;
   for (const box of root.querySelectorAll('span.embed:not([data-done])')) {
     box.dataset.done = '1';
+    box.dataset.stamp = embedStamp(box.dataset.target);
     const [name, heading] = box.dataset.target.split('#');
     const f = resolveLink(name);
     const title = `${f ? basename(f.path) : name}${heading ? ' › ' + heading : ''}`;
@@ -651,13 +737,21 @@ async function editEmbedded(path, fn) {
     const next = fn(cur);
     if (next === cur) return;
     queuePending(path, next, pend ? pend.baseContent : f.content);
-    embedCache.delete(path);
+    dropEmbed(path);
     renderPreview();
     if (await flushPending({ only: path })) scheduleSync(1500);
     else toast(`Offline: the change to ${basename(path)} is kept on this device and uploads when you're back online`);
   } catch (e) { toast(`Couldn't change ${basename(path)}: ${e.message}`); }
 }
-const schedulePreview = (() => { let raf = 0; return () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(renderPreview); }; })();
+/** Redraw the preview at the next frame, or after `wait` ms without another call (typing in a slow note). */
+const schedulePreview = (() => {
+  let raf = 0, timer = 0;
+  return (wait = 0) => {
+    cancelAnimationFrame(raf); clearTimeout(timer);
+    if (wait) timer = setTimeout(() => (raf = requestAnimationFrame(renderPreview)), wait);
+    else raf = requestAnimationFrame(renderPreview);
+  };
+})();
 
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const TASK_STATES = [[' ', 'todo', 'to do'], ['/', 'progress', 'in progress'], ['x', 'done', 'done'], ['-', 'cancelled', 'cancelled']];
@@ -925,7 +1019,8 @@ function onEdited({ now = false } = {}) {
   if (!now) { S.lastInputAt = Date.now(); holdNote(); } else releaseHold(); // typing waits for Save; a click syncs as before
   updateSaveState();
   if (now) saveSoon(); else scheduleSave();
-  schedulePreview();
+  // Typing in a note whose preview is slow to draw: wait for a short pause, so keys never queue up.
+  schedulePreview(!now && previewMs > SLOW_PREVIEW ? PREVIEW_PAUSE : 0);
   scheduleWordCount();
 }
 el.editor.addEventListener('input', () => onEdited());
@@ -1507,7 +1602,7 @@ async function flushPending({ only = null } = {}) {
           if (r.conflicts) toast(`Offline edits to ${basename(path)} clashed with other changes. Check the conflict markers.`);
         }
         if (path === S.path) S.savedAt = Date.now();
-        embedCache.delete(path);
+        dropEmbed(path);
       } catch (e) {
         if (!e.status) return false; // still offline
         store.del(pendingKey(path));
@@ -1631,7 +1726,7 @@ async function open(path, { line = null, push = true, find = null } = {}) {
   document.title = `${basename(path)} · ${S.brand?.name || 'Tickmark'}`;
   vim.reset();
   applyView();
-  renderPreview();
+  renderPreview({ first: line == null && !find });
   renderWordCount();
   renderTree();
   updateSaveState();
