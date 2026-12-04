@@ -24,6 +24,9 @@ tags it, which publishes `:latest` and the version tags.
 - **Wrapped tasks line up.** When a task's title, tags, rule and date wrap (on a phone), the next line starts under the title instead of under the checkbox, where it looked like another item. Sub-items and notes start under the title too.
 - **A blank line between tasks no longer turns titles into notes.** With a blank line anywhere in a list, every task's title moved onto a greyed line under its checkbox, looking like a sub-item.
 
+### Descriptions
+- **Edit / Preview for descriptions.** The card editor's description and a new event's description have a switch to see the Markdown drawn. It opens on Preview when there is a description and on Edit when there's none; a click on the preview edits it.
+
 ### Speed
 - **The app's files go out compressed** (Brotli or gzip, whichever the browser takes): a first start or the first after an update downloads about 280 KB instead of 920 KB, about 0.4 s faster on a phone. Only the app's own files: API answers stay uncompressed, since compressing private data next to text others can influence can leak it.
 - **The Calendar link's overdue number** comes from a count-only request instead of every dated task (40 KB and growing) at start and every 5 minutes in each tab.
