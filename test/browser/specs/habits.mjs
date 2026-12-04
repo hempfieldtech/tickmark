@@ -64,8 +64,14 @@ export default async function () {
 
       // Done (today's tile): checks the task in its note, which moves it on to tomorrow.
       const tileOf = (name) => `[...document.querySelectorAll('.hv-tile')].find(c=>c.querySelector('.hb-title').textContent==='${name}')`;
+      // The tick shows at once, before the save is back: hold the note's upload for 2 s to be sure.
+      await ev(`(() => { const f = window.realFetch = window.fetch; window.fetch = async (u, o) => { if (/\\/api\\/file/.test(String(u)) && o?.method === 'PUT') await new Promise((r) => setTimeout(r, 2000)); return f(u, o); }; })()`);
       await ev(`${tileOf('Stretch')}.querySelector('.hb-done').click()`);
+      await sleep(300);
+      ok('Done shows at once, before the save is back', /Done today/.test(await ev(`${stretch}.querySelector('.hb-state').textContent`)) && srv.read('Routine.md').includes(`Stretch 🔁 every day 📅 ${T}`), await ev(`${stretch}.querySelector('.hb-state').textContent`));
+      ok('… already in its next place: Stretch before Long walk', (await order()) === 'Stretch,Long walk', await order());
       await waitFor(() => srv.read('Routine.md').includes(`Stretch 🔁 every day 📅 ${day(1)}`), 8000).catch(() => {});
+      await ev(`window.fetch = window.realFetch`);
       ok('Done moved the task on in its note', srv.read('Routine.md').includes(`- [ ] Stretch 🔁 every day 📅 ${day(1)}`), srv.read('Routine.md'));
       await waitFor(async () => (await ev(`${stretch}?.querySelector('.hb-streak b').textContent`)) === '4', 8000).catch(() => {});
       ok('the streak grew to 4', (await ev(`${stretch}.querySelector('.hb-streak b').textContent`)) === '4');
@@ -140,7 +146,7 @@ export default async function () {
         ok(`${theme}: the View dropdown uses the theme's colours`, same);
       }
 
-      // Skip: the task moves on in its note, the day shows as skipped, the streak stays. (Stretch was
+      // Skip: the task moves on in its note, the day shows as skipped, the streak starts again. (Stretch was
       // done today further up: set it back to due today and not done first.)
       await srv.api('POST', '/api/habits/mark', { key, day: T, done: false });
       srv.write('Routine.md', srv.read('Routine.md').replace(/Stretch 🔁 every day 📅 \S+/, `Stretch 🔁 every day 📅 ${T}`));
@@ -148,7 +154,7 @@ export default async function () {
       await ev(`${row('Stretch')}.querySelector('.hb-more').click()`); await sleep(200);
       await ev(`[...document.querySelectorAll('#menu button')].find(b=>/Skip this one/.test(b.textContent)).click()`); await sleep(2000);
       ok('skip: the task moved on to tomorrow in its note', srv.read('Routine.md').includes(`Stretch 🔁 every day 📅 ${day(1)}`), srv.read('Routine.md'));
-      ok('skip: the streak stays at 3', (await ev(`${row('Stretch')}.querySelector('.hb-streak b').textContent`)) === '3');
+      ok('skip: the streak starts again', (await ev(`${row('Stretch')}.querySelector('.hb-streak b').textContent`)) === '0');
       ok('skip: it says skipped today', /Skipped today/.test(await ev(`${row('Stretch')}.querySelector('.hb-state').textContent`)));
       ok('skip: today is marked skipped', await ev(`!!${row('Stretch')}.querySelector('.hb-cell.today.skip')`));
       ok('skip: not counted as done', !(await srv.api('GET', '/api/habits')).habits.find((h) => h.title === 'Stretch').log.some((e) => e.day === T && e.source !== 'skip'));
