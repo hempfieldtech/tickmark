@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -318,14 +318,13 @@ export function initFileTree(ctx) {
     if (!name) return;
     let path = joinPath(folder, name.replace(/\.md$/i, '') + '.md');
     for (let i = 1; S.files.some((f) => f.path.toLowerCase() === path.toLowerCase()); i++) path = joinPath(folder, `${name} ${i}.md`);
-    try {
-      try { await api('POST', '/api/file', { path, content: '' }); } catch (e) { if (e.status) throw e; createOffline(path); }
-      if (folder) { S.openFolders.add(folder); store.set('openFolders', [...S.openFolders]); }
-      await loadTree();
-      if (effectiveView() === 'read') { S.view = mobile.matches ? 'edit' : 'split'; store.set('view', S.view); }
-      await open(path);
-      el.editor.focus();
-    } catch (e) { toast(e.message); }
+    // It opens at once; the server makes the file behind it (see createNoteFast).
+    if (folder) { S.openFolders.add(folder); store.set('openFolders', [...S.openFolders]); }
+    if (effectiveView() === 'read') { S.view = mobile.matches ? 'edit' : 'split'; store.set('view', S.view); }
+    const made = createNoteFast(path);
+    if (S.path === path) el.editor.focus();
+    await made;
+    if (S.path === path && document.activeElement !== el.editor) el.editor.focus();
   }
 
   async function newFolder(parent = '') {

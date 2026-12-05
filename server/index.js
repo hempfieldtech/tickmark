@@ -562,17 +562,20 @@ async function oidcSignIn(claims) {
 }
 
 // ---------------------------------------------------------------- API
+const fileMtime = (ws, rel) => { try { return fs.statSync(ws.vault.resolve(rel)).mtimeMs; } catch { return undefined; } };
 // Handlers get (ctx, query, body); ctx = { ws, user, req, res }.
 const routes = {
   'GET /api/tree': ({ ws }) => ({ ...ws.vault.list(), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md' }),
   'GET /api/file': ({ ws }, q) => ws.vault.read(q.get('path')),
-  'PUT /api/file': ({ ws }, q, body) => {
-    const r = ws.vault.save(q.get('path'), String(body.content ?? ''), { baseContent: body.baseContent ?? null });
-    return { path: r.path, hash: r.hash, merged: r.merged, conflicts: r.conflicts || 0, content: r.merged ? r.content : undefined };
+  // The X-Tickmark-Tab header (the app tab's id) marks the change notices this save sends as that tab's own,
+  // and mtime lets it update its note list without downloading it again.
+  'PUT /api/file': ({ ws, req }, q, body) => {
+    const r = ws.writing(req.headers['x-tickmark-tab'], () => ws.vault.save(q.get('path'), String(body.content ?? ''), { baseContent: body.baseContent ?? null }));
+    return { path: r.path, hash: r.hash, merged: r.merged, conflicts: r.conflicts || 0, content: r.merged ? r.content : undefined, mtime: fileMtime(ws, r.path) };
   },
-  'POST /api/file': ({ ws }, q, body) => {
-    const r = ws.vault.create(String(body.path), String(body.content ?? ''));
-    return { path: r.path, hash: r.hash };
+  'POST /api/file': ({ ws, req }, q, body) => {
+    const r = ws.writing(req.headers['x-tickmark-tab'], () => ws.vault.create(String(body.path), String(body.content ?? '')));
+    return { path: r.path, hash: r.hash, mtime: fileMtime(ws, r.path) };
   },
   'DELETE /api/file': ({ ws, user }, q) => { ws.vault.trash(q.get('path')); shares.removed(owner(user), ws.vault.rel(ws.vault.resolve(q.get('path')))); return { ok: true }; },
   'POST /api/rename': ({ ws, user }, q, body) => {

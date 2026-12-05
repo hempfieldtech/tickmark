@@ -1576,3 +1576,24 @@ test('habits: checking a repeating task logs it, days can be ticked by hand, and
     assert.equal((await c.call('GET', '/api/habits')).data.habits.length, 1);
   } finally { await srv.stop(); }
 });
+
+test("a tab's own saves: change notices name it, and the reply has the file's time", async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const { call } = client(srv.base);
+  const send = (method, url, body, tab) => fetch(srv.base + url, { method, headers: { 'Content-Type': 'application/json', ...(tab ? { 'X-Tickmark-Tab': tab } : {}) }, body: JSON.stringify(body) }).then((r) => r.json());
+  const a = listenSSE(srv.base + '/api/events?pid=p1');
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const made = await send('POST', '/api/file', { path: 'Mine.md', content: '- [ ] one\n' }, 'tabA');
+    assert.ok(made.mtime > 0, 'POST reply has mtime');
+    assert.ok(await a.until((e) => e.ev === 'file' && e.data.path === 'Mine.md' && e.data.by === 'tabA'), 'file notice names the tab');
+    assert.ok(await a.until((e) => e.ev === 'tree' && e.data.by === 'tabA'), 'tree notice names the tab');
+    const saved = await send('PUT', '/api/file?path=Mine.md', { content: '- [x] one\n', baseContent: '- [ ] one\n' }, 'tabA');
+    const listed = (await call('GET', '/api/tree')).data.files.find((f) => f.path === 'Mine.md');
+    assert.equal(saved.mtime, listed.mtime, 'PUT reply mtime matches the note list');
+    // Without the header (another device, a sync, the API), no `by`.
+    await send('PUT', '/api/file?path=Mine.md', { content: '- [x] one\n- [ ] two\n' });
+    assert.ok(await a.until((e) => e.ev === 'file' && e.data.path === 'Mine.md' && !('by' in e.data)), 'a save without a tab id has no by');
+  } finally { await a.close(); await srv.stop(); }
+});

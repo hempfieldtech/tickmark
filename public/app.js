@@ -86,12 +86,15 @@ function mediaKind(href) {
   return 'file';
 }
 
+// This tab's id, sent with every request: the server marks the change notices of this tab's own saves
+// with it, so the tab doesn't download what it just wrote (see the 'file' and 'tree' events).
+const TAB = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 async function api(method, url, body) {
   let r;
   try {
     r = await fetch(url, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: body ? { 'Content-Type': 'application/json', 'X-Tickmark-Tab': TAB } : { 'X-Tickmark-Tab': TAB },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { // no network: callers tell this apart by the missing status (offline queue)
@@ -630,6 +633,17 @@ function embedStamp(target) {
   if (!f) return `-${embedGen}`;
   return `${f.path}|${f.mtime}|${embedVer.get(f.path) || 0}|${embedGen}|${localStorage.getItem(store.key(pendingKey(f.path))) ? 1 : 0}`;
 }
+/** This tab saved `content` to `path` (reply `r` of PUT/POST /api/file): keep the note list's date and the
+ *  embed copy up to date from that, instead of downloading both again. */
+function ownWrite(path, r, content) {
+  const f = S.files.find((x) => x.path === path);
+  if (f && r?.mtime) f.mtime = r.mtime;
+  if (r?.mtime) embedCache.set(path, { mtime: r.mtime, content }); else dropEmbed(path);
+}
+/** The embeds of `path` already show its current text: mark them current, so the next redraw keeps them. */
+function restampEmbeds(path) {
+  for (const b of el.preview.querySelectorAll('span.embed[data-stamp]')) if (b.dataset.path === path) b.dataset.stamp = embedStamp(b.dataset.target);
+}
 const staleEmbeds = (node) => [...node.querySelectorAll('span.embed[data-stamp]')].some((b) => b.dataset.stamp !== embedStamp(b.dataset.target));
 async function embedText(path) {
   const pend = store.get(pendingKey(path)); // changed offline and not uploaded yet: show that
@@ -774,15 +788,21 @@ function toggleFold(h) {
 // Offline (or while an earlier offline change waits), the change joins that note's offline queue,
 // like edits to the open note: it shows at once and uploads with the others (3-way merged) when the
 // server is reachable again.
+// The change starts from the copy already on screen (the embed's), when there is one, so it shows at once;
+// the upload carries that copy as its base, so the server merges it with anything changed meanwhile.
 async function editEmbedded(path, fn) {
   try {
     const pend = store.get(pendingKey(path));
-    let f = null;
-    try { f = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) { if (e.status || !pend) throw e; }
-    const cur = pend ? pend.content : f.content;
+    let base = null;
+    if (!pend) {
+      const hit = embedCache.get(path), mtime = S.files.find((f) => f.path === path)?.mtime;
+      if (hit && hit.mtime === mtime) base = hit.content;
+      else base = (await api('GET', `/api/file?path=${enc(path)}`)).content;
+    }
+    const cur = pend ? pend.content : base;
     const next = fn(cur);
     if (next === cur) return;
-    queuePending(path, next, pend ? pend.baseContent : f.content);
+    queuePending(path, next, pend ? pend.baseContent : base);
     dropEmbed(path);
     renderPreview();
     if (await flushPending({ only: path })) scheduleSync(1500);
@@ -895,12 +915,7 @@ async function openLink(target) {
   const file = (/\.md$/i.test(name) ? name : name + '.md');
   // [[Name]] makes the note next to the one linking to it; [[Folder/Name]] and [[/Name]] are from the vault's root.
   const path = /\//.test(file) || !S.path ? file.replace(/^\/+/, '') : joinPath(dirname(S.path), file);
-  try { await api('POST', '/api/file', { path, content: '' }); } catch (e) {
-    if (!e.status) createOffline(path);
-    else if (e.status !== 409) return toast(e.message);
-  }
-  await loadTree();
-  open(path);
+  return createNoteFast(path);
 }
 
 // ---------------------------------------------------------------- editor
@@ -1601,6 +1616,7 @@ async function save() {
     try {
       const r = await api('PUT', `/api/file?path=${enc(path)}`, { content, baseContent });
       store.del(pendingKey(path));
+      ownWrite(path, r, r.merged ? r.content : content);
       if (S.path !== path) return;
       S.hash = r.hash;
       if (r.merged) {
@@ -1650,6 +1666,33 @@ function createOffline(path, content = '') {
   renderTree();
   toast(`Offline: ${basename(path)} is kept on this device and uploads when you're back online`);
 }
+/**
+ * A new empty note at `path`: listed and opened at once, made on the server behind it (no waiting for the
+ * server first). Typing meanwhile waits for it to be made, then saves as usual. Offline, it's kept on this
+ * device like any note made offline; if a note of that name turns out to exist already, that one opens.
+ */
+async function createNoteFast(path) {
+  if (!S.files.some((f) => f.path === path)) S.files.push({ path, mtime: Date.now() });
+  renderTree();
+  const made = api('POST', '/api/file', { path, content: '' });
+  await open(path, { file: { path, content: '', hash: null } });
+  if (S.path !== path) return;
+  const wait = S.saving = made.then(
+    (r) => { const f = S.files.find((x) => x.path === path); if (f && r.mtime) f.mtime = r.mtime; if (S.path === path) S.hash = r.hash; return 'made'; },
+    (e) => (!e.status ? 'offline' : e.status === 409 ? 'exists' : (toast(e.message), 'failed')));
+  const how = await wait;
+  if (S.saving === wait) S.saving = null;
+  if (how === 'offline') {
+    const f = S.files.find((x) => x.path === path);
+    if (f) f.offline = true;
+    createOffline(path, S.path === path ? el.editor.value : '');
+    if (S.path === path) S.base = el.editor.value;
+  } else if (how === 'exists' || how === 'failed') {
+    await loadTree();
+    if (how === 'exists' && S.path === path && !el.editor.value) { toast(`${basename(path)} already exists: opened it`); S.path = null; await open(path); return; }
+  }
+  if (S.saveAgain || (S.path === path && el.editor.value !== S.base)) { S.saveAgain = false; scheduleSave(); }
+}
 /** Upload what's waiting (or just `only`). True when that's all uploaded, false while still offline. */
 let flushing = null;
 async function flushPending({ only = null } = {}) {
@@ -1664,11 +1707,14 @@ async function flushPending({ only = null } = {}) {
         else {
           const r = await api('PUT', `/api/file?path=${enc(path)}`, { content: p.content, baseContent: p.baseContent });
           dropPending(path, p);
+          ownWrite(path, r, r.merged ? r.content : p.content);
           if (path === S.path && el.editor.value === p.content) { S.base = r.merged ? r.content : p.content; S.hash = r.hash; setEditorText(S.base); schedulePreview(); }
+          // An embed already shows what was sent; redraw it only if the server merged in other changes.
+          else if (path !== S.path) { if (r.merged) schedulePreview(); else restampEmbeds(path); }
           if (r.conflicts) toast(`Offline edits to ${basename(path)} clashed with other changes. Check the conflict markers.`);
         }
         if (path === S.path) S.savedAt = Date.now();
-        dropEmbed(path);
+        if (p.create) dropEmbed(path);
       } catch (e) {
         if (!e.status) return false; // still offline
         store.del(pendingKey(path));
@@ -1763,13 +1809,12 @@ addEventListener('pagehide', () => {
 });
 
 // ---------------------------------------------------------------- opening notes
-async function open(path, { line = null, push = true, find = null } = {}) {
+async function open(path, { line = null, push = true, find = null, file = null } = {}) {
   if (!path) return;
   if (path !== S.path && !(await closeProps())) return;
   await flushSave();
   if (path !== S.path) releaseHold({ left: true });
-  let file;
-  try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
+  if (!file) try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
     const pend = store.get(pendingKey(path));
     if (!pend) { toast(e.status === 404 ? `${basename(path)} no longer exists` : `Couldn't open: ${e.message}`); return; }
     file = { path, content: pend.baseContent, hash: null };
@@ -2132,24 +2177,34 @@ $('#scrim').onclick = () => el.app.classList.remove('sidebar-open');
 if (store.get('noSidebar')) el.app.classList.add('no-sidebar');
 
 // ---------------------------------------------------------------- search
-const runSearch = debounce(async () => {
-  const q = el.search.value.trim();
-  if (!q) { el.results.hidden = true; el.treePane.hidden = false; return; }
+// Notes whose name matches show at once, as you type (the app has the note list already); matches inside
+// notes come from the server after a short pause and join them.
+let searchSeq = 0;
+function showResults(q, byText = null) {
   const ql = q.toLowerCase();
   const byName = S.files.filter((f) => !isTemplate(f.path) && f.path.toLowerCase().includes(ql)).slice(0, 10);
-  let byText = [];
-  try { byText = await api('GET', `/api/search?q=${enc(q)}`); } catch {}
   const seen = new Set(byName.map((f) => f.path));
   const items = [
     ...byName.map((f) => ({ path: f.path, snippet: dirname(f.path) ? esc(dirname(f.path)) : '' })),
-    ...byText.filter((r) => !seen.has(r.path) && !isTemplate(r.path)).map((r) => ({ path: r.path, snippet: esc(r.snippet).replace(/&lt;(\/?)mark&gt;/g, '<$1mark>') })),
+    ...(byText || []).filter((r) => !seen.has(r.path) && !isTemplate(r.path)).map((r) => ({ path: r.path, snippet: esc(r.snippet).replace(/&lt;(\/?)mark&gt;/g, '<$1mark>') })),
   ];
   el.results.innerHTML = items.length
     ? items.map((r) => `<div class="sr-item" data-path="${esc(r.path)}"><div class="p">${esc(basename(r.path))}</div><div class="s">${r.snippet}</div></div>`).join('')
-    : '<p class="note" style="padding:8px">No matches</p>';
+    : byText ? '<p class="note" style="padding:8px">No matches</p>' : '<p class="note sr-wait" style="padding:8px">Searching…</p>';
   el.results.hidden = false;
   el.treePane.hidden = true;
+}
+const searchText = debounce(async (q, seq) => {
+  let byText = [];
+  try { byText = await api('GET', `/api/search?q=${enc(q)}`); } catch {}
+  if (seq === searchSeq && el.search.value.trim() === q) showResults(q, byText);
 }, 150);
+function runSearch() {
+  const q = el.search.value.trim(), seq = ++searchSeq;
+  if (!q) { el.results.hidden = true; el.treePane.hidden = false; return; }
+  showResults(q);
+  searchText(q, seq);
+}
 el.search.addEventListener('input', runSearch);
 el.search.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { el.search.value = ''; runSearch(); el.search.blur(); }
@@ -2638,6 +2693,7 @@ function connectEvents() {
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
     loadHabits(); // a note changed: maybe a habit was ticked there
+    if (d.by === TAB) return; // this tab's own save: the save's reply already brought what changed
     if (d.path !== S.path) { refreshEmbedsOf(d.path); return; }
     if (d.hash === S.hash) return;
     // Someone else changed the note. Collaborating: send our edits now, and the server's merge comes back.
@@ -2645,7 +2701,7 @@ function connectEvents() {
     else reloadIfClean();
   });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
-  es.addEventListener('tree', () => { scheduleTree(); loadHabits(); });
+  es.addEventListener('tree', (e) => { if (JSON.parse(e.data || '{}').by !== TAB) scheduleTree(); loadHabits(); });
   // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
   es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
   es.addEventListener('prefs', (e) => { const p = JSON.parse(e.data); if (S.config) S.config.prefs = p; applyPrefs(p); });
@@ -2772,7 +2828,7 @@ const { loadAttachments, openAttachments } = initAttachments({ $, api, ask, base
   fmtSize, open, pickAttachment, relTime, S, showMenu, toast });
 // public/file-tree.js
 const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({
-  $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createOffline,
+  $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline,
   debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker: (...a) => expandTemplatePicker(...a),
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
