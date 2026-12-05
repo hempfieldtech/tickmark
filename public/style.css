@@ -1286,8 +1286,9 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 [data-hi].pop .hb-streak svg, [data-hi].pop .hb-streak b { animation: hb-bump .55s ease-out; }
 @media (prefers-reduced-motion: reduce) { [data-hi].pop .hb-streak svg, [data-hi].pop .hb-streak b { animation: none; } }
 @media (max-width: 700px) { .habit-body { padding: 10px; } }
-.habit-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.habit-pick select { padding: 3px 6px; font-size: 13px; }
+#habit-view-pick { padding: 3px 6px; font-size: 13px; }
+#habit-new { padding: 4px 12px; }
+@media (max-width: 760px) { #habit-new { margin-left: auto; padding: 1px 11px 3px; font-size: 20px; line-height: 1.2; } .hb-new-word { display: none; } }
 /* Selects styled as filter buttons (View, the heatmap's range): the open list follows the theme too. */
 select.cal-filter { padding: 4px 6px; cursor: pointer; outline: none; }
 select.cal-filter:focus-visible { border-color: var(--accent); }

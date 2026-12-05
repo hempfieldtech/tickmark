@@ -454,6 +454,7 @@ function mdToggle(ta) {
 }
 mdToggle($('#card-notes'));
 mdToggle($('#cal-new-desc'));
+mdToggle($('#hb-new-desc'));
 
 
 // The preview is redrawn by parts: each new draw is built off the page, and only the top-level blocks
@@ -2774,8 +2775,8 @@ const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_L
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });
 // public/habits.js
 const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc,
-  flushSave, mobile, open, renderPresence, renderTree, reportPresence, showMenu, sizeTitle, store, toast, toggleTask,
-  updateSaveState });
+  flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,
+  showMenu, sizeTitle, store, toast, toggleTask, updateSaveState });
 // public/recovery.js
 const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trashedCount, updateTrashCount } = initRecovery({
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,

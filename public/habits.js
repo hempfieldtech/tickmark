@@ -10,7 +10,8 @@
 // app.js calls initHabits() once with what it needs (the `ctx` names below) and gets back openHabits.
 
 import { habitStats, addDays } from './shared/habits.js';
-import { changeItem } from './shared/tasks.js';
+import { changeItem, notesLines } from './shared/tasks.js';
+import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -18,7 +19,7 @@ const WEEKS = 15;
 const MILESTONES = { 3: 'Three in a row. It\'s becoming a thing.', 7: 'A whole week in a row!', 14: 'Two weeks straight!', 21: 'Three weeks: that\'s a habit now.', 30: 'Thirty in a row!', 50: 'Fifty! Keep it rolling.', 100: 'One hundred in a row!', 365: 'A full year. Amazing.' };
 
 export function initHabits(ctx) {
-  const { $, S, api, applyView, closeNote, closeProps, editBoard, el, esc, flushSave, mobile, open, renderPresence, renderTree, reportPresence, showMenu, sizeTitle, store, toast, toggleTask, updateSaveState } = ctx;
+  const { $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc, flushSave, mobile, isTemplate, kanbanInsert, loadTree, open, renderPresence, renderTree, reportPresence, scheduleSync, showMenu, sizeTitle, store, toast, toggleTask, updateSaveState } = ctx;
   const view = $('#habit-view');
   const hb = { list: [], today: null, busy: new Set() };
 
@@ -324,6 +325,88 @@ export function initHabits(ctx) {
   $('#btn-habits').onclick = () => (S.mode === 'habits' ? leaveHabits() : openHabits());
   addEventListener('focus', () => { if (S.mode === 'habits') load(); });
 
+  // ---- New habit: a repeating checklist item, written into a note like any other. With a CalDAV
+  // account picked it gets that account's tag and goes in the account's inbox note (Settings, CalDAV
+  // accounts: where new tasks from the task app go), so it syncs like they do; otherwise in the note
+  // you pick, or a new one.
+  const NEW_NOTE = ''; // the New note… option (a note's path is never empty)
+  const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const syncAccounts = () => (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl && (a.itemTags || []).length);
+  /** The rule the Repeats fields say: a parsed rule, or false when Custom isn't understood. */
+  function newRule() {
+    const pick = $('#hb-new-repeat').value;
+    const words = pick === 'custom' ? $('#hb-new-rule').value.trim().replace(/^🔁\s*/u, '').replace(/\s+when done$/i, '') : pick;
+    if (!words) return false;
+    return parseRecurrence(words + ($('#hb-new-whendone').checked ? ' when done' : '')) || false;
+  }
+  function renderNewHabit() {
+    $('#hb-new-custom').hidden = $('#hb-new-repeat').value !== 'custom';
+    const rule = newRule(), hint = $('#hb-new-hint');
+    const typed = $('#hb-new-repeat').value !== 'custom' || !!$('#hb-new-rule').value.trim();
+    hint.classList.toggle('err', rule === false && typed);
+    hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#hb-new-date').value ? '' : ' (with no first date, the first one is due when you finish it)'}`
+      : typed ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day' : '';
+    const acct = syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
+    $('#hb-new-note-row').hidden = !!acct;
+    $('#hb-new-where').textContent = acct ? `Goes in ${basename(acct.inboxFile || 'Inbox.md').replace(/\.md$/i, '')}, the note set for ${acct.name} in Settings, CalDAV accounts, and syncs as #${acct.itemTags[0]}.` : '';
+    $('#hb-new-name-row').hidden = !!acct || $('#hb-new-note').value !== NEW_NOTE;
+  }
+  function openNewHabit() {
+    $('#hb-new-form').reset();
+    $('#hb-new-date').value = ymdLocal(new Date());
+    $('#hb-new-desc').mdReset?.();
+    $('#hb-new-msg').textContent = '';
+    const accts = syncAccounts();
+    $('#hb-new-sync-row').hidden = !accts.length;
+    $('#hb-new-sync').innerHTML = '<option value="">Don\'t sync</option>' + accts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} (#${esc(a.itemTags[0])})</option>`).join('');
+    $('#hb-new-sync').value = accts.some((a) => a.id === store.get('habitNewSync', '')) ? store.get('habitNewSync', '') : '';
+    const notes = S.files.filter((f) => !isTemplate(f.path)).map((f) => f.path).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    $('#hb-new-note').innerHTML = `<option value="${NEW_NOTE}">New note…</option>` + notes.map((p) => `<option value="${esc(p)}">${esc(p.replace(/\.md$/i, ''))}</option>`).join('');
+    const last = store.get('habitNewNote', '');
+    $('#hb-new-note').value = notes.includes(last) ? last : notes.find((p) => /^habits\.md$/i.test(p)) || NEW_NOTE;
+    $('#hb-new-notename').value = 'Habits';
+    renderNewHabit();
+    $('#dlg-habit-new').showModal();
+    $('#hb-new-name').focus();
+  }
+  for (const id of ['#hb-new-repeat', '#hb-new-rule', '#hb-new-whendone', '#hb-new-date', '#hb-new-sync', '#hb-new-note']) $(id).addEventListener('input', renderNewHabit);
+  $('#habit-new').onclick = openNewHabit;
+  $('#hb-new-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#hb-new-msg');
+    const title = $('#hb-new-name').value.replace(/\s+/g, ' ').trim();
+    const date = $('#hb-new-date').value, time = $('#hb-new-time').value;
+    if (!title) { msg.textContent = 'Give it a name'; return; }
+    const rule = newRule();
+    if (!rule) { msg.textContent = 'Say how often it repeats'; $('#hb-new-rule').focus(); return; }
+    if (time && !date) { msg.textContent = 'Pick a first day for that time, or clear the time'; return; }
+    const acct = syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
+    let note;
+    if (acct) note = acct.inboxFile || 'Inbox.md';
+    else if ($('#hb-new-note').value === NEW_NOTE) {
+      note = $('#hb-new-notename').value.trim().replace(/^\/+/, '');
+      if (!note) { msg.textContent = 'Name the new note'; $('#hb-new-notename').focus(); return; }
+      if (!/\.md$/i.test(note)) note += '.md';
+    } else note = $('#hb-new-note').value;
+    const tag = acct && !new RegExp(`(^|\\s)#${acct.itemTags[0]}(\\s|$)`, 'i').test(title) ? ` #${acct.itemTags[0]}` : '';
+    const prio = $('#hb-new-prio').value;
+    const line = `- [ ] ${title}${tag}${prio ? ' ' + prio : ''} 🔁 ${describeRecurrence(rule)}${date ? ` 📅 ${date}${time ? ' ' + time : ''}` : ''}`;
+    const block = [line, ...notesLines(line, $('#hb-new-desc').value)].join('\n');
+    const existing = S.files.find((f) => f.path.toLowerCase() === note.toLowerCase());
+    msg.textContent = '';
+    $('#hb-new-ok').disabled = true;
+    try {
+      if (existing) await editBoard(existing.path, (text) => kanbanInsert(text, null, block).text);
+      else { await api('POST', '/api/file', { path: note, content: block + '\n' }); await loadTree(); }
+      if (!acct) store.set('habitNewNote', existing ? existing.path : note);
+      store.set('habitNewSync', acct ? acct.id : '');
+      $('#dlg-habit-new').close();
+      toast(`Added “${title}” to ${basename(existing ? existing.path : note).replace(/\.md$/i, '')}`);
+      if (acct) scheduleSync(1500);
+      await load();
+    } catch (err) { msg.textContent = err.message; }
+    finally { $('#hb-new-ok').disabled = false; }
+  });
   let soon = 0;
   /** Reload if Habits is open (a note or the tree changed); bursts of changes reload once. */
   const loadHabits = () => { if (S.mode !== 'habits') return; clearTimeout(soon); soon = setTimeout(() => { if (S.mode === 'habits' && !hb.busy.size) load(); }, 400); };

@@ -111,7 +111,7 @@
           <header class="cal-head habit-head">
             <h3 id="habit-title">Habits</h3>
             <div class="habit-summary" id="habit-summary" aria-live="polite"></div>
-            <div class="cal-tools"><label class="habit-pick">View <select id="habit-view-pick" class="cal-filter" aria-label="How Habits looks"><option value="overview">Overview</option><option value="list">List</option><option value="week">Week</option><option value="today">Today</option></select></label><label class="check cal-done" id="habit-hidden-wrap" hidden><input type="checkbox" id="habit-show-hidden"> <span>Hidden</span></label></div>
+            <div class="cal-tools"><select id="habit-view-pick" class="cal-filter" aria-label="How Habits looks" title="How Habits looks"><option value="overview">Overview</option><option value="list">List</option><option value="week">Week</option><option value="today">Today</option></select><label class="check cal-done" id="habit-hidden-wrap" hidden><input type="checkbox" id="habit-show-hidden"> <span>Hidden</span></label><button type="button" class="btn primary" id="habit-new" title="New habit: a task that repeats" aria-label="New habit">+<span class="hb-new-word"> New habit</span></button></div>
           </header>
           <div class="habit-body"><div class="habit-grid" id="habit-grid"></div></div>
         </section>
@@ -621,6 +621,52 @@
         <span class="note"></span>
         <button type="button" class="btn" data-close>Cancel</button>
         <button type="submit" class="btn primary" id="cal-new-ok">Add</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-habit-new" class="dlg cal-new-dlg" aria-labelledby="hb-new-h">
+    <form method="dialog" id="hb-new-form">
+      <header class="set-head">
+        <h3 id="hb-new-h">New habit</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <div class="set-body cal-new-body">
+        <label>Name <input id="hb-new-name" required autocomplete="off" spellcheck="true" placeholder="Walk the dog"></label>
+        <div class="row">
+          <label>Repeats <select id="hb-new-repeat">
+            <option value="every day">Every day</option>
+            <option value="every weekday">Every weekday</option>
+            <option value="every week">Every week</option>
+            <option value="every 2 weeks">Every 2 weeks</option>
+            <option value="every month">Every month</option>
+            <option value="custom">Custom…</option>
+          </select></label>
+          <label>Priority <select id="hb-new-prio">
+            <option value="">None</option><option value="🔺">Highest</option><option value="⏫">High</option><option value="🔼">Medium</option><option value="🔽">Low</option><option value="⏬">Lowest</option>
+          </select></label>
+        </div>
+        <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every week on monday, friday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" id="hb-new-whendone"> Count from when it's done</label>
+        <div class="row">
+          <label>First due <input id="hb-new-date" type="date"></label>
+          <label><span>Time <span class="note">(optional)</span></span> <input id="hb-new-time" type="time"></label>
+        </div>
+        <p class="note" id="hb-new-hint"></p>
+        <label>Description <span class="note">(optional)</span> <textarea id="hb-new-desc" rows="3" spellcheck="true"></textarea></label>
+        <label id="hb-new-sync-row">Sync with <select id="hb-new-sync"></select></label>
+        <p class="note" id="hb-new-where"></p>
+        <div class="row" id="hb-new-note-row">
+          <label>Save in <select id="hb-new-note"></select></label>
+          <label id="hb-new-name-row" hidden>New note's name <input id="hb-new-notename" autocomplete="off" spellcheck="false" placeholder="Habits"></label>
+        </div>
+        <p class="note err" id="hb-new-msg"></p>
+      </div>
+      <footer class="props-foot">
+        <span class="note"></span>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="hb-new-ok">Add habit</button>
       </footer>
     </form>
   </dialog>
