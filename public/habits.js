@@ -9,7 +9,7 @@
 //
 // app.js calls initHabits() once with what it needs (the `ctx` names below) and gets back openHabits.
 
-import { habitStats, addDays } from './shared/habits.js';
+import { habitStats, addDays, goalToken, GOAL_METRICS, isFlexible } from './shared/habits.js';
 import { changeItem, notesLines } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 
@@ -77,7 +77,12 @@ export function initHabits(ctx) {
   // whose menu hides or shows the habit), so the click handler below serves every view.
   const MORE = '<button type="button" class="icon-btn hb-more" aria-label="More" title="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
   const timeOf = (h) => /\d{2}:\d{2}/.exec(h.due?.slice(10) || '')?.[0];
-  const ruleText = (h) => `🔁 ${esc(h.repeats)}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}`;
+  const goalText = (h) => {
+    const g = h.goal, m = GOAL_METRICS[g.metric];
+    const met = g.today >= g.goal;
+    return ` · <span class="hv-goal${met ? ' met' : ''}" title="Goal: ${g.goal} ${esc(g.goal === 1 ? m.one : m.many)} a day${g.scope.length ? ` in ${esc(g.scope.join(', '))}` : ', all notes'}; ticked for you when reached">🎯 ${g.today}/${g.goal} ${esc(m.many)} today</span>`;
+  };
+  const ruleText = (h) => `🔁 ${esc(h.repeats)}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}${h.goal ? goalText(h) : ''}`;
   const hi = (h) => hb.list.indexOf(h);
   const statsOf = (h) => (h.st = habitStats(h, hb.today, { from: gridFrom(hb.today) }));
   function cell(h, d, extra = '') {
@@ -339,14 +344,43 @@ export function initHabits(ctx) {
     if (!words) return false;
     return parseRecurrence(words + ($('#hb-new-whendone').checked ? ' when done' : '')) || false;
   }
+  const goalMode = () => $('#dlg-habit-new').dataset.kind === 'goal';
+  function setKind(k) {
+    $('#dlg-habit-new').dataset.kind = k;
+    $('#hb-new-kind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === k)));
+    if (k === 'goal') $('#hb-new-whendone').checked = false;
+    renderNewHabit();
+  }
+  $('#hb-new-kind').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) setKind(b.dataset.k); });
+  /** The goal the fields say: { goal, metric, scope }; scope [] is every note. */
+  const goalOf = () => ({
+    goal: Math.floor(+$('#hb-goal-n').value) || 0, metric: $('#hb-goal-metric').value,
+    scope: $('#hb-goal-where').value === 'some' ? [...$('#hb-goal-pick').querySelectorAll('input:checked')].map((i) => i.value) : [],
+  });
+  const goalName = (g) => (g.metric === 'words' ? `Write ${g.goal || 'some'} words` : `Finish ${g.goal || 'some'} ${g.goal === 1 ? 'task' : 'tasks'}`);
+  function fillGoalPick() {
+    const notes = S.files.filter((f) => !isTemplate(f.path)).map((f) => f.path);
+    const folders = new Set(S.folders.map((f) => (typeof f === 'string' ? f : f.path)).filter(Boolean));
+    for (const p of notes) for (let i = p.indexOf('/'); i > 0; i = p.indexOf('/', i + 1)) folders.add(p.slice(0, i));
+    const sort = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+    const fold = [...folders].filter((f) => !/^templates(\/|$)/i.test(f)).sort(sort);
+    $('#hb-goal-pick').innerHTML = (fold.length ? fold.map((f) => `<label class="check folder"><input type="checkbox" value="${esc(f)}/"> <span>${esc(f)}/</span></label>`).join('') : '')
+      + notes.sort(sort).map((p) => `<label class="check"><input type="checkbox" value="${esc(p)}"> <span>${esc(p.replace(/\.md$/i, ''))}</span></label>`).join('')
+      || '<p class="note">No notes yet.</p>';
+  }
   function renderNewHabit() {
+    const goal = goalMode(), g = goalOf();
+    $('#hb-goal-pick').hidden = !goal || $('#hb-goal-where').value !== 'some';
+    $('#hb-new-name').placeholder = goal ? goalName(g) : 'Walk the dog';
+    const what = g.metric === 'words' ? 'words written' : 'checklist items finished';
+    $('#hb-goal-about').textContent = goal ? `On each day it's due, Tickmark ticks it for you once the ${what} that day${g.scope.length ? ' in the notes and folders picked' : ' across your notes'} reach ${g.goal || 'the goal'}. A due day that ends short of it counts as missed and moves on.${g.metric === 'words' ? ' Words count when you add them; deleting text doesn\'t take any off.' : ''}` : '';
     $('#hb-new-custom').hidden = $('#hb-new-repeat').value !== 'custom';
     const rule = newRule(), hint = $('#hb-new-hint');
     const typed = $('#hb-new-repeat').value !== 'custom' || !!$('#hb-new-rule').value.trim();
     hint.classList.toggle('err', rule === false && typed);
     hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#hb-new-date').value ? '' : ' (with no first date, the first one is due when you finish it)'}`
       : typed ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day' : '';
-    const acct = syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
+    const acct = !goal && syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
     $('#hb-new-note-row').hidden = !!acct;
     $('#hb-new-where').textContent = acct ? `Goes in ${basename(acct.inboxFile || 'Inbox.md').replace(/\.md$/i, '')}, the note set for ${acct.name} in Settings, CalDAV accounts, and syncs as #${acct.itemTags[0]}.` : '';
     $('#hb-new-name-row').hidden = !!acct || $('#hb-new-note').value !== NEW_NOTE;
@@ -365,22 +399,31 @@ export function initHabits(ctx) {
     const last = store.get('habitNewNote', '');
     $('#hb-new-note').value = notes.includes(last) ? last : notes.find((p) => /^habits\.md$/i.test(p)) || NEW_NOTE;
     $('#hb-new-notename').value = 'Habits';
-    renderNewHabit();
+    $('#hb-goal-n').value = '500';
+    fillGoalPick();
+    setKind('tick');
     $('#dlg-habit-new').showModal();
     $('#hb-new-name').focus();
   }
-  for (const id of ['#hb-new-repeat', '#hb-new-rule', '#hb-new-whendone', '#hb-new-date', '#hb-new-sync', '#hb-new-note']) $(id).addEventListener('input', renderNewHabit);
+  for (const id of ['#hb-new-repeat', '#hb-new-rule', '#hb-new-whendone', '#hb-new-date', '#hb-new-sync', '#hb-new-note', '#hb-goal-metric', '#hb-goal-n', '#hb-goal-where', '#hb-goal-pick']) $(id).addEventListener('input', renderNewHabit);
+  $('#hb-goal-metric').addEventListener('input', () => { const n = $('#hb-goal-n'); if (['500', '3'].includes(n.value)) n.value = $('#hb-goal-metric').value === 'words' ? '500' : '3'; renderNewHabit(); });
   $('#habit-new').onclick = openNewHabit;
   $('#hb-new-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#hb-new-msg');
-    const title = $('#hb-new-name').value.replace(/\s+/g, ' ').trim();
+    const goal = goalMode() ? goalOf() : null;
+    if (goal && !(goal.goal >= 1)) { msg.textContent = 'Set a goal of 1 or more'; $('#hb-goal-n').focus(); return; }
+    if (goal && $('#hb-goal-where').value === 'some' && !goal.scope.length) { msg.textContent = 'Pick the notes or folders to count, or count all notes'; return; }
+    if (goal?.scope.some((p) => p.includes(','))) { msg.textContent = 'A name with a comma in it can\'t be counted on its own: pick its folder instead'; return; }
+    const title = $('#hb-new-name').value.replace(/\s+/g, ' ').trim() || (goal ? goalName(goal) : '');
     const date = $('#hb-new-date').value, time = $('#hb-new-time').value;
-    if (!title) { msg.textContent = 'Give it a name'; return; }
+    if (!title) { msg.textContent = 'Give it a name'; $('#hb-new-name').focus(); return; }
+    if (/🎯/u.test(title)) { msg.textContent = 'Leave 🎯 out of the name: the goal fields write it'; return; }
     const rule = newRule();
     if (!rule) { msg.textContent = 'Say how often it repeats'; $('#hb-new-rule').focus(); return; }
+    if (goal && isFlexible(rule)) { msg.textContent = 'A goal needs fixed days: leave out "when done"'; return; }
     if (time && !date) { msg.textContent = 'Pick a first day for that time, or clear the time'; return; }
-    const acct = syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
+    const acct = !goal && syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
     let note;
     if (acct) note = acct.inboxFile || 'Inbox.md';
     else if ($('#hb-new-note').value === NEW_NOTE) {
@@ -390,7 +433,7 @@ export function initHabits(ctx) {
     } else note = $('#hb-new-note').value;
     const tag = acct && !new RegExp(`(^|\\s)#${acct.itemTags[0]}(\\s|$)`, 'i').test(title) ? ` #${acct.itemTags[0]}` : '';
     const prio = $('#hb-new-prio').value;
-    const line = `- [ ] ${title}${tag}${prio ? ' ' + prio : ''} 🔁 ${describeRecurrence(rule)}${date ? ` 📅 ${date}${time ? ' ' + time : ''}` : ''}`;
+    const line = `- [ ] ${title}${tag}${prio ? ' ' + prio : ''}${goal ? ' ' + goalToken(goal) : ''} 🔁 ${describeRecurrence(rule)}${date ? ` 📅 ${date}${time ? ' ' + time : ''}` : ''}`;
     const block = [line, ...notesLines(line, $('#hb-new-desc').value)].join('\n');
     const existing = S.files.find((f) => f.path.toLowerCase() === note.toLowerCase());
     msg.textContent = '';
@@ -399,7 +442,7 @@ export function initHabits(ctx) {
       if (existing) await editBoard(existing.path, (text) => kanbanInsert(text, null, block).text);
       else { await api('POST', '/api/file', { path: note, content: block + '\n' }); await loadTree(); }
       if (!acct) store.set('habitNewNote', existing ? existing.path : note);
-      store.set('habitNewSync', acct ? acct.id : '');
+      if (!goal) store.set('habitNewSync', acct ? acct.id : '');
       $('#dlg-habit-new').close();
       toast(`Added “${title}” to ${basename(existing ? existing.path : note).replace(/\.md$/i, '')}`);
       if (acct) scheduleSync(1500);

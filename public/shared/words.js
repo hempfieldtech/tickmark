@@ -20,7 +20,8 @@ function stripLine(s) {
     .replace(/<(?:https?:|mailto:)[^>]*>/g, ' x ')                      // autolinks count as one word
     .replace(/(?:📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/gu, ' ') // due dates
     .replace(/✅\s*\d{4}-\d{2}-\d{2}/gu, ' ')                            // done dates
-    .replace(/🔁\s*\S.*?(?=\s(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#)|$)/gu, ' ')   // recurrence rules
+    .replace(/🔁\s*\S.*?(?=\s(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|🎯|#)|$)/gu, ' ')   // recurrence rules
+    .replace(/🎯\s*\d+\s+\S.*?(?=\s(?:🔁|📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#)|$)/gu, ' ') // habit goals
     .replace(/[🔺⏫🔼🔽⏬]/gu, ' ')                                        // priorities
     .replace(/(?:^|\s)\^[A-Za-z0-9-]+\s*$/, ' ')                        // block ids
     .replace(/(^|\s)#(?=[\p{L}\p{N}_/-])/gu, '$1')                      // tag hashes (the tag word counts)

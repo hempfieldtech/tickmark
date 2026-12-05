@@ -6,7 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseTasks, localDate } from '../public/shared/tasks.js';
-import { detectCompletions, habitKey } from '../public/shared/habits.js';
+import { detectCompletions, habitKey, parseGoal, stripGoal, inScope } from '../public/shared/habits.js';
+import { countWords } from '../public/shared/words.js';
 import { describeRecurrence } from '../public/shared/recur.js';
 import { sha } from './vault.js';
 
@@ -42,9 +43,11 @@ export class Index {
       -- can't be rebuilt from the notes.
       CREATE TABLE IF NOT EXISTS habit_log (key TEXT, occ TEXT, day TEXT, source TEXT, at TEXT, PRIMARY KEY (key, occ));
       CREATE TABLE IF NOT EXISTS habit_seen (key TEXT PRIMARY KEY, first TEXT, hidden INTEGER DEFAULT 0);
+      -- Words per note per day, for word goals: the count the day started with and the latest one.
+      CREATE TABLE IF NOT EXISTS word_day (path TEXT, day TEXT, start INTEGER, now INTEGER, PRIMARY KEY (path, day));
     `);
     // Columns added after a table first shipped.
-    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section']]) {
+    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section'], ['files', 'words']]) {
       if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} TEXT`);
     }
     this.tagOpts = { itemTags: ['task'], sectionTags: ['sync'] };
@@ -62,11 +65,12 @@ export class Index {
   }
 
   /** Index one file's content. Returns true if the content hash changed. */
-  indexFile(rel, content, { mtime = Date.now(), size = content.length, force = false } = {}) {
+  indexFile(rel, content, { mtime = Date.now(), size = content.length, force = false, fresh = false } = {}) {
     const hash = sha(content);
-    const prev = this.db.prepare('SELECT hash FROM files WHERE path = ?').get(rel);
+    const prev = this.db.prepare('SELECT hash, words FROM files WHERE path = ?').get(rel);
     if (prev && prev.hash === hash && !force) {
       this.db.prepare('UPDATE files SET mtime = ?, size = ? WHERE path = ?').run(mtime, size, rel);
+      if (prev.words == null) this.db.prepare('UPDATE files SET words = ? WHERE path = ?').run(countWords(content), rel);
       return false;
     }
     const title = path.basename(rel, '.md');
@@ -76,10 +80,17 @@ export class Index {
     const today = this.today();
     const before = prev ? this.db.prepare('SELECT raw FROM tasks WHERE path = ?').all(rel).flatMap((r) => parseTasks(r.raw || '', this.tagOpts)) : [];
     const done = isTemplatePath(rel) ? [] : detectCompletions(before, tasks, rel, today);
+    const words = countWords(content);
     this.tx(() => {
+      // Word goals: a note's first change of the day records the count it started the day with. A
+      // note new to the index starts from 0 when it was just made in Tickmark (fresh), else from what
+      // it has (a first scan, or a file copied in, isn't writing done today).
+      const wd = this.db.prepare('SELECT 1 FROM word_day WHERE path = ? AND day = ?').get(rel, today);
+      if (wd) this.db.prepare('UPDATE word_day SET now = ? WHERE path = ? AND day = ?').run(words, rel, today);
+      else this.db.prepare('INSERT INTO word_day (path, day, start, now) VALUES (?, ?, ?, ?)').run(rel, today, prev ? (prev.words ?? words) : fresh ? 0 : words, words);
       for (const c of done) this.habitDone(c.key, c.occ, c.day, 'note');
       if (!isTemplatePath(rel)) for (const t of tasks) if (t.recur && t.status !== 'cancelled') this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(habitKey(t, rel), today);
-      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title) VALUES (?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title);
+      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title, words) VALUES (?, ?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title, words);
       this.db.prepare('DELETE FROM fts WHERE path = ?').run(rel);
       this.db.prepare('INSERT INTO fts (path, title, body) VALUES (?, ?, ?)').run(rel, title, content);
       this.db.prepare('DELETE FROM tasks WHERE path = ?').run(rel);
@@ -135,12 +146,45 @@ export class Index {
       const s = seen.get(key);
       out.push({
         key, path: r.path, line: r.line, raw: r.raw,
-        title: t.title.replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim(),
+        title: stripGoal(t.title).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim(),
+        goal: parseGoal(t.title),
         rule: t.recur, repeats: describeRecurrence(t.recur), due: t.due, priority: t.priority,
         since: s?.first || null, hidden: !!s?.hidden, log: logStmt.all(key),
       });
     }
+    const today = this.today();
+    for (const h of out) if (h.goal) h.goal.today = this.goalValue(h.goal, today, h.key);
     return out;
+  }
+
+  /** How far a goal got on `day`: words written (each note's growth that day, a shrink counting as 0)
+   *  or checklist items finished (✅ that day, plus repeating ones logged that day), in its scope.
+   *  `self` (the goal's own habit) never counts towards itself. */
+  goalValue(goal, day, self = null) {
+    if (goal.metric === 'words') {
+      return this.db.prepare('SELECT path, start, now FROM word_day WHERE day = ?').all(day)
+        .reduce((n, r) => n + (inScope(goal.scope, r.path) ? Math.max(0, r.now - r.start) : 0), 0);
+    }
+    let n = 0;
+    const keyPath = new Map();
+    for (const r of this.db.prepare('SELECT path, raw FROM tasks').all()) {
+      const [t] = parseTasks(r.raw || '', this.tagOpts);
+      if (!t) continue;
+      if (t.recur) keyPath.set(habitKey(t, r.path), r.path);
+      else if (t.done && t.status !== 'cancelled' && t.doneDate === day && inScope(goal.scope, r.path)) n++;
+    }
+    for (const e of this.db.prepare("SELECT key FROM habit_log WHERE day = ? AND source IN ('note', 'sync', 'manual', 'metric')").all(day)) {
+      if (e.key === self) continue;
+      const p = keyPath.get(e.key) ?? (e.key.includes('\u0000') ? e.key.split('\u0000')[0] : null);
+      if (p != null && inScope(goal.scope, p)) n++;
+    }
+    return n;
+  }
+
+  /** Word counts are kept for goals a while back (for a day the server missed), then dropped. */
+  pruneWordDays(today) {
+    const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 400);
+    this.db.prepare('DELETE FROM word_day WHERE day < ?').run(d.toISOString().slice(0, 10));
   }
 
   removeFile(rel) {

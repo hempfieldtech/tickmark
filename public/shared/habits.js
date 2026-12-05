@@ -115,11 +115,12 @@ export function streakUnit(rule) {
  * `habit` is { rule, due, since, log: [{ occ, day, source }] }; `from` is the first day the grid shows.
  * Days before `since` (when tracking began) are 'before', never missed. A log entry with source
  * 'skip' is a skipped occurrence: it counts against the streak like a miss (the streak starts again),
- * and as not kept; it only shows differently.
+ * and as not kept; it only shows differently. Source 'miss' (a goal not reached) counts as nothing.
  */
 export function habitStats(habit, today, { from = addDays(today, -104), rateDays = 30 } = {}) {
   const { rule, log: all = [] } = habit;
-  const log = all.filter((e) => e.source !== 'skip'), skips = all.filter((e) => e.source === 'skip');
+  // 'miss': a goal's day that passed without reaching it (logged only so the move on isn't a completion).
+  const log = all.filter((e) => e.source !== 'skip' && e.source !== 'miss'), skips = all.filter((e) => e.source === 'skip');
   const anchor = dayOf(habit.due) || today;
   const doneDays = new Set(log.map((e) => e.day));
   // A skip shows on the day it was for, or (skipped ahead of time) on the day it was skipped.
@@ -180,4 +181,39 @@ export function habitStats(habit, today, { from = addDays(today, -104), rateDays
     kept: inRate.filter((s) => s === 'kept').length, scheduled: inRate.length,
     doneToday: doneDays.has(today), skippedToday,
   };
+}
+
+// ---------------------------------------------------------------- goals (habits kept by a measure)
+// A habit can carry a goal that Tickmark checks for you: "🎯 500 words" (words written that day) or
+// "🎯 3 tasks" (checklist items finished that day), optionally "in Writing/, Journal.md" (folders end
+// in /; without it, every note counts). It goes before the 🔁 rule. On each day the habit is due,
+// the server ticks it once the measure reaches the goal, and moves a missed day on (see goalDays).
+const GOAL = /(?:^|\s)🎯\s*(\d{1,7})\s+(words?|tasks?)\b(?:\s+in\s+(.+?))?(?=\s+(?:🔁|📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#[\p{L}_/-]|\^[A-Za-z0-9-]+\s*$)|\s*$)/u;
+export const GOAL_METRICS = { words: { one: 'word', many: 'words', label: 'Words written' }, tasks: { one: 'task', many: 'tasks', label: 'Tasks finished' } };
+
+/** The goal in a task's title or line: { goal, metric: 'words' | 'tasks', scope: ['Folder/', 'Note.md'] }, or null. */
+export function parseGoal(text) {
+  const m = String(text || '').match(GOAL);
+  if (!m || !+m[1]) return null;
+  const metric = m[2].toLowerCase().startsWith('word') ? 'words' : 'tasks';
+  const scope = (m[3] || '').split(/\s*,\s*/).map((s) => s.trim().replace(/^\/+/, '')).filter(Boolean);
+  return { goal: +m[1], metric, scope };
+}
+/** The text without its goal token. */
+export const stripGoal = (text) => String(text || '').replace(GOAL, ' ').replace(/\s+/g, ' ').trim();
+/** The token for a goal, as written in the note: "🎯 500 words in Writing/, Journal.md". */
+export function goalToken({ goal, metric, scope = [] }) {
+  const unit = GOAL_METRICS[metric] ? (goal === 1 ? GOAL_METRICS[metric].one : GOAL_METRICS[metric].many) : metric;
+  return `🎯 ${goal} ${unit}${scope.length ? ` in ${scope.join(', ')}` : ''}`;
+}
+/** Does a note's path fall in a goal's scope? An empty scope is every note (but never Templates/). */
+export function inScope(scope, path) {
+  const p = String(path).toLowerCase();
+  if (p.startsWith('templates/')) return false;
+  if (!scope?.length) return true;
+  return scope.some((s) => {
+    const x = s.toLowerCase();
+    if (x.endsWith('/')) return p.startsWith(x);
+    return p === x || p === `${x}.md`;
+  });
 }

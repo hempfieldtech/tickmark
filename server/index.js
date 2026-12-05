@@ -650,7 +650,7 @@ const routes = {
     return { overdue: ws.index.overdueCount(today) };
   },
   // ---- habits: repeating tasks and how well they get done (public/habits.js)
-  'GET /api/habits': ({ ws }) => { needFeature(ws, 'habits'); return { today: ws.index.today(), habits: ws.index.habits() }; },
+  'GET /api/habits': ({ ws }) => { needFeature(ws, 'habits'); ws.checkGoals(); return { today: ws.index.today(), habits: ws.index.habits() }; },
   'POST /api/habits/mark': ({ ws }, q, body) => {
     needFeature(ws, 'habits');
     const key = habitKeyOf(ws, body), day = String(body.day || ''), today = ws.index.today();

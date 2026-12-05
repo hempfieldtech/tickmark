@@ -14,6 +14,9 @@ tags it, which publishes `:latest` and the version tags.
 - **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
 - **Only real habits and days in reach** can be marked, skipped or hidden (security pass 0.29.0): the server took any name and any date, so a demo visitor could keep growing their sandbox's database.
 - **The View dropdown follows the theme** instead of the browser's own white box.
+- **New habit** (+ New habit in the header; just + on a phone): name, how often (or a custom rule), first due day and time, priority and an optional description, like a task. With a CalDAV account picked it goes in that account's note from Settings with its tag, so it syncs; otherwise in a note you pick, or a new one.
+- **Goal habits** (New habit → Goal): ticked for you when a measure from your notes reaches a goal on a day it's due: words written that day, or checklist items finished that day, across all notes or in notes and folders you pick. Written in the note as `🎯 500 words in Writing/` before the 🔁 rule; Habits shows today's progress ("🎯 312/500 words today"). A due day that ends short of the goal counts as missed and moves on. Words count as you add them (a note's growth that day; deleting text takes none off, a note copied in from outside doesn't count). No sync option for these yet.
+- **The view dropdown stands on its own**, without the word "View" next to it.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
 ### Embeds

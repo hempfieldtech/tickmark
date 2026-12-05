@@ -12,7 +12,8 @@ import { CalDAV } from './caldav.js';
 import { movedNotes, rewriteLinks } from './links.js';
 import { History } from './history.js';
 import { Attachments } from './attachments.js';
-import { autoSort, localDate } from '../public/shared/tasks.js';
+import { autoSort, localDate, parseTasks, toggleLine } from '../public/shared/tasks.js';
+import { isFlexible } from '../public/shared/habits.js';
 
 /** How long after a file changes outside Tickmark to sync it (editors often write in several steps). */
 const EXTERNAL_SYNC_DELAY = Number(process.env.TICKMARK_EXTERNAL_SYNC_MS) || 3000;
@@ -45,7 +46,8 @@ export class Workspace {
       onWrite: (rel, content) => {
         this.history.changed();
         if (rel && content != null) {
-          if (this.index.indexFile(rel, content)) this.broadcast('file', { path: rel, hash: this.hashOf(rel) });
+          if (this.index.indexFile(rel, content, { fresh: true })) this.broadcast('file', { path: rel, hash: this.hashOf(rel) });
+          this.scheduleGoals();
         } else this.scheduleScan();
         this.broadcast('tree', {});
       },
@@ -92,7 +94,7 @@ export class Workspace {
     // Notes with `due-headers:` keep tasks under due-date headings; when the day changes an item due
     // tomorrow becomes "Today", so re-file them at start and whenever the date rolls over.
     this.dueDay = null;
-    this.dueTimer = setInterval(() => this.refileDue(), 5 * 60 * 1000);
+    this.dueTimer = setInterval(() => { this.refileDue(); this.checkGoals(); }, 5 * 60 * 1000);
     this.dueTimer.unref?.();
     this.refileDue();
     this.history.changed(); // record the vault as it is at start (edits made while Tickmark was off)
@@ -107,6 +109,57 @@ export class Workspace {
       try {
         if (this.vault.modify(f.path, (cur) => (/^due-headers\s*:/im.test(cur.slice(0, 4000)) ? autoSort(cur, today) : null))) changed++;
       } catch (e) { console.warn(this.name ? `[${this.name}]` : '', `due-date filing of ${f.path} failed:`, e.message); }
+    }
+    return changed;
+  }
+
+  scheduleGoals(ms = 1500) {
+    clearTimeout(this.goalTimer);
+    this.goalTimer = setTimeout(() => this.checkGoals(), ms);
+    this.goalTimer.unref?.();
+  }
+
+  /**
+   * Habits with a goal (🎯, shared/habits.js): tick each one whose due day reached its goal, as if it
+   * were ticked in the note (logged as 'metric' first, so the tick isn't counted twice). A due day
+   * that has passed without reaching it is moved on too, logged as 'miss' (a missed day, nothing
+   * kept), so the habit doesn't sit overdue for ever: only fixed-day rules, which a goal needs.
+   * Returns how many notes changed.
+   */
+  checkGoals(today = this.index.today()) {
+    if (this.config.get().features?.habits === false) return 0;
+    if (today !== this.goalDay) { this.goalDay = today; this.index.pruneWordDays(today); }
+    const goals = this.index.habits().filter((h) => h.goal && !isFlexible(h.rule));
+    const byPath = new Map();
+    for (const h of goals) if (!h.due || h.due.slice(0, 10) <= today) byPath.set(h.path, [...(byPath.get(h.path) || []), h]);
+    let changed = 0;
+    const tagOpts = this.config.allTags();
+    for (const [rel, hs] of byPath) {
+      try {
+        if (this.vault.modify(rel, (cur) => {
+          let text = cur;
+          for (const h of hs) {
+            for (let n = 0; n < 400; n++) {
+              const lines = text.split('\n');
+              const at = lines[h.line] === h.raw ? h.line : lines.indexOf(h.raw);
+              if (at < 0) break;
+              const [t] = parseTasks(lines[at], tagOpts);
+              if (!t?.recur || t.done) break;
+              const day = t.due ? t.due.slice(0, 10) : today;
+              if (day > today) break;
+              const met = this.index.goalValue(h.goal, day, h.key) >= h.goal.goal;
+              if (!met && day === today) break;
+              this.index.habitDone(h.key, day, day, met ? 'metric' : 'miss');
+              const next = toggleLine(text, at);
+              if (next === text) break;
+              text = next;
+              h.raw = text.split('\n')[at]; h.line = at;
+              if (!t.due) break;
+            }
+          }
+          return text;
+        })) changed++;
+      } catch (e) { console.warn(this.name ? `[${this.name}]` : '', `habit goal check of ${rel} failed:`, e.message); }
     }
     return changed;
   }
@@ -239,6 +292,7 @@ export class Workspace {
     clearInterval(this.serverTimer);
     clearInterval(this.pingTimer);
     clearInterval(this.dueTimer);
+    clearTimeout(this.goalTimer);
     this.watcher?.close();
     for (const res of this.clients) res.end();
     this.clients.clear();

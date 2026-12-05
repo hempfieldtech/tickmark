@@ -31,7 +31,7 @@ const DUE = /(?:^|\s)(?:📅|due:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?(?
 const DONE_DATE = /(?:^|\s)✅\s*(\d{4}-\d{2}-\d{2})(?=\s|$)/u;
 const PRIORITY = /(?:^|\s)(🔺|⏫|🔼|🔽|⏬)(?=\s|$)/u;
 // The rule runs until the next metadata marker, tag or end of line.
-const RECUR = /(?:^|\s)🔁\s*(.+?)(?=\s+(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|#[\p{L}_/-])|\s*$)/u;
+const RECUR = /(?:^|\s)🔁\s*(.+?)(?=\s+(?:📅|due:|✅|⏫|🔼|🔽|🔺|⏬|🎯|#[\p{L}_/-])|\s*$)/u;
 const PRIORITY_VALUE = { '🔺': 1, '⏫': 1, '🔼': 5, '🔽': 9, '⏬': 9 };
 
 export const normTag = (t) => String(t).replace(/^#/, '').trim().toLowerCase();

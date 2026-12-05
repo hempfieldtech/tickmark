@@ -629,11 +629,19 @@
     <form method="dialog" id="hb-new-form">
       <header class="set-head">
         <h3 id="hb-new-h">New habit</h3>
+        <div class="seg" id="hb-new-kind" role="radiogroup" aria-label="What kind of habit"><button type="button" role="radio" data-k="tick" title="A repeating task you tick yourself">Tick</button><button type="button" role="radio" data-k="goal" title="Ticked for you when a measure from your notes reaches a goal">Goal</button></div>
         <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
           <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <div class="set-body cal-new-body">
-        <label>Name <input id="hb-new-name" required autocomplete="off" spellcheck="true" placeholder="Walk the dog"></label>
+        <label>Name <input id="hb-new-name" autocomplete="off" spellcheck="true" placeholder="Walk the dog"></label>
+        <div class="row goal-only">
+          <label>Measure <select id="hb-goal-metric"><option value="words">Words written that day</option><option value="tasks">Tasks finished that day</option></select></label>
+          <label class="hb-goal-n">Goal <input id="hb-goal-n" type="number" min="1" max="9999999" step="1" value="500" inputmode="numeric"></label>
+        </div>
+        <label class="goal-only">Count in <select id="hb-goal-where"><option value="all">All notes</option><option value="some">Notes and folders I pick</option></select></label>
+        <div class="goal-only hb-goal-pick" id="hb-goal-pick" role="group" aria-label="Notes and folders to count" hidden></div>
+        <p class="note goal-only" id="hb-goal-about"></p>
         <div class="row">
           <label>Repeats <select id="hb-new-repeat">
             <option value="every day">Every day</option>
@@ -648,15 +656,15 @@
           </select></label>
         </div>
         <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every week on monday, friday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
-        <label class="check"><input type="checkbox" id="hb-new-whendone"> Count from when it's done</label>
+        <label class="check tick-only"><input type="checkbox" id="hb-new-whendone"> Count from when it's done</label>
         <div class="row">
           <label>First due <input id="hb-new-date" type="date"></label>
           <label><span>Time <span class="note">(optional)</span></span> <input id="hb-new-time" type="time"></label>
         </div>
         <p class="note" id="hb-new-hint"></p>
         <label>Description <span class="note">(optional)</span> <textarea id="hb-new-desc" rows="3" spellcheck="true"></textarea></label>
-        <label id="hb-new-sync-row">Sync with <select id="hb-new-sync"></select></label>
-        <p class="note" id="hb-new-where"></p>
+        <label id="hb-new-sync-row" class="tick-only">Sync with <select id="hb-new-sync"></select></label>
+        <p class="note tick-only" id="hb-new-where"></p>
         <div class="row" id="hb-new-note-row">
           <label>Save in <select id="hb-new-note"></select></label>
           <label id="hb-new-name-row" hidden>New note's name <input id="hb-new-notename" autocomplete="off" spellcheck="false" placeholder="Habits"></label>

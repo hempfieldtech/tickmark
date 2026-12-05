@@ -1172,6 +1172,15 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-new-body label.cal-allday { flex: 0 0 auto; padding-bottom: 8px; }
 .cal-new-dlg:not([data-kind="event"]) .ev-only, .cal-new-dlg[data-kind="event"] .task-only { display: none !important; }
 .cal-new-body .note.err:empty { display: none; }
+#dlg-habit-new:not([data-kind="goal"]) .goal-only, #dlg-habit-new[data-kind="goal"] .tick-only { display: none !important; }
+.cal-new-body .note:empty { display: none; }
+.cal-new-body .row > label.hb-goal-n { flex: 0 0 110px; }
+.hb-goal-pick { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; background: var(--bg); }
+.hb-goal-pick label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
+.hb-goal-pick label.check.folder span { font-weight: 600; }
+.hb-goal-pick .note { margin: 4px 0; }
+.hv-goal { white-space: nowrap; }
+.hv-goal.met { color: var(--accent); }
 .cal-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .cal-nav h3 { min-width: 9.5em; text-align: center; margin: 0 4px; white-space: nowrap; }
 .cal-nav .btn { margin-left: 8px; padding: 4px 12px; }
