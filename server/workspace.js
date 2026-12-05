@@ -32,6 +32,7 @@ export class Workspace {
     this.vaultDir = vaultDir;
     this.attachments = new Attachments(vaultDir);
     this.clients = new Set();
+    this.writer = null; // the app tab whose save is being written (see writing())
     // Live collaboration: who has which note open (by browser tab), and public-link viewers.
     this.presence = new Map(); // tab id → { id, name, device, path, line, at }
     this.publicClients = new Set(); // { res, kind: 'note' | 'folder', path }
@@ -44,10 +45,12 @@ export class Workspace {
     this.vault = new Vault(vaultDir, {
       onWrite: (rel, content) => {
         this.history.changed();
+        // `by`: the app tab that made this change (see writing()), so it can skip downloading its own change.
+        const by = this.writer ? { by: this.writer } : {};
         if (rel && content != null) {
-          if (this.index.indexFile(rel, content)) this.broadcast('file', { path: rel, hash: this.hashOf(rel) });
+          if (this.index.indexFile(rel, content)) this.broadcast('file', { path: rel, hash: this.hashOf(rel), ...by });
         } else this.scheduleScan();
-        this.broadcast('tree', {});
+        this.broadcast('tree', by);
       },
     });
 
@@ -109,6 +112,12 @@ export class Workspace {
       } catch (e) { console.warn(this.name ? `[${this.name}]` : '', `due-date filing of ${f.path} failed:`, e.message); }
     }
     return changed;
+  }
+
+  /** Run `fn` (a note save from an app tab) with its change notices marked as that tab's own. */
+  writing(by, fn) {
+    this.writer = by ? String(by).slice(0, 64) : null;
+    try { return fn(); } finally { this.writer = null; }
   }
 
   hashOf(rel) { return this.index.db.prepare('SELECT hash FROM files WHERE path=?').get(rel)?.hash; }

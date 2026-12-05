@@ -191,28 +191,32 @@ export function initCalendar(ctx) {
     const words = (t?.title || '').split(/\s+/).filter((w) => w.length > 2).slice(0, 3);
     return words.every((w) => l.includes(w));
   }
-  /** Change one line of a calendar item's note, after checking it's still that item. */
-  function editCalItem(t, fn) {
-    editBoard(t.path, (text) => {
-      if (!sameItem(text, t.line, t)) { toast('That item changed meanwhile: try again'); loadCalendar({ events: false }); return text; }
+  /** Change one line of a calendar item's note, after checking it's still that item. The caller has already
+   * shown the change; once it's saved, the tasks are loaded again (a refused change jumps back then). */
+  async function editCalItem(t, fn) {
+    await editBoard(t.path, (text) => {
+      if (!sameItem(text, t.line, t)) { toast('That item changed meanwhile: try again'); return text; }
       return fn(text);
     });
-    setTimeout(() => loadCalendar({ events: false }), 700);
+    loadCalendar({ events: false });
   }
   const DUE_RE = /(^|\s)(📅|due:)\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?(?=\s|$)/u;
   /** Set (or with day null, clear) an item's due date, keeping its time of day. */
-  function setDueDate(path, line, day, was) {
-    editBoard(path, (text) => {
+  // Shown at once (the chip moves); the note is changed behind it, and the tasks reload once that's saved.
+  async function setDueDate(path, line, day, was) {
+    const t = cal.tasks.find((x) => x.path === path && x.line === line);
+    if (t) { t.due = day ? day + (was || '').slice(10) : null; if (day) cal.sel = day; renderCalendar(); }
+    await editBoard(path, (text) => {
       const lines = text.split('\n');
       const l = lines[line];
-      if (l == null || !/\[[ xX/-]\]/.test(l) || (was && !l.includes(was.slice(0, 10)))) { toast('That item changed meanwhile: try again'); loadCalendar({ events: false }); return text; }
+      if (l == null || !/\[[ xX/-]\]/.test(l) || (was && !l.includes(was.slice(0, 10)))) { toast('That item changed meanwhile: try again'); return text; }
       const re = /(^|\s)(📅|due:)\s*\d{4}-\d{2}-\d{2}(?=[ T]\d{2}:\d{2}(?:\s|$)|\s|$)/u;
       if (!day) lines[line] = l.replace(DUE_RE, '').replace(/\s{2,}/g, ' ');
       else lines[line] = re.test(l) ? l.replace(re, (all, pre, mark) => `${pre}${mark}${mark === '📅' ? ' ' : ''}${day}`)
         : l.replace(/(\s+\^[A-Za-z0-9-]+)?\s*$/, (id) => ` 📅 ${day}${id || ''}`);
       return lines.join('\n');
     });
-    setTimeout(() => loadCalendar({ events: false }), 700);
+    loadCalendar({ events: false });
   }
   const calTask = (b) => cal.tasks.find((x) => x.path === b.dataset.path && x.line === Number(b.dataset.line));
   const calEvent = (b) => cal.events.find((e) => evKey(e) === b.dataset.ev);
@@ -234,7 +238,7 @@ export function initCalendar(ctx) {
       { label: 'Due on…', run: async () => { const d = await askDate('Due on', due); if (d) setDueDate(t.path, t.line, d, t.due); } },
       { label: 'No due date', run: () => setDueDate(t.path, t.line, null, t.due) },
       { label: 'Open in its note', run: () => open(t.path, { line: t.line }) },
-      { label: 'Remove', danger: true, run: async () => { await removeTask(t.path, t.line); setTimeout(() => loadCalendar({ events: false }), 700); } },
+      { label: 'Remove', danger: true, run: async () => { cal.tasks = cal.tasks.filter((x) => x !== t); renderCalendar(); await removeTask(t.path, t.line); loadCalendar({ events: false }); } },
     ]);
   }
   function calEventMenu(e, anchor) {
@@ -313,6 +317,13 @@ export function initCalendar(ctx) {
     calNew.dlg.showModal();
     $('#cal-new-name').focus();
   }
+  /** Select `day`, moving to its month if needed. */
+  function showDay(day) {
+    cal.sel = day;
+    const d = new Date(day + 'T12:00');
+    if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) { cal.month = new Date(d.getFullYear(), d.getMonth(), 1); loadEvents(); }
+    renderCalendar();
+  }
   $('#cal-new-kind').addEventListener('click', (e) => { const b = e.target.closest('button[data-kind]'); if (b) { setNewKind(b.dataset.kind); store.set('calNewKind', b.dataset.kind); } });
   $('#cal-new-allday').onchange = () => setNewKind(calNew.kind);
   $('#cal-new-time').addEventListener('input', () => { if (calNew.kind === 'event' && $('#cal-new-time').value) { $('#cal-new-allday').checked = false; setNewKind('event'); } });
@@ -346,6 +357,10 @@ export function initCalendar(ctx) {
         const acct = (S.config?.accounts || []).find((a) => a.id === $('#cal-new-sync').value);
         const tag = acct && !new RegExp(`(^|\\s)#${acct.itemTags[0]}(\\s|$)`, 'i').test(title) ? ` #${acct.itemTags[0]}` : '';
         const line = `- [ ] ${title}${tag} 📅 ${day}${time ? ' ' + time : ''}`;
+        // Shown at once: the dialog closes and the task is on its day while the note is written.
+        cal.tasks.push({ path: existing ? existing.path : note, line: -1, due: day + (time ? ' ' + time : ''), title, state: 'todo', tags: [] });
+        showDay(day);
+        calNew.dlg.close();
         if (existing) await editBoard(existing.path, (text) => kanbanInsert(text, null, line).text);
         else { await api('POST', '/api/file', { path: note, content: line + '\n' }); await loadTree(); }
         store.set('calNewNote', existing ? existing.path : note);
@@ -353,12 +368,13 @@ export function initCalendar(ctx) {
         toast(`Added “${title}” to ${basename(existing ? existing.path : note)}`);
         if (acct) scheduleSync(1500);
       }
-      cal.sel = day;
-      const d = new Date(day + 'T12:00');
-      if (d.getMonth() !== cal.month.getMonth() || d.getFullYear() !== cal.month.getFullYear()) { cal.month = new Date(d.getFullYear(), d.getMonth(), 1); loadEvents(); }
+      showDay(day);
       calNew.dlg.close();
-      setTimeout(() => loadCalendar({ events: false }), 500);
-    } catch (err) { msg.textContent = err.message; }
+      loadCalendar({ events: false });
+    } catch (err) {
+      if (calNew.dlg.open) msg.textContent = err.message;
+      else { toast(err.message); loadCalendar({ events: false }); } // closed already (a new task shows at once)
+    }
     finally { $('#cal-new-ok').disabled = false; }
   });
 

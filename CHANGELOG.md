@@ -34,6 +34,11 @@ tags it, which publishes `:latest` and the version tags.
 - **Slow notes wait for a pause in typing.** When a note's preview took over 40 ms to draw on that device, typing redraws it after a fifth of a second without keys instead of on every key.
 - **Long notes show their first part at once.** A note of 600 lines or more draws up to a heading past line 150 first and the rest in the next moment.
 - **Dates in notes draw faster**: one date formatter is kept instead of a new one per date, the slowest part of drawing a note with many dated items.
+- **Calendar date changes show at once.** Due today, tomorrow, next week, Due on, No due date, a drag to another day and Remove move the chip straight away; the tasks reload right after the save instead of after a fixed 0.7 s wait. A new task added from the Calendar closes the dialog and shows on its day at once (it waited 0.5 s plus the save).
+- **Ticks and moves in embedded notes and boards show at once.** The change starts from the copy already on screen instead of downloading the note first, and the upload carries that copy so the server merges it with anything changed meanwhile, as it does for the open note. With 100 ms of network delay an embedded tick went from about 0.2 s to instant.
+- **New notes open at once.** New note (and a link to a note that doesn't exist yet) opens the empty note straight away and makes the file behind it, instead of three round trips first. What you type meanwhile is saved once the file exists; if the name turns out to be taken, the existing note opens.
+- **Search shows matching note names as you type.** Notes whose name matches show at once; matches inside notes join them when the server answers.
+- **No re-download of your own changes.** Each tab tells the server who it is, and the change notices of its own saves say so, so the tab that saved no longer downloads the note list and the embed it just changed (one or two requests fewer per change, one redraw fewer after a tick in an embed). Other tabs and devices update as before.
 
 ### Calendar
 - **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
