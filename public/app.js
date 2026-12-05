@@ -1472,25 +1472,45 @@ function vimPrompt(prefix, value = '') {
 }
 
 // ---------------------------------------------------------------- preview interaction
-// Right-click a checkbox in the preview to pick its state.
-el.preview.addEventListener('contextmenu', (e) => {
-  const cb = e.target.closest('input.task-cb');
+// Right-click a checkbox in the preview to pick its state (or hold it, on a touch screen).
+// Safari on a Mac sends a click after a Control-click's menu, which would tick the box under the
+// menu: a click on the same box right after its menu opened is dropped. iPhone and iPad Safari send
+// no contextmenu at all, so a held finger (half a second, not moving) opens it there.
+let cbMenuAt = { cb: null, t: 0 };
+function checkboxMenu(cb) {
   const line = cb && Number(cb.dataset.line);
-  if (!cb || cb.disabled || Number.isNaN(line)) return;
-  e.preventDefault();
+  if (!cb || cb.disabled || Number.isNaN(line)) return false;
+  if (!el.menu.hidden && el.menu.anchor === cb) return true; // the held finger opened it already
+  cbMenuAt = { cb, t: Date.now() };
   const epath = cb.dataset.epath;
   const pick = (ch) => () => (epath ? editEmbedded(epath, (t) => setTaskStateFiled(t, line, ch)) : applyEdit(setTaskStateFiled(el.editor.value, line, ch)));
   showMenu(cb, [
     { label: 'To do  [ ]', run: pick(' ') }, { label: 'In progress  [/]', run: pick('/') },
     { label: 'Done  [x]', run: pick('x') }, { label: 'Cancelled  [-]', run: pick('-') },
   ]);
+  return true;
+}
+el.preview.addEventListener('contextmenu', (e) => {
+  const cb = e.target.closest('input.task-cb');
+  if (cb && checkboxMenu(cb)) e.preventDefault();
 });
+let cbHold = null;
+const cbHoldEnd = () => { if (cbHold) { clearTimeout(cbHold.timer); cbHold = null; } };
+el.preview.addEventListener('pointerdown', (e) => {
+  cbHoldEnd();
+  const cb = e.pointerType === 'touch' && e.target.closest('input.task-cb');
+  if (!cb || cb.disabled) return;
+  cbHold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { cbHold = null; if (checkboxMenu(cb)) navigator.vibrate?.(10); }, 500) };
+});
+el.preview.addEventListener('pointermove', (e) => { if (cbHold && Math.hypot(e.clientX - cbHold.x, e.clientY - cbHold.y) > 10) cbHoldEnd(); });
+for (const ev of ['pointerup', 'pointercancel', 'scroll']) el.preview.addEventListener(ev, cbHoldEnd, true);
 el.preview.addEventListener('click', (e) => {
   const fold = e.target.closest('.fold');
   if (fold) { e.preventDefault(); toggleFold(fold.parentElement); return; }
   const cb = e.target.closest('input.task-cb');
   if (cb) {
     e.preventDefault();
+    if (e.button || (cbMenuAt.cb === cb && Date.now() - cbMenuAt.t < 1500)) return; // the click that follows its menu
     const line = Number(cb.dataset.line);
     if (Number.isNaN(line)) return;
     if (cb.dataset.epath) editEmbedded(cb.dataset.epath, (t) => toggleTask(t, line));

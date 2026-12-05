@@ -27,6 +27,13 @@ tags it, which publishes `:latest` and the version tags.
 ### Descriptions
 - **Edit / Preview for descriptions.** The card editor's description and a new event's description have a switch to see the Markdown drawn. It opens on Preview when there is a description and on Edit when there's none; a click on the preview edits it.
 
+### Small fixes
+- **A checkbox's state menu works in Safari and on touch screens.** Safari on a Mac sends a click after a Control-click's menu, which ticked the box under the menu; that click is now ignored. iPhone and iPad Safari never open a menu on a held checkbox, so holding one for half a second now opens it (on any touch screen).
+- **Calendar: just + on phones.** The New button is a bare + on phones, so it stays on the row with the filters.
+- **Board Add box lets go on a tap outside it.** On phones (iOS above all) a tap on the board kept the focus and the keyboard in the box. Now an empty box closes; one with text keeps it, keyboard down.
+- **Settings' Save bar sits flush at the bottom.** It stopped 18 px above it, so fields scrolling past showed underneath, as if the bar floated over them.
+- **Calendar and Habits tooltips** no longer say "(click again to close)".
+
 ### Speed
 - **The app's files go out compressed** (Brotli or gzip, whichever the browser takes): a first start or the first after an update downloads about 280 KB instead of 920 KB, about 0.4 s faster on a phone. Only the app's own files: API answers stay uncompressed, since compressing private data next to text others can influence can leak it.
 - **The Calendar link's overdue number** comes from a count-only request instead of every dated task (40 KB and growing) at start and every 5 minutes in each tab.
