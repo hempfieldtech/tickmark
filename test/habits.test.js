@@ -6,7 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseTasks, toggleLine } from '../public/shared/tasks.js';
-import { detectCompletions, scheduledOn, habitStats, habitKey, addDays } from '../public/shared/habits.js';
+import { detectCompletions, scheduledOn, habitStats, habitKey, addDays, parseGoal, stripGoal, goalToken, inScope } from '../public/shared/habits.js';
+import { localDate, parseTaskBody } from '../public/shared/tasks.js';
+import { countWords } from '../public/shared/words.js';
+import { Workspace } from '../server/workspace.js';
 import { parseRecurrence } from '../public/shared/recur.js';
 import { Index } from '../server/db.js';
 
@@ -127,4 +130,58 @@ test('the index logs completions when a note changes, and remembers when each ha
   assert.equal(ix.habits()[0].log.length, 1);
   assert.equal(habitKey({ blockId: null, title: 'X' }, 'a.md'), 'a.md\u0000X');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});
+
+test('goals: the 🎯 token, its scope, and what a word count and the rule parser make of it', () => {
+  const line = 'Write 🎯 500 words in Writing/, Journal.md 🔁 every day 📅 2026-12-04';
+  const t = parseTaskBody(line);
+  assert.ok(t.recur, 'the rule still parses after a goal');
+  assert.deepEqual(parseGoal(t.title), { goal: 500, metric: 'words', scope: ['Writing/', 'Journal.md'] });
+  assert.equal(stripGoal(t.title), 'Write');
+  assert.deepEqual(parseGoal('Tidy 🎯 1 task'), { goal: 1, metric: 'tasks', scope: [] });
+  assert.equal(goalToken({ goal: 1, metric: 'tasks', scope: [] }), '🎯 1 task');
+  assert.equal(goalToken({ goal: 500, metric: 'words', scope: ['Writing/', 'Journal.md'] }), '🎯 500 words in Writing/, Journal.md');
+  assert.equal(parseGoal('Write 🎯 0 words'), null);
+  assert.ok(inScope(['Writing/'], 'writing/a.md') && !inScope(['Writing/'], 'Other.md') && inScope(['Journal'], 'Journal.md'));
+  assert.ok(inScope([], 'x.md') && !inScope([], 'Templates/x.md'));
+  assert.equal(countWords(`- [ ] ${line}`), 1, 'the goal is not words in the note');
+});
+
+test('goals: the server ticks a habit when the day\'s words reach it, and moves a missed day on', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-goals-'));
+  fs.mkdirSync(path.join(dir, 'data')); fs.mkdirSync(path.join(dir, 'vault'));
+  fs.writeFileSync(path.join(dir, 'vault', 'Old.md'), 'one two three four five six seven\n');
+  fs.writeFileSync(path.join(dir, 'data', 'config.json'), JSON.stringify({ features: { habits: true } }));
+  const ws = new Workspace({ dataDir: path.join(dir, 'data'), vaultDir: path.join(dir, 'vault') });
+  try {
+    const T = localDate(new Date()), Y = addDays(T, -1), N = addDays(T, 1);
+    const v = ws.vault, read = (p) => v.read(p).content;
+    v.writeRaw('Habits.md', `- [ ] Write 🎯 5 words in Writing/ 🔁 every day 📅 ${T} ^gw\n- [ ] Finish one 🎯 1 task 🔁 every day 📅 ${Y} ^gt\n`);
+    ws.checkGoals();
+    assert.equal(ws.index.goalValue(parseGoal('🎯 5 words'), T), 3, 'a note there at start is not writing done today; the new note\'s words (not its goals) are');
+    assert.match(read('Habits.md'), new RegExp(`Finish one 🎯 1 task 🔁 every day 📅 ${T} \\^gt`), 'yesterday, missed: moved on to today');
+    let gt = ws.index.habits().find((h) => h.key === 'gt');
+    assert.deepEqual(gt.log.map((e) => [e.occ, e.source]), [[Y, 'miss']]);
+    assert.equal(habitStats(gt, T).days[Y], 'missed', 'a miss shows as missed');
+
+    v.writeRaw('Writing/a.md', 'three new words\n');
+    v.writeRaw('Other.md', 'these words are outside the scope entirely\n');
+    ws.checkGoals();
+    assert.match(read('Habits.md'), new RegExp(`📅 ${T} \\^gw`), 'three words in scope: not yet');
+    assert.equal(ws.index.habits().find((h) => h.key === 'gw').goal.today, 3);
+    v.writeRaw('Writing/a.md', 'three new words and two\n');
+    ws.checkGoals();
+    assert.match(read('Habits.md'), new RegExp(`Write 🎯 5 words in Writing/ 🔁 every day 📅 ${N} \\^gw`), 'five words: ticked, next one tomorrow');
+    const gw = ws.index.habits().find((h) => h.key === 'gw');
+    assert.deepEqual(gw.log.map((e) => [e.occ, e.source]), [[T, 'metric']], 'logged once, as reached by the goal');
+    assert.equal(gw.title, 'Write');
+
+    // Tasks: the word goal's own tick counts (it's another habit), the goal's own doesn't count for itself.
+    gt = ws.index.habits().find((h) => h.key === 'gt');
+    assert.equal(gt.goal.today, 1);
+    ws.checkGoals();
+    assert.match(read('Habits.md'), new RegExp(`Finish one 🎯 1 task 🔁 every day 📅 ${N} \\^gt`));
+    ws.checkGoals();
+    assert.equal(ws.index.habits().find((h) => h.key === 'gt').log.length, 2, 'nothing more once both are done');
+  } finally { ws.close(); }
 });

@@ -1175,6 +1175,15 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-new-body label.cal-allday { flex: 0 0 auto; padding-bottom: 8px; }
 .cal-new-dlg:not([data-kind="event"]) .ev-only, .cal-new-dlg[data-kind="event"] .task-only { display: none !important; }
 .cal-new-body .note.err:empty { display: none; }
+#dlg-habit-new:not([data-kind="goal"]) .goal-only, #dlg-habit-new[data-kind="goal"] .tick-only { display: none !important; }
+.cal-new-body .note:empty { display: none; }
+.cal-new-body .row > label.hb-goal-n { flex: 0 0 110px; }
+.hb-goal-pick { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; background: var(--bg); }
+.hb-goal-pick label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
+.hb-goal-pick label.check.folder span { font-weight: 600; }
+.hb-goal-pick .note { margin: 4px 0; }
+.hv-goal { white-space: nowrap; }
+.hv-goal.met { color: var(--accent); }
 .cal-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .cal-nav h3 { min-width: 9.5em; text-align: center; margin: 0 4px; white-space: nowrap; }
 .cal-nav .btn { margin-left: 8px; padding: 4px 12px; }
@@ -1290,8 +1299,9 @@ html.touch-drag [draggable="true"] { -webkit-user-select: none; user-select: non
 [data-hi].pop .hb-streak svg, [data-hi].pop .hb-streak b { animation: hb-bump .55s ease-out; }
 @media (prefers-reduced-motion: reduce) { [data-hi].pop .hb-streak svg, [data-hi].pop .hb-streak b { animation: none; } }
 @media (max-width: 700px) { .habit-body { padding: 10px; } }
-.habit-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.habit-pick select { padding: 3px 6px; font-size: 13px; }
+#habit-view-pick { padding: 3px 6px; font-size: 13px; }
+#habit-new { padding: 4px 12px; }
+@media (max-width: 760px) { #habit-new { margin-left: auto; padding: 1px 11px 3px; font-size: 20px; line-height: 1.2; } .hb-new-word { display: none; } }
 /* Selects styled as filter buttons (View, the heatmap's range): the open list follows the theme too. */
 select.cal-filter { padding: 4px 6px; cursor: pointer; outline: none; }
 select.cal-filter:focus-visible { border-color: var(--accent); }
