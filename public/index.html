@@ -50,10 +50,10 @@
       </div>
       <div id="search-results" hidden></div>
       <div class="side-foot">
-        <button id="btn-calendar" class="side-link" title="Your tasks by due date, across all notes (click again to close)">
+        <button id="btn-calendar" class="side-link" title="Your tasks by due date, across all notes">
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
           <span class="label">Calendar</span><span class="count" id="cal-count" title="Overdue"></span></button>
-        <button id="btn-habits" class="side-link" title="Your repeating tasks as habits: streaks and the days kept (click again to close)" hidden>
+        <button id="btn-habits" class="side-link" title="Your repeating tasks as habits: streaks and the days kept" hidden>
           <svg viewBox="0 0 24 24"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>
           <span class="label">Habits</span></button>
         <button id="btn-trash" class="side-link" title="Notes and folders you moved to the trash">
@@ -128,7 +128,7 @@
               <select id="cal-account" class="cal-filter" aria-label="Which tasks" title="Show the tasks of one CalDAV connection"></select>
               <label class="check cal-done"><input type="checkbox" id="cal-show-done"> Finished</label>
               <label class="check cal-done" id="cal-events-wrap" hidden><input type="checkbox" id="cal-show-events" checked> Events</label>
-              <button type="button" class="btn primary" id="cal-new" title="New task or event (on the selected day)">+ New</button>
+              <button type="button" class="btn primary" id="cal-new" title="New task or event (on the selected day)" aria-label="New task or event">+<span class="cal-new-word"> New</span></button>
             </div>
           </header>
           <p class="cal-banner" id="cal-banner" hidden></p>

@@ -135,6 +135,14 @@ export function initBoards(ctx) {
       ta.value = '';
     });
     ta.addEventListener('blur', () => setTimeout(() => { if (!box.contains(document.activeElement) && box.isConnected && !ta.value.trim()) close(); }, 150));
+    // A tap anywhere else lets go of the box. Phones (iOS Safari above all) keep the focus, and the
+    // keyboard up, when the tap lands on something that can't take focus itself, like the board.
+    // An empty box closes; one with a draft stays, keyboard down, until it's tapped again.
+    const outside = (e) => {
+      if (!box.isConnected) return document.removeEventListener('pointerdown', outside, true);
+      if (!box.contains(e.target) && document.activeElement === ta) ta.blur();
+    };
+    document.addEventListener('pointerdown', outside, true);
   }
   /** Move a card to a column (its id: todo, /, x, -, tag:review) and/or above another card, in the note.
    * The column sets its state, by the rules of a click, and its tag (extra columns). */
