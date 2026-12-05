@@ -14,7 +14,11 @@ const BUILD = CACHE.replace(/^tickmark-/, '');
 
 self.addEventListener('install', (e) => {
   // One missing file shouldn't stop the worker from installing: cache what's there.
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
+  // Straight from the server (cache: 'reload'), never the browser's HTTP cache: these addresses carry no
+  // build, and Firefox once kept answering /app.js from an old build there, so every start after an
+  // update mixed versions and had to repair itself (reload) again. Scripts and styles are kept under
+  // the address the page asks for (…?v=<build>), which no older build ever used.
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(new Request(/\.(js|css)$/.test(u) ? `${u}?v=${BUILD}` : u, { cache: 'reload' }))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

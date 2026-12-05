@@ -152,6 +152,8 @@ window.tickmarkReload = (reason, go = () => location.reload()) => {
     try { sessionStorage.setItem(KEY, String(Date.now())); } catch {}
     try { for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister(); } catch {}
     try { for (const k of await caches.keys()) if (k.startsWith('tickmark-')) await caches.delete(k); } catch {}
+    // And the browser's own HTTP cache: the next offline copy is filled from these addresses.
+    try { await Promise.all(['/', '/index.html', '/app.js', '/theme.js', '/style.css'].map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); } catch {}
     const u = new URL(location.href);
     u.searchParams.set('fresh', Date.now().toString(36));
     window.tickmarkReload(`Repaired the offline copy: ${reason}`, () => location.replace(u.href));
