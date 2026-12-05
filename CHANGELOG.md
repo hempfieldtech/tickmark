@@ -50,6 +50,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Firefox opens the app when the server can't be reached** (phone online, server out of reach). Firefox showed its own "can't connect" page because of the service worker's navigation preload, which is no longer used.
 - **The offline copy survives a repair attempt while offline.** The app's self-repair (for a copy that didn't start, or mixed files from two versions) dropped the saved copy even with the server out of reach, leaving nothing to start offline. It now repairs only once the server answers.
 - **Notes stay current after time in the background.** Changes made while the live connection was down (a phone app in the background, Firefox for Android above all, or a server restart) were never shown. The app now catches up on the open note and the note list when the connection comes back, and starts a fresh connection when you return after a while.
+- **No more repair reload on every start (Firefox).** The offline copy fetched its files through the browser's HTTP cache, and Firefox kept answering `/app.js` with a build from days before, so every start mixed a new page with an old app and repaired itself with a reload (a flash on each open). The offline copy now fetches straight from the server and keeps scripts and styles under their build address, and a repair also refreshes the browser's cache.
 - **About explains "online only" on plain http**: browsers only allow offline use over HTTPS.
 
 ### Phones and Firefox
