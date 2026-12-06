@@ -6,14 +6,14 @@
 // writing stats (words written per day, from the server's word_day log), a daily note (one note per
 // date in a folder, made from a template; arrows to the days before and after; the Calendar's day
 // numbers open them) and unlinked mentions (other notes naming this one without linking it).
-// The pure parts are in public/shared/writing.js.
+// The pure parts are in public/shared/writing-tools.js.
 //
 // app.js calls initWriting() once with what it needs (the `ctx` names below) and gets back the hooks
 // it calls: wordBar (from renderWordCount), loadMentions (with the backlinks), applyWriting (after the
 // add-on switches change), treeBadge (each sidebar row), and the commands for the palette and menus.
 
 import { outline, sectionAt, moveSection, moveSectionStep, readingTime, readingMinutes, proseStats, noteGoal, goalProgress,
-  dailyPath, dailyDay, nearbyDaily, addDay, linkMention, cleanFolder } from './shared/writing.js';
+  dailyPath, dailyDay, nearbyDaily, addDay, linkMention, cleanFolder } from './shared/writing-tools.js';
 import { textStats, countWords } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
 import { caretXY } from './shared/caret.js';

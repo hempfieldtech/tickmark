@@ -1440,7 +1440,7 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
 .md-desc:hover { border-color: var(--accent); }
 .md-desc > :last-child { margin-bottom: 0; }
 
-/* ---- writing tools (public/writing.js) ---- */
+/* ---- writing tools (public/writing-tools.js) ---- */
 /* Bottom bar: reading time, selection, word goal; the word count opens a small box about the text */
 #wc-words { cursor: pointer; border-radius: 4px; }
 #wc-words:hover, #wc-words[aria-expanded="true"] { color: var(--text); }

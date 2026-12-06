@@ -115,7 +115,7 @@ export function initPalette(ctx) {
       { id: 'deleted-all', label: 'Deleted tasks (all notes)…', run: () => openSettings('deleted') },
       ...Object.entries(SECTIONS).filter(([k]) => sectionVisible(k)).map(([k, name]) => ({ id: 'set-' + k, label: `Settings: ${name}`, run: () => openSettings(k) })),
       ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
-      ...extraCommands(), // the writing tools (public/writing.js)
+      ...extraCommands(), // the writing tools (public/writing-tools.js)
       { id: 'help', label: 'Help', run: () => openHelp() },
       { id: 'keys', label: 'Keybindings', hint: 'Ctrl+/', run: () => openKeys() },
       ...(isMulti() ? [{ id: 'sign-out', label: 'Sign out', run: () => signOut() }] : []),

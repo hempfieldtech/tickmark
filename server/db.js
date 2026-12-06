@@ -8,7 +8,7 @@ import path from 'node:path';
 import { parseTasks, localDate } from '../public/shared/tasks.js';
 import { detectCompletions, habitKey, habitTitle, parseGoal, inScope } from '../public/shared/habits.js';
 import { countWords } from '../public/shared/words.js';
-import { noteGoal, findMentions, writingStats } from '../public/shared/writing.js';
+import { noteGoal, findMentions, writingStats } from '../public/shared/writing-tools.js';
 import { describeRecurrence } from '../public/shared/recur.js';
 import { sha } from './vault.js';
 
@@ -274,7 +274,7 @@ export class Index {
     return this.db.prepare('SELECT DISTINCT src FROM links WHERE (target = ? OR target = ?) AND src != ? ORDER BY src').all(name, full, rel).map((r) => r.src);
   }
 
-  // ---- writing tools (the "writing" add-on; see public/shared/writing.js)
+  // ---- writing tools (the "writing" add-on; see public/shared/writing-tools.js)
   /** Notes with a word goal in their frontmatter: { path: { goal, due, words } }, for the sidebar's rings. */
   goals() {
     const out = {};

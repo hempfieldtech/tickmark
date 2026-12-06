@@ -1,5 +1,5 @@
 // Writing tools: outline and section moves, reading time and prose stats, word goals per note,
-// daily notes, unlinked mentions, writing stats (public/shared/writing.js), and the server parts.
+// daily notes, unlinked mentions, writing stats (public/shared/writing-tools.js), and the server parts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import {
   outline, sectionAt, moveSection, moveSectionStep, readingMinutes, readingTime, proseStats, noteGoal, goalProgress,
   dailyPath, dailyDay, nearbyDaily, addDay, findMentions, linkMention, writingStats, cleanFolder,
-} from '../public/shared/writing.js';
+} from '../public/shared/writing-tools.js';
 import { Index } from '../server/db.js';
 import { cleanPrefs } from '../server/config.js';
 

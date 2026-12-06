@@ -13,7 +13,7 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
 import { initHabits } from './habits.js';
-import { initWriting } from './writing.js';
+import { initWriting } from './writing-tools.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
 import { needsTouchDrag, initTouchDrag } from './touch-drag.js';
@@ -821,7 +821,7 @@ const schedulePreview = (() => {
   };
 })();
 
-let W = null; // the writing tools (public/writing.js), set up with the other parts at the end
+let W = null; // the writing tools (public/writing-tools.js), set up with the other parts at the end
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const TASK_STATES = [[' ', 'todo', 'to do'], ['/', 'progress', 'in progress'], ['x', 'done', 'done'], ['-', 'cancelled', 'cancelled']];
 /** The bar under the note: words and characters, lines (with line numbers on), its checklist items by state, and its public link. */
@@ -2792,7 +2792,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 's') { e.preventDefault(); saveAndSync(); }
   else if (k === 'p' && e.shiftKey) { e.preventDefault(); openPalette(); }
-  else if (k === 'p' || (k === 'o' && !e.shiftKey)) { e.preventDefault(); openSwitcher(); } // Ctrl+Shift+O: the outline (writing.js)
+  else if (k === 'p' || (k === 'o' && !e.shiftKey)) { e.preventDefault(); openSwitcher(); } // Ctrl+Shift+O: the outline (writing-tools.js)
   else if (k === '/' || k === '?') { e.preventDefault(); openKeys(); }
   else if (k === 'e') { e.preventDefault(); cycleView(); }
   else if (k === 'n' && !e.shiftKey) { e.preventDefault(); newNote(); }
@@ -2919,7 +2919,7 @@ const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_L
 const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc,
   flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,
   showMenu, sizeTitle, store, toast, toggleTask, updateSaveState });
-// public/writing.js
+// public/writing-tools.js
 W = initWriting({ $, S, api, applyEdit, ask, basename, closeOnBackdrop, editEmbedded, effectiveView, el, enc, esc, feat,
   loadBacklinks, loadTree, localDate, mobile, open, openProps, replaceRange, store, templateName, templates, toast });
 // public/recovery.js

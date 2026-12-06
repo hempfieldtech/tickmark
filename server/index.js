@@ -738,7 +738,7 @@ const routes = {
   'POST /api/folder': ({ ws }, q, body) => { ws.vault.mkdir(String(body.path)); return { ok: true }; },
   'GET /api/search': ({ ws }, q) => ws.index.search(q.get('q') || ''),
   'GET /api/backlinks': ({ ws }, q) => ws.index.backlinks(q.get('path') || ''),
-  // ---- writing tools (public/writing.js): unlinked mentions of a note, and words written per day
+  // ---- writing tools (public/writing-tools.js): unlinked mentions of a note, and words written per day
   'GET /api/writing/mentions': ({ ws }, q) => { needFeature(ws, 'writing'); return ws.index.mentions(q.get('path') || ''); },
   'GET /api/writing/stats': ({ ws }) => { needFeature(ws, 'writing'); return ws.index.writingStats(); },
   'GET /api/config': ({ ws }) => ({ ...ws.config.public(), featureNeeds: featureNeeds() }),

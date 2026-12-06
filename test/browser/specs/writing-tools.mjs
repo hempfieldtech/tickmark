@@ -1,4 +1,4 @@
-// Writing tools (public/writing.js): reading time and selection count in the bottom bar, the word
+// Writing tools (public/writing-tools.js): reading time and selection count in the bottom bar, the word
 // count's box, and the "writing" add-on: outline (jump, step and drag sections, current section),
 // word goal per note (bar + sidebar ring), daily notes (setup, template, arrows, Calendar day
 // numbers), unlinked mentions (Link), writing stats, and everything gone when the add-on is off.
