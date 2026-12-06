@@ -8,12 +8,16 @@ import path from 'node:path';
 import { parseTasks, localDate } from '../public/shared/tasks.js';
 import { detectCompletions, habitKey, habitTitle, parseGoal, inScope } from '../public/shared/habits.js';
 import { countWords } from '../public/shared/words.js';
+import { noteGoal, findMentions, writingStats } from '../public/shared/writing.js';
 import { describeRecurrence } from '../public/shared/recur.js';
 import { sha } from './vault.js';
 
 // Notes in Templates/ are blueprints: their repeating items aren't habits (same rule as sync.js's isTemplate).
 const isTemplatePath = (p) => p.toLowerCase().startsWith('templates/');
 const WIKILINK = /\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]/g;
+
+/** A note's word goal as stored in the files table: JSON, or '' for none (null: not worked out yet). */
+const goalCol = (content) => { const g = noteGoal(content); return g ? JSON.stringify(g) : ''; };
 
 export class Index {
   constructor(file) {
@@ -47,7 +51,7 @@ export class Index {
       CREATE TABLE IF NOT EXISTS word_day (path TEXT, day TEXT, start INTEGER, now INTEGER, PRIMARY KEY (path, day));
     `);
     // Columns added after a table first shipped.
-    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section'], ['files', 'words']]) {
+    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section'], ['files', 'words'], ['files', 'goal']]) {
       if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} TEXT`);
     }
     this.tagOpts = { itemTags: ['task'], sectionTags: ['sync'] };
@@ -67,10 +71,11 @@ export class Index {
   /** Index one file's content. Returns true if the content hash changed. */
   indexFile(rel, content, { mtime = Date.now(), size = content.length, force = false, fresh = false } = {}) {
     const hash = sha(content);
-    const prev = this.db.prepare('SELECT hash, words FROM files WHERE path = ?').get(rel);
+    const prev = this.db.prepare('SELECT hash, words, goal FROM files WHERE path = ?').get(rel);
     if (prev && prev.hash === hash && !force) {
       this.db.prepare('UPDATE files SET mtime = ?, size = ? WHERE path = ?').run(mtime, size, rel);
       if (prev.words == null) this.db.prepare('UPDATE files SET words = ? WHERE path = ?').run(countWords(content), rel);
+      if (prev.goal == null) this.db.prepare('UPDATE files SET goal = ? WHERE path = ?').run(goalCol(content), rel);
       return false;
     }
     const title = path.basename(rel, '.md');
@@ -90,7 +95,7 @@ export class Index {
       else this.db.prepare('INSERT INTO word_day (path, day, start, now) VALUES (?, ?, ?, ?)').run(rel, today, prev ? (prev.words ?? words) : fresh ? 0 : words, words);
       for (const c of done) this.habitDone(c.key, c.occ, c.day, 'note');
       if (!isTemplatePath(rel)) for (const t of tasks) if (t.recur && t.status !== 'cancelled') this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(habitKey(t, rel), today);
-      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title, words) VALUES (?, ?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title, words);
+      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title, words, goal) VALUES (?, ?, ?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title, words, goalCol(content));
       this.db.prepare('DELETE FROM fts WHERE path = ?').run(rel);
       this.db.prepare('INSERT INTO fts (path, title, body) VALUES (?, ?, ?)').run(rel, title, content);
       this.db.prepare('DELETE FROM tasks WHERE path = ?').run(rel);
@@ -267,6 +272,36 @@ export class Index {
     const name = path.basename(rel, '.md').toLowerCase();
     const full = rel.toLowerCase().replace(/\.md$/, '');
     return this.db.prepare('SELECT DISTINCT src FROM links WHERE (target = ? OR target = ?) AND src != ? ORDER BY src').all(name, full, rel).map((r) => r.src);
+  }
+
+  // ---- writing tools (the "writing" add-on; see public/shared/writing.js)
+  /** Notes with a word goal in their frontmatter: { path: { goal, due, words } }, for the sidebar's rings. */
+  goals() {
+    const out = {};
+    for (const r of this.db.prepare("SELECT path, goal, words FROM files WHERE goal IS NOT NULL AND goal != ''").all()) {
+      try { out[r.path] = { ...JSON.parse(r.goal), words: Number(r.words) || 0 }; } catch {}
+    }
+    return out;
+  }
+  /** Places in other notes that name this note in plain text without linking it (up to 50, 10 a note). */
+  mentions(rel, limit = 50) {
+    const name = path.basename(rel, '.md');
+    if (name.trim().length < 3) return [];
+    let rows;
+    try {
+      rows = this.db.prepare('SELECT path, body FROM fts WHERE fts MATCH ? AND path != ? LIMIT 200').all(`"${name.replace(/"/g, '""')}"`, rel);
+    } catch { return []; }
+    const out = [];
+    rows.sort((a, b) => a.path.localeCompare(b.path));
+    for (const r of rows) {
+      if (isTemplatePath(r.path)) continue;
+      for (const m of findMentions(r.body, name, { limit: 10 })) { out.push({ path: r.path, ...m }); if (out.length >= limit) return out; }
+    }
+    return out;
+  }
+  /** Words written per day, totals, streaks and the busiest notes (see writingStats). */
+  writingStats() {
+    return writingStats(this.db.prepare('SELECT path, day, start, now FROM word_day').all(), this.today());
   }
 
   allFiles() { return this.db.prepare('SELECT path, title FROM files ORDER BY path').all(); }

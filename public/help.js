@@ -99,6 +99,7 @@ export function initHelp(ctx) {
     { group: 'Views and panels', items: [
       ['Ctrl+E', 'Switch between Source, Split and Preview'], ['Ctrl+\\', 'Show or hide the sidebar'], ['Ctrl+Shift+Enter', 'Zen mode on or off (Esc also leaves it)'],
       ['Ctrl+/', 'These keybindings'], ['Esc', 'Close a dialog, menu or the Properties panel'],
+      ['Ctrl+Shift+O', 'Show or hide the outline of the open note (Writing tools)'], ['Alt+Shift+D', 'Today\'s daily note (Writing tools)'],
     ] },
     { group: 'Writing', items: [
       ['Enter', 'Continue a list or checklist; on an empty item, end the list'],

@@ -19,6 +19,16 @@ tags it, which publishes `:latest` and the version tags.
 - **The view dropdown stands on its own**, without the word "View" next to it.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
+### Writing
+- **Writing tools, a new add-on** (Settings → Features, off until you switch it on):
+  - **Outline** (⋯ → Outline, Ctrl+Shift+O): the note's headings beside it (a drawer on phones); click to go there, the current section is highlighted as you scroll or type, and dragging a heading (or its up and down arrows) moves its whole section. One Ctrl+Z undoes a move.
+  - **Word goal per note**: `word-goal` (and optionally `word-goal-due`) in the frontmatter shows progress in the bar under the note, words a day still needed for a deadline, and a ring beside the note in the sidebar.
+  - **Writing stats**: words written per day as a heatmap (year or month), totals, streaks, best day, and the notes and folders written most, from the word counts Habits' goals already keep.
+  - **Daily note** (sidebar → Today's note, Alt+Shift+D): one note per date in a folder, made from a template picked the first time; ‹ Today › arrows beside its name, and the Calendar's day numbers open each day's note.
+  - **Unlinked mentions** under the backlinks: other notes that name this one without linking it, with a Link button.
+- **Reading time and selection count** in the bar under the note (for everyone): the reading time, the words in a selection (editor or preview), and a click on the word count shows sentences, paragraphs and the average sentence length.
+- Ctrl+Shift+O no longer opens the quick switcher (Ctrl+O still does).
+
 ### Embeds
 - **Embedded notes and boards follow their note.** When a note shown as an embed (text or `|kanban`) changed on the server, from a CalDAV sync, another device or another editor, the note holding it kept showing the old copy until it was reopened. It now redraws as soon as the change arrives (after a drag in progress finishes), and catches up after time in the background.
 

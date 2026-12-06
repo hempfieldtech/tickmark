@@ -12,7 +12,7 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { viewCache, sameData } from './view-cache.js';
 
 export function initCalendar(ctx) {
-  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState } = ctx;
+  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState, dailyOn, hasDaily, openDaily } = ctx;
 
   const calView = $('#cal-view');
   const last = viewCache(store);
@@ -178,7 +178,8 @@ export function initCalendar(ctx) {
       const late = list.some((t) => key < today && OPEN_STATES.has(t.state));
       const chips = [...evs.map((e) => evChip(e, key)), ...list.map((t) => calChip(t, today))];
       html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
-        `<span class="cal-num">${d.getDate()}</span>` +
+        (dailyOn() ? `<button type="button" class="cal-num cal-daynote${hasDaily(key) ? ' has-note' : ''}" data-daynote="${key}" title="${hasDaily(key) ? 'Open' : 'Make'} the daily note for ${esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}">${d.getDate()}</button>`
+          : `<span class="cal-num">${d.getDate()}</span>`) +
         `<div class="cal-tasks">${chips.slice(0, max).join('')}${chips.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${chips.length - max} more</button>` : ''}</div>` +
         (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map((e) => `<i class="event"${evColor(e)}></i>`), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
     }
@@ -427,6 +428,8 @@ export function initCalendar(ctx) {
     });
   };
   calView.addEventListener('click', (e) => {
+    const dn = e.target.closest('[data-daynote]'); // writing tools: a day's number opens its daily note
+    if (dn) { openDaily(dn.dataset.daynote); return; }
     const add = e.target.closest('.cal-add');
     if (add) { openCalNew(add.dataset.day); return; }
     const task = e.target.closest('.cal-task');

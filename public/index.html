@@ -56,6 +56,9 @@
         <button id="btn-habits" class="side-link" title="Your repeating tasks as habits: streaks and the days kept" hidden>
           <svg viewBox="0 0 24 24"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>
           <span class="label">Habits</span></button>
+        <button id="btn-daily" class="side-link" title="Today's daily note (Alt+Shift+D)" hidden>
+          <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/></svg>
+          <span class="label">Today's note</span></button>
         <button id="btn-trash" class="side-link" title="Notes and folders you moved to the trash">
           <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
           <span class="label">Trash</span><span class="count" id="trash-count"></span></button>
@@ -79,6 +82,11 @@
           <span id="crumbs"></span>
           <input id="title" spellcheck="false" aria-label="Note name">
         </div>
+        <span id="daily-nav" class="daily-nav" hidden>
+          <button type="button" class="icon-btn" data-day-step="-1" aria-label="Previous daily note" title="Previous daily note"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" class="btn small" data-day-today title="Today's note">Today</button>
+          <button type="button" class="icon-btn" data-day-step="1" aria-label="Next daily note" title="Next daily note"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        </span>
         <span id="presence" aria-live="polite"></span>
         <span id="save-state"></span>
         <button type="button" class="btn save-btn" id="btn-save" hidden>Save</button>
@@ -106,7 +114,14 @@
         <div id="preview-wrap" hidden>
           <article id="preview" class="md"></article>
           <div id="backlinks"></div>
+          <details id="mentions" class="mentions" hidden><summary>Unlinked mentions <span class="count"></span></summary><div class="mentions-list"></div></details>
         </div>
+        <aside id="outline" class="outline" hidden aria-labelledby="outline-title">
+          <header class="outline-head"><h3 id="outline-title">Outline</h3>
+            <button type="button" class="icon-btn" id="outline-close" aria-label="Close the outline" title="Close (Ctrl+Shift+O)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+          <ol class="outline-list" id="outline-list"></ol>
+          <p class="note outline-empty" id="outline-empty" hidden>No headings yet. Lines starting with # show up here.</p>
+        </aside>
         <section id="habit-view" class="cal-view habit-view" hidden aria-labelledby="habit-title">
           <header class="cal-head habit-head">
             <h3 id="habit-title">Habits</h3>
@@ -140,7 +155,10 @@
       </section>
       <footer id="word-count" aria-live="off" hidden>
         <span id="vim-mode" hidden></span>
-        <span id="wc-words"></span>
+        <span id="wc-words" role="button" tabindex="0" title="Words and characters: click for more about the text"></span>
+        <span id="wc-sel" hidden></span>
+        <span id="wc-read" hidden></span>
+        <button type="button" id="wc-goal" hidden></button>
         <span id="wc-lines" hidden></span>
         <span id="wc-tasks" hidden></span>
         <button type="button" id="wc-share" hidden></button>
@@ -295,6 +313,7 @@
             <label class="grow" id="opt-home-note-wrap" hidden>Note <input id="opt-home-note" list="home-notes" placeholder="Note name" autocomplete="off" spellcheck="false"></label>
             <datalist id="home-notes"></datalist></div>
           <p class="note" id="opt-home-msg">What the app shows when it starts. A link to a note, the Calendar or Habits still opens that.</p>
+          <div class="row daily-row" id="daily-set" hidden><span class="grow" id="daily-set-text"></span><button type="button" class="btn" id="btn-daily-set">Change…</button></div>
           <label class="check"><input type="checkbox" id="opt-vim"><span><span class="check-title">Vim mode</span>
             <span class="note">(normal, insert and visual modes, motions, operators, counts, text objects, search, marks and <code>:</code> commands; the bottom bar shows the mode)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-lines"><span><span class="check-title">Line numbers</span>
@@ -886,6 +905,35 @@
       </div>
     </div>
   </dialog>
+
+  <dialog id="dlg-daily" class="dlg small" aria-labelledby="daily-h">
+    <form id="daily-form" class="card-form">
+      <h3 id="daily-h">Daily note</h3>
+      <p class="note">Each day gets its own note, named by its date (for example 2026-12-06), in one folder. Pick where they go and what a new one starts with.</p>
+      <label>Folder <input id="daily-folder" autocomplete="off" spellcheck="false" placeholder="Journal" list="daily-folders"></label>
+      <datalist id="daily-folders"></datalist>
+      <label>Template <select id="daily-template"><option value="">None (an empty note with the date as its heading)</option></select></label>
+      <p class="note">Templates are notes in the Templates folder (Settings → Templates); <code>{{date}}</code> and <code>{{title}}</code> in one become the day's date.</p>
+      <p class="note err" id="daily-msg"></p>
+      <div class="dlg-actions">
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button class="btn primary" id="daily-ok">Save and open</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-writing" class="dlg writing-dlg" aria-labelledby="writing-h">
+    <header class="set-head">
+      <h3 id="writing-h">Writing</h3>
+      <select id="writing-range" class="cal-filter" aria-label="How much the heatmap shows"><option value="year">Year</option><option value="month">Month</option></select>
+      <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="set-body" id="writing-body"><p class="note">Loading…</p></div>
+  </dialog>
+
+  <div id="wc-pop" class="wc-pop" role="dialog" aria-label="About the text" hidden></div>
 
   <dialog id="dlg-confirm" class="dlg small" aria-labelledby="confirm-text">
     <form method="dialog">

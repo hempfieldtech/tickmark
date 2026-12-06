@@ -14,6 +14,8 @@ export function initProperties(ctx) {
     { key: 'kanban', example: 'true', hint: 'true shows the note as a kanban board in the preview' },
     { key: 'kanban-columns', kind: 'list', example: 'Review | doing | review | #c9a227', hint: "a board's columns, one per line: name | state (todo, doing, done, cancelled) | tag | colour; clicking a column's name on the board sets it" },
     { key: 'sort-tasks', example: 'due, priority', hint: 'keep checklist items sorted: due, priority, state, name' },
+    { key: 'word-goal', example: '1500', hint: 'a word goal for this note: progress in the bar under it and a ring beside it in the sidebar (Writing tools)' },
+    { key: 'word-goal-due', example: '2026-12-31', hint: 'when the word goal should be reached: the bar then says how many words a day are left (Writing tools)' },
     { key: 'due-headers', example: 'today, tomorrow', hint: 'keep open tasks under due-date headings: overdue, today, tomorrow, week, later (=Heading renames)' },
   ];
   const builtinProp = (k) => BUILTIN_PROPS.find((b) => b.key === String(k).trim().toLowerCase());
