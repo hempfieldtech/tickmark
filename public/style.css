@@ -1485,3 +1485,42 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
   body.printing #preview a[href^="http"]::after, body.printing #preview a[href^="mailto:"]::after { content: " (" attr(href) ")"; font-size: .85em; color: #555; word-break: break-all; }
   body.printing #preview .callout, body.printing #preview .task-cb, body.printing #preview code, body.printing #preview pre { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* ---- writing tools in the editor (writing-editor.js): find and replace, focus and typewriter, phone formatting bar */
+.find-bar { position: absolute; top: 10px; right: 18px; z-index: 6; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; width: min(440px, calc(100% - 16px));
+  background: var(--surface, var(--panel)); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+.find-bar[hidden] { display: none; }
+.find-row { display: flex; align-items: center; gap: 4px; }
+.find-bar input { flex: 1 1 0; width: 0; min-width: 0; padding: 5px 8px; font: inherit; font-size: 13.5px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; outline: none; }
+.find-bar input:focus { border-color: var(--accent); }
+.find-bar.bad #find-q { border-color: #d0453a; }
+.find-bar button { flex: none; min-width: 28px; height: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
+  font: 600 12px/1 var(--mono); color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.find-bar button:hover { color: var(--text); background: var(--bg); }
+.find-bar button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.find-bar button.find-txt { font: inherit; font-size: 12.5px; padding: 0 10px; color: var(--text); border-color: var(--line); }
+.find-bar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.find-count { flex: none; font-size: 12px; color: var(--muted); min-width: 64px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.find-bar.bad .find-count { color: #d0453a; }
+#find-marks { position: absolute; pointer-events: none; overflow: hidden; z-index: 1; }
+#find-marks[hidden], .find-bar[hidden] + #find-marks { display: none; }
+.find-marks-in { position: absolute; left: 0; top: 0; }
+.find-mark { position: absolute; border-radius: 2px; background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.find-mark.cur { background: color-mix(in srgb, #f2b705 45%, transparent); outline-color: #e0a800; }
+
+#focus-dim { position: absolute; pointer-events: none; z-index: 1; display: none; }
+#app.zen.zen-focus #focus-dim:not([hidden]) { display: block; }
+#focus-dim > div { position: absolute; left: 0; right: 0; background: var(--bg); opacity: .72; transition: height .12s, top .12s; }
+#focus-dim .fd-top { top: 0; }
+#focus-dim .fd-bottom { bottom: 0; }
+#app.zen.zen-typewriter:not(.view-read) #editor { padding-top: calc(50vh - 1em); padding-bottom: 50vh; }
+
+.fmt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; gap: 2px; padding: 4px 6px; overflow-x: auto;
+  background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; }
+.fmt-bar[hidden] { display: none; }
+.fmt-bar button { flex: 1 0 38px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font: 16px/1 var(--sans, inherit);
+  color: var(--text); background: transparent; border: 0; border-radius: 8px; touch-action: manipulation; }
+.fmt-bar button:active { background: var(--accent-soft); color: var(--accent); }
+.fmt-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#app.fmt-bar-on #editor { padding-bottom: 60px; }
+.dlg label.check.sub { padding-left: 22px; }

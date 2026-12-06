@@ -6,6 +6,14 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Writing
+- **Formatting keys**: Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strikethrough, Ctrl+K link, Ctrl+1 … 6 headings (Ctrl+Alt+1 … 6 too); each wraps the selection or the word under the cursor, and again takes it off. Vim mode keeps its own keys.
+- **A formatting bar on phones**, above the keyboard while you type in Source: bold, italic, strikethrough, heading, link, list, checklist, outdent, indent.
+- **Find and replace** (Ctrl+H): matches highlighted in the text, next/previous, replace one or all (one undo step), match case, whole word and pattern options.
+- **Tables**: Tab / Shift+Tab move between cells and line the columns up, Tab in the last cell adds a row, Enter starts a new row; palette commands to tidy a table, add a row or a column.
+- **Smarter paste**: a link over selected words makes a Markdown link; rich text from a web page or document becomes Markdown (cleaned by the note sanitiser first); Ctrl+Shift+V pastes plain text.
+- **Focus and typewriter modes** for Zen (Settings → Editor, per device): dim all but the current paragraph; keep the typing line in the middle.
+
 ### Habits
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
