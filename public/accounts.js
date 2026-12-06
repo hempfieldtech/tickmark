@@ -3,6 +3,8 @@
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
+import { viewCache } from './view-cache.js';
+
 export function initAccounts(ctx) {
   const { $, api, applyLoginLook, ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti,
     openPicker, reloadFor, S, showMenu, store, toast } = ctx;
@@ -31,6 +33,7 @@ export function initAccounts(ctx) {
     await flushSave();
     try { await api('POST', '/api/auth/logout'); } catch {}
     await clearApiCache();
+    viewCache(store).clear(); // the Calendar's and Habits' copies of this person's tasks
     location.replace('/');
   }
   $('#btn-logout').onclick = () => signOut();

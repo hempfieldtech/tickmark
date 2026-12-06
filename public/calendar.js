@@ -9,11 +9,13 @@
 
 import { normTag, localDate } from './shared/tasks.js';
 import { SYNC_ICON } from './shared/kanban.js';
+import { viewCache, sameData } from './view-cache.js';
 
 export function initCalendar(ctx) {
   const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState } = ctx;
 
   const calView = $('#cal-view');
+  const last = viewCache(store);
   const cal = { tasks: [], events: [], evErrors: [], evCalendars: [], evRange: '', month: null, sel: null, drag: null, note: null, account: '' };
   const ymd = (d) => localDate(d);
   const OPEN_STATES = new Set(['todo', 'doing']);
@@ -29,13 +31,19 @@ export function initCalendar(ctx) {
     return { start, end };
   }
   const eventAccounts = () => (S.config?.accounts || []).filter((a) => a.url && a.eventsUrl);
-  async function loadCalendar({ events = true } = {}) {
-    try { cal.tasks = await api('GET', '/api/tasks/all'); } catch (e) { $('#cal-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; return; }
-    renderCalendar();
-    if (events) loadEvents();
+  /** `ifChanged`: leave the page alone when the server sends what's already drawn (opening, focus). */
+  async function loadCalendar({ events = true, ifChanged = false } = {}) {
+    let tasks;
+    try { tasks = await api('GET', '/api/tasks/all'); } catch (e) { if (!cal.drawnTasks) $('#cal-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; else toast(e.message); return; }
+    const same = ifChanged && sameData(tasks, cal.drawnTasks);
+    cal.tasks = tasks;
+    if (!same && S.mode === 'calendar') renderCalendar();
+    saveLast();
+    if (events) loadEvents(false, { ifChanged });
   }
-  async function loadEvents(force = false) {
-    if (!eventAccounts().length) { cal.events = []; cal.evErrors = []; return; }
+  const saveLast = () => last.set('calendar', { tasks: cal.tasks, events: cal.events, evRange: cal.evRange, evCalendars: cal.evCalendars });
+  async function loadEvents(force = false, { ifChanged = false } = {}) {
+    if (!eventAccounts().length) { const had = cal.events.length; cal.events = []; cal.evErrors = []; if (had && S.mode === 'calendar') renderCalendar(); return; }
     const { start, end } = calRange();
     const key = `${ymd(start)}|${ymd(end)}`;
     if (!force && key === cal.evRange) return;
@@ -43,7 +51,10 @@ export function initCalendar(ctx) {
     try {
       const r = await api('GET', `/api/calendar/events?from=${enc(start.toISOString())}&to=${enc(end.toISOString())}`);
       if (cal.evRange !== key) return; // moved to another month meanwhile
+      const same = ifChanged && !(r.errors || []).length && !cal.evErrors.length && sameData(r.events || [], cal.drawnEvents);
       Object.assign(cal, { events: r.events || [], evErrors: r.errors || [], evCalendars: r.calendars || [] });
+      saveLast();
+      if (same) return;
     } catch (e) { cal.events = []; cal.evErrors = [{ name: 'Events', error: e.message }]; }
     if (S.mode === 'calendar') renderCalendar();
   }
@@ -66,7 +77,19 @@ export function initCalendar(ctx) {
     if (mobile.matches) el.app.classList.remove('sidebar-open');
     applyView(); updateSaveState(); renderTree(); reportPresence(); renderPresence();
     renderCalFilters();
-    loadCalendar();
+    // Draw what it showed last (this session, or the copy kept from the last visit) at once; the
+    // server's answer redraws it only if something changed.
+    if (!cal.drawnTasks) {
+      const c = last.get('calendar');
+      if (c && Array.isArray(c.tasks)) {
+        cal.tasks = c.tasks;
+        // Events only if they're for this month's grid; their own load still runs (evRange stays unset).
+        const { start, end } = calRange();
+        if (Array.isArray(c.events) && c.evRange === `${ymd(start)}|${ymd(end)}`) Object.assign(cal, { events: c.events, evCalendars: c.evCalendars || [] });
+      }
+    }
+    if (cal.drawnTasks || cal.tasks.length) renderCalendar();
+    loadCalendar({ ifChanged: true });
   }
   function renderCalFilters() {
     const nb = $('#cal-note');
@@ -160,6 +183,7 @@ export function initCalendar(ctx) {
         (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map((e) => `<i class="event"${evColor(e)}></i>`), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
     }
     $('#cal-grid').innerHTML = html;
+    cal.drawnTasks = cal.tasks; cal.drawnEvents = cal.events;
     renderCalendarDay(byDay, evByDay, today);
     const errs = cal.evErrors.filter(Boolean);
     $('#cal-banner').hidden = !errs.length || !$('#cal-show-events').checked;
@@ -474,7 +498,7 @@ export function initCalendar(ctx) {
     setDueDate(path, line, day, due);
   });
   // Back in the calendar after editing a note: fresh tasks.
-  addEventListener('focus', () => { if (S.mode === 'calendar') loadCalendar({ events: false }); });
+  addEventListener('focus', () => { if (S.mode === 'calendar') loadCalendar({ events: false, ifChanged: true }); });
   // The sidebar's Calendar link counts overdue tasks: at start, then every few minutes.
   // Just the number (a few bytes), not every dated task: this runs at start and every 5 minutes in each tab.
   const refreshCalCount = () => api('GET', `/api/tasks/overdue?today=${ymd(new Date())}`).then((r) => showCalCount(r.overdue), () => {});
