@@ -83,10 +83,13 @@ export default async function () {
 
       // A day ticked by hand from the week rows, then unticked.
       const mcell = `${stretch}.querySelector('button.hb-cell:not(.today)')`;
-      const mWas = await ev(`${mcell}.classList.contains('done')`);
-      await ev(`${mcell}.click()`); await sleep(900);
-      ok('overview: a day ticks from the week', (await ev(`${mcell}.classList.contains('done')`)) === !mWas);
-      await ev(`${mcell}.click()`); await sleep(900);
+      // On the week's first day there is no earlier day in the row to tick.
+      if (await ev(`!!${mcell}`)) {
+        const mWas = await ev(`${mcell}.classList.contains('done')`);
+        await ev(`${mcell}.click()`); await sleep(900);
+        ok('overview: a day ticks from the week', (await ev(`${mcell}.classList.contains('done')`)) === !mWas);
+        await ev(`${mcell}.click()`); await sleep(900);
+      }
       await pick('list'); await sleep(200);
       const cell = `${stretch}.querySelector('.hb-cell[data-day="${day(-5)}"]')`;
       await ev(`${cell}.click()`); await sleep(900);
@@ -117,10 +120,12 @@ export default async function () {
 
       await pick('week'); await sleep(200);
       const wcell = `[...document.querySelectorAll('.hv-week tr[data-hi]')].find(r=>/Stretch/.test(r.textContent)).querySelector('button.hb-cell:not(.today)')`;
-      const wasDone = await ev(`${wcell}.classList.contains('done')`);
-      await ev(`${wcell}.click()`); await sleep(900);
-      ok('week view: a day ticks from the table', (await ev(`${wcell}.classList.contains('done')`)) === !wasDone);
-      await ev(`${wcell}.click()`); await sleep(900);
+      if (await ev(`!!${wcell}`)) { // none on the week's first day
+        const wasDone = await ev(`${wcell}.classList.contains('done')`);
+        await ev(`${wcell}.click()`); await sleep(900);
+        ok('week view: a day ticks from the table', (await ev(`${wcell}.classList.contains('done')`)) === !wasDone);
+        await ev(`${wcell}.click()`); await sleep(900);
+      }
       await t.goto(srv.url + '/#:habits'); await sleep(1500);
       ok('the chosen view is kept', (await ev(`document.querySelector('#habit-view-pick').value`)) === 'week' && (await ev(`!!document.querySelector('.hv-week')`)));
       await ev(`localStorage.setItem('tickmark:habitView', JSON.stringify('cards'))`);
