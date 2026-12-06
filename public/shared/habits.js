@@ -36,8 +36,11 @@ export function detectCompletions(before, after, path, today) {
       continue;
     }
     if (!o || o.done || !o.due || !t.due || dayOf(t.due) <= dayOf(o.due)) continue;
-    const next = nextOccurrence(o.recur, { due: o.due, doneDate: today, today });
-    if (next && dayOf(next.due) === dayOf(t.due)) out.push({ key, occ: dayOf(o.due), day: today });
+    // Tickmark (and tasks.org) jump an overdue one to its first date after today; other task apps
+    // step once from the old date: either counts.
+    const moved = [nextOccurrence(o.recur, { due: o.due, doneDate: today, today }),
+      nextOccurrence(o.recur, { due: o.due, doneDate: today, today, stepOnce: true })];
+    if (moved.some((n) => n && dayOf(n.due) === dayOf(t.due))) out.push({ key, occ: dayOf(o.due), day: today });
   }
   return out;
 }

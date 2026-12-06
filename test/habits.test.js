@@ -20,7 +20,7 @@ test('detectCompletions: a check, a date moved on by one occurrence, and what is
   const T = '2026-12-02';
   const was = tasks(`- [ ] Run 🔁 every day 📅 ${T} ^aa\n- [ ] Read 🔁 every week 📅 ${T}\n- [ ] Tax 📅 ${T}`);
   // Checked in the app: the line stays open with the next date.
-  const ticked = toggleLine(`- [ ] Run 🔁 every day 📅 ${T} ^aa`, 0).replace(/\n$/, '');
+  const ticked = toggleLine(`- [ ] Run 🔁 every day 📅 ${T} ^aa`, 0, { today: T }).replace(/\n$/, '');
   assert.match(ticked, /📅 2026-12-03/);
   const now = tasks(`${ticked}\n- [ ] Read 🔁 every week 📅 ${T}\n- [ ] Tax 📅 2026-12-03`);
   assert.deepEqual(detectCompletions(was, now, 'N.md', T), [{ key: 'aa', occ: T, day: T }]);
@@ -28,6 +28,11 @@ test('detectCompletions: a check, a date moved on by one occurrence, and what is
   const r2 = tasks(`- [ ] Run 🔁 every day 📅 ${T} ^aa\n- [ ] Read 🔁 every week 📅 2026-12-09`);
   assert.deepEqual(detectCompletions(was, r2, 'N.md', T), [{ key: 'N.md\u0000Read', occ: T, day: T }]);
   // Postponed by more than one step, or moved back: not a completion.
+  // Done late: Tickmark (and tasks.org) jump to the next date after today, other apps step once; both count.
+  const late = tasks('- [ ] Walk 🔁 every day 📅 2026-11-29 ^wk');
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-12-03 ^wk'), 'N.md', T), [{ key: 'wk', occ: '2026-11-29', day: T }]);
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-11-30 ^wk'), 'N.md', T), [{ key: 'wk', occ: '2026-11-29', day: T }]);
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-12-01 ^wk'), 'N.md', T), [], 'moved to a date neither gives');
   assert.deepEqual(detectCompletions(was, tasks(`- [ ] Run 🔁 every day 📅 2026-12-05 ^aa`), 'N.md', T), []);
   assert.deepEqual(detectCompletions(was, tasks(`- [ ] Run 🔁 every day 📅 2026-12-01 ^aa`), 'N.md', T), []);
   // Checked (not moved on yet, e.g. typed [x] in another editor): a completion, once.
@@ -122,7 +127,7 @@ test('the index logs completions when a note changes, and remembers when each ha
   let [h] = ix.habits();
   assert.equal(h.key, 'aa');
   assert.equal(h.since, '2026-12-02');
-  ix.indexFile('Daily.md', toggleLine('- [ ] Run 🔁 every day 📅 2026-12-02 ^aa\n', 0));
+  ix.indexFile('Daily.md', toggleLine('- [ ] Run 🔁 every day 📅 2026-12-02 ^aa\n', 0, { today: '2026-12-02' }));
   [h] = ix.habits();
   assert.deepEqual(h.log.map((e) => [e.occ, e.day, e.source]), [['2026-12-02', '2026-12-02', 'note']]);
   // The same occurrence logged again (sync, say) stays one entry.

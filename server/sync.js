@@ -67,6 +67,8 @@ const PING_AFTER_SYNC = 2 * 60 * 1000; // no reachability check this soon after 
 const COUNTS = ['pushed', 'pulled', 'created', 'imported', 'deletedRemote', 'deletedLocal', 'trashed'];
 
 export class SyncEngine {
+  /** Today's local date; tests replace it. */
+  today() { return localDate(new Date()); }
   constructor({ vault, index, getConfig, onStatus = () => {}, log = console.log, owner = null, getHolds = () => [] }) {
     Object.assign(this, { vault, index, getConfig, onStatus, log, owner, getHolds });
     // `reach`: whether the CalDAV servers answered the last check (see ping), null before the first.
@@ -196,7 +198,7 @@ export class SyncEngine {
     const held = new Set([...conflicted, ...this.getHolds()]);
     const paths = all.filter((p) => !held.has(p));
     const seen = new Set();
-    const today = localDate(new Date());
+    const today = this.today();
     for (const p of paths) {
       this.vault.modify(p, (text) => {
         let lines = text.split('\n');
@@ -442,7 +444,7 @@ export class SyncEngine {
     const stateWrites = []; // applied after local edits succeed
     const trash = []; // deleted tasks, kept so they can be restored
     const keep = (bid, e) => { if (!present.has(bid)) trash.push({ account: A, block_id: bid, ...e }); };
-    const today = localDate(new Date());
+    const today = this.today();
     const createRemote = async (bid, l) => {
       const uid = `${bid}-${crypto.randomUUID()}@tickmark`;
       const url = calUrl + encodeURIComponent(uid) + '.ics';

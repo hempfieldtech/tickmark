@@ -165,13 +165,32 @@ test('recurrence: next occurrence', async () => {
   assert.equal(next('FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1', '2026-11-02'), null, "can't compute → stop, never guess");
 });
 
+test('recurrence: an overdue task done late lands on its first date after today', async () => {
+  const { nextOccurrence } = await import('../public/shared/recur.js');
+  const { toggleLine: tl } = await import('../public/shared/tasks.js');
+  const T = '2026-12-06'; // a Sunday
+  const next = (rule, due, o = {}) => nextOccurrence(rule, { due, doneDate: T, today: T, ...o })?.due ?? null;
+  assert.equal(next('FREQ=DAILY', '2026-12-03'), '2026-12-07', 'three days late: tomorrow, not the 4th');
+  assert.equal(next('FREQ=DAILY', '2026-12-03 15:30'), '2026-12-07 15:30', 'keeps its time');
+  assert.equal(next('FREQ=DAILY;INTERVAL=2', '2026-12-01'), '2026-12-07', 'stays on its every-other-day rhythm');
+  assert.equal(next('FREQ=WEEKLY;BYDAY=MO', '2026-11-23'), '2026-12-07', 'two weeks late: the coming Monday');
+  assert.equal(next('FREQ=MONTHLY;BYMONTHDAY=31', '2026-10-31'), '2026-12-31');
+  assert.equal(next('FREQ=DAILY', '2026-12-06'), '2026-12-07', 'due today: one step, as before');
+  assert.equal(next('FREQ=WEEKLY', '2026-12-10'), '2026-12-17', 'done early: one step from the due date');
+  assert.equal(next('FREQ=DAILY;INTERVAL=2;X-WHEN=DONE', '2026-12-01'), '2026-12-08', 'when done counts from the tick');
+  assert.equal(next('FREQ=DAILY', '2026-12-03', { stepOnce: true }), '2026-12-04', 'stepOnce keeps the old single step');
+  assert.equal(next('FREQ=WEEKLY;UNTIL=20261205', '2026-11-23'), null, 'the jump past the end ends the series');
+  assert.deepEqual(nextOccurrence('FREQ=DAILY;COUNT=5', { due: '2026-12-01', today: T }), { due: '2026-12-07', rule: 'FREQ=DAILY;COUNT=4' }, 'one completion counts once');
+  assert.equal(tl('- [ ] Run 🔁 every day 📅 2026-12-03 ^r', 0, { today: T }), '- [ ] Run 🔁 every day 📅 2026-12-07 ^r');
+});
+
 test('checking a recurring item just moves its date on, in place', async () => {
   const { changeItem } = await import('../public/shared/tasks.js');
   const text = '- [ ] Water plants #task 🔁 every week 📅 2026-11-24 ^tabc1234\n  - [ ] sub';
-  const out = toggleLine(text, 0).split('\n');
+  const out = toggleLine(text, 0, { today: '2026-11-24' }).split('\n');
   assert.deepEqual(out, ['- [ ] Water plants #task 🔁 every week 📅 2026-12-01 ^tabc1234', '  - [ ] sub'], 'no completed copy');
   const note = '## Chores\n- [ ] Bins 🔁 every week 📅 2026-11-24\n- [ ] Dust\n';
-  assert.equal(changeItem(note, 1).text, '## Chores\n- [ ] Bins 🔁 every week 📅 2026-12-01\n- [ ] Dust\n', 'not filed under Complete');
+  assert.equal(changeItem(note, 1, null, { today: '2026-11-24' }).text, '## Chores\n- [ ] Bins 🔁 every week 📅 2026-12-01\n- [ ] Dust\n', 'not filed under Complete');
   assert.match(changeItem('- [ ] Last 🔁 every week until 2026-11-25 📅 2026-11-24\n', 0).text, /^## Complete\n- \[x\] Last .*✅/, 'the last one completes');
   const [t] = parseTasks('- [ ] Odd 🔁 every fortnight #task', opts);
   assert.equal(t.title, 'Odd 🔁 every fortnight', 'unknown rules stay in the text');

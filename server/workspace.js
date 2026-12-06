@@ -159,7 +159,7 @@ export class Workspace {
               const met = this.index.goalValue(h.goal, day, h.key) >= h.goal.goal;
               if (!met && day === today) break;
               this.index.habitDone(h.key, day, day, met ? 'metric' : 'miss');
-              const next = toggleLine(text, at);
+              const next = toggleLine(text, at, { today, stepOnce: true }); // one day at a time: each missed day is logged
               if (next === text) break;
               text = next;
               h.raw = text.split('\n')[at]; h.line = at;

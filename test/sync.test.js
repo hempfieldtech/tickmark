@@ -436,6 +436,7 @@ test('recurring tasks', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, async (
   const write = (p, s) => fs.writeFileSync(path.join(dir, 'vault', p), s);
   const remote = async () => (await client.listTodos(calUrl)).map((r) => ({ ...r, ...todoModel(findTodo(parseICS(r.ics))) }));
   const byTitle = async (title) => (await remote()).find((r) => r.model.title === title);
+  engine.today = index.today = () => '2026-11-24'; // completions move on from here (an overdue one would jump past today)
   write('Home.md', '- [ ] Water plants #task 🔁 every week 📅 2026-11-24\n- [ ] Pay rent #task 🔁 every month on the 1st 📅 2026-12-01\n');
 
   await t.test('the rule syncs as an RRULE anchored at the due date', async () => {
