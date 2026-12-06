@@ -29,6 +29,7 @@ import { initAbout } from './about.js';
 import { initApiPanel } from './api-panel.js';
 import { initAttachments } from './attachments.js';
 import { initPalette } from './palette.js';
+import { initWritingEditor } from './writing-editor.js';
 import { initFileTree } from './file-tree.js';
 import { splitItemNotes } from './shared/item-notes.js';
 
@@ -2915,8 +2916,10 @@ const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, 
 const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trashedCount, updateTrashCount } = initRecovery({
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
+// public/writing-editor.js
+const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

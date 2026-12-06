@@ -106,6 +106,13 @@ export function initHelp(ctx) {
       ['[[', 'Link to a note: suggestions appear; ↑ ↓ to pick, Enter or Tab to insert, Esc to close'],
       ['Ctrl+Shift+[', 'Fold the section the cursor is in (its heading stays; the rest becomes one ⋯ line)'],
       ['Ctrl+Shift+]', 'Unfold it again (so do clicking the ⋯ line, typing on it, or the arrow beside the heading)'],
+      ['Ctrl+B / Ctrl+I', 'Bold / italic: the selection, or the word under the cursor (again takes it off)'],
+      ['Ctrl+Shift+X', 'Strikethrough'], ['Ctrl+K', 'Make a link: [selection](…), the cursor where the address goes'],
+      ['Ctrl+1 … 6', 'Make the line a heading of that level (the same again: a plain line). Ctrl+Alt+1 … 6 where the browser keeps Ctrl+1 for its tabs'],
+      ['Ctrl+H', 'Find and replace in the note: Enter next, Shift+Enter previous, Esc closes; Ctrl+Alt+Enter replaces all'],
+      ['Tab in a table', 'Next cell, lining the columns up (Shift+Tab: previous); Tab in the last cell adds a row; Enter starts a new row'],
+      ['Ctrl+V', 'A link pasted over selected words makes [words](link); rich text from a web page or document becomes Markdown'],
+      ['Ctrl+Shift+V', 'Paste as plain text'],
       [':cal', 'Shortcodes as you type: :calendar: :tomorrow: :nextweek: :recur: :highest: :high: :medium: :low: :lowest: :done:'],
     ] },
     { group: 'Checklists', items: [

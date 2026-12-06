@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initPalette(ctx) {
-  const { $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
+  const { $, writing, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
 
   // ---------------------------------------------------------------- quick switcher
   const sw = { dlg: $('#dlg-switcher'), input: $('#switcher-input'), list: $('#switcher-list'), items: [], sel: 0 };
@@ -105,7 +105,13 @@ export function initPalette(ctx) {
         { id: 'fold-here', label: 'Editor: Fold or unfold the section at the cursor', hint: 'Ctrl+Shift+[', run: () => { el.editor.focus(); folds.atCaret(); } },
         { id: 'fold-all', label: 'Editor: Fold all headings', run: () => folds.all(true) },
         { id: 'unfold-all', label: 'Editor: Unfold all headings', run: () => folds.all(false) },
+        { id: 'find-replace', label: 'Editor: Find and replace…', hint: 'Ctrl+H', run: () => setTimeout(() => writing.openFind()) },
+        { id: 'table-format', label: 'Table: Tidy the table at the cursor', detail: 'line its columns up', run: () => writing.tableCmd('format') },
+        { id: 'table-row', label: 'Table: Add a row below', run: () => writing.tableCmd('row') },
+        { id: 'table-column', label: 'Table: Add a column after this one', run: () => writing.tableCmd('column') },
       ] : []),
+      { id: 'editor-focus', label: `Editor: ${writing.zenExtras().focus ? 'Turn off' : 'Turn on'} focus mode`, detail: 'in Zen mode: dims all but the paragraph you are in', run: () => writing.setFocusMode(!writing.zenExtras().focus) },
+      { id: 'editor-typewriter', label: `Editor: ${writing.zenExtras().type ? 'Turn off' : 'Turn on'} typewriter mode`, detail: 'in Zen mode: the line you type on stays in the middle', run: () => writing.setTypewriter(!writing.zenExtras().type) },
       { id: 'editor-zen', label: `Editor: ${S.zen ? 'Leave' : 'Enter'} zen mode`, hint: 'Ctrl+Shift+Enter', run: () => setZen(!S.zen) },
       { id: 'sync-now', label: 'Sync: Sync now', run: () => runSync({ manual: true }) },
       ...(S.config?.accounts || []).filter((a) => a.id).map((a) => ({ id: 'sync-log-' + a.id, label: `Sync: History of ${a.name}…`, run: () => openSyncLog(a.id, a.name) })),
