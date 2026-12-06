@@ -36,6 +36,8 @@ tags it, which publishes `:latest` and the version tags.
 - **Board Add box lets go on a tap outside it.** On phones (iOS above all) a tap on the board kept the focus and the keyboard in the box. Now an empty box closes; one with text keeps it, keyboard down.
 - **Settings' Save bar sits flush at the bottom.** It stopped 18 px above it, so fields scrolling past showed underneath, as if the bar floated over them.
 - **Calendar and Habits tooltips** no longer say "(click again to close)".
+- **New note and New folder follow the pointer in the file tree.** Over a folder, or a note inside one, the two buttons sit on that folder's row and create inside it; over a note at the top of the vault they stay on the Vault row as before. With a finger (no hover) the Vault row's buttons and each folder's ⋯ menu (New note here, New folder here) do it.
+- **A repository map** with a diagram, in docs/REPO_MAP.md (linked from the README).
 
 ### Speed
 - **The app's files go out compressed** (Brotli or gzip, whichever the browser takes): a first start or the first after an update downloads about 280 KB instead of 920 KB, about 0.4 s faster on a phone. Only the app's own files: API answers stay uncompressed, since compressing private data next to text others can influence can leak it.
@@ -54,7 +56,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
 
 ### Editor
-- **Start page** (Settings → Editor → Start on): the note open last (as before, the default), nothing, a chosen note, the Calendar or Habits. Saved with your account; a chosen note that's renamed or moved stays chosen, and one that's gone falls back to the note open last.
+- **Start page** (Settings → Editor → Start on this device): the note open last (as before, the default), nothing, a chosen note, the Calendar or Habits. Each device has its own choice, so a phone can start on Habits and the computer on a note (saved on the server per browser; a device that hasn't picked uses the first, shared choice). A chosen note that's renamed or moved stays chosen, and one that's gone falls back to the note open last.
 - **Save shows where you type.** In Preview a tick or a new task saves at once, so the Save button only shows in Source and Split view (and in Preview only while typed changes are still waiting to go out).
 - **No task counts on notes without tasks.** The bar under the note showed "0 to do · 0 in progress" on every note; it now shows the task states only on notes that have checklist items.
 

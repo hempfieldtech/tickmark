@@ -186,6 +186,10 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width
 .t-row .chev { width: 14px; height: 14px; color: var(--muted); transition: transform .12s; }
 .t-row.open .chev { transform: rotate(90deg); }
 .t-row .t-more { opacity: 0; width: 24px; height: 24px; }
+.t-new-tools { display: flex; flex: none; }
+.t-new-tools .icon-btn { width: 24px; height: 24px; }
+.t-new-tools .icon-btn svg { width: 15px; height: 15px; }
+.tree-pane.folder-tools #btn-new, .tree-pane.folder-tools #btn-new-folder { visibility: hidden; }
 .t-row:hover .t-more, .t-row.active .t-more { opacity: 1; }
 .t-row.drop { outline: 2px dashed var(--accent); }
 .t-children { margin-left: 12px; border-left: 1px solid var(--line); padding-left: 2px; }

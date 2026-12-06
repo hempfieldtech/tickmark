@@ -1107,6 +1107,34 @@ test('start page: saved as a pref, checked, and follows its note when renamed', 
   } finally { await srv.stop(); }
 });
 
+test('start page per device: homes keyed by device id, checked, capped, and follow renames', async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const c = client(srv.base);
+  try {
+    let r = await c.call('PUT', '/api/config', { prefs: { homes: { phone1234: 'habits', desk5678: 'note:Work/Plan.md' } } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.prefs.homes, { phone1234: 'habits', desk5678: 'note:Work/Plan.md' });
+    r = await c.call('PUT', '/api/config', { prefs: { homes: { phone1234: 'calendar' } } });
+    assert.deepEqual(r.data.prefs.homes, { desk5678: 'note:Work/Plan.md', phone1234: 'calendar' }, 'merged per device');
+    r = await c.call('PUT', '/api/config', { prefs: { homes: { phone1234: null } } });
+    assert.deepEqual(r.data.prefs.homes, { desk5678: 'note:Work/Plan.md' }, 'null forgets a device');
+    for (const homes of [{ 'Bad Id!': 'last' }, { short: 'last' }, { okdevice1: 'somewhere' }, { okdevice1: 'note:../x.md' }, ['x']]) {
+      assert.equal((await c.call('PUT', '/api/config', { prefs: { homes } })).status, 400, JSON.stringify(homes));
+    }
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`device${String(i).padStart(3, '0')}`, 'last']));
+    r = await c.call('PUT', '/api/config', { prefs: { homes: many } });
+    assert.equal(Object.keys(r.data.prefs.homes).length, 30, 'only the newest 30 devices kept');
+    assert.ok(r.data.prefs.homes.device039 && !r.data.prefs.homes.desk5678);
+    await c.call('PUT', '/api/config', { prefs: { homes: { desk5678: 'note:Work/Plan.md', phone1234: 'note:Other.md' } } });
+    await c.call('POST', '/api/file', { path: 'Work/Plan.md', content: '# Plan\n' });
+    await c.call('POST', '/api/rename', { from: 'Work', to: 'Jobs' });
+    const homes = (await c.call('GET', '/api/config')).data.prefs.homes;
+    assert.equal(homes.desk5678, 'note:Jobs/Plan.md', 'the device whose note moved follows it');
+    assert.equal(homes.phone1234, 'note:Other.md', 'other devices are left alone');
+  } finally { await srv.stop(); }
+});
+
 test('demo mode: a private sandbox per visitor, CalDAV and server settings off', async () => {
   const dir = tmp();
   const seed = path.join(dir, 'seed');
