@@ -8,6 +8,7 @@ import { cleanHtml, OWN } from './shared/html.js';
 import { lineCol, cursorsHTML } from './shared/caret.js';
 import { staticBoardHTML, sectionRange } from './shared/kanban.js';
 import { splitItemNotes } from './shared/item-notes.js';
+import { drawFootnotes, footnoteClick, writingExtensions } from './shared/writing-md.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (s) => document.querySelector(s);
@@ -56,6 +57,7 @@ marked.use({
     },
   },
   extensions: [
+    ...writingExtensions, // footnotes and callouts
     {
       name: 'wikilink', level: 'inline',
       start(src) { const i = src.search(/!?\[\[/); return i < 0 ? undefined : i; },
@@ -145,6 +147,7 @@ function render(content, name) {
     host.insertBefore(cb, host.firstChild);
   });
   splitItemNotes($('#doc'));
+  drawFootnotes($('#doc'));
   const lines = checkboxLines(content);
   $('#doc').querySelectorAll('input.pub-cb').forEach((cb, i) => {
     cb.dataset.line = lines[i] ?? '';
@@ -258,6 +261,7 @@ addEventListener('pagehide', () => {
     { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, baseContent: doc.base }) });
 });
 $('#doc').addEventListener('click', (e) => {
+  if (footnoteClick(e)) return;
   const cb = e.target.closest('input.pub-cb');
   if (!cb) return;
   e.preventDefault();

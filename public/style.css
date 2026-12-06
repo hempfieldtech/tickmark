@@ -364,6 +364,28 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .hl-add { color: var(--hl-str); background: color-mix(in srgb, var(--hl-str) 12%, transparent); display: inline-block; min-width: 100%; }
 .hl-del { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); display: inline-block; min-width: 100%; }
 .md blockquote { margin: 1em 0; padding: 2px 16px; border-left: 3px solid var(--line); color: var(--muted); }
+/* Callouts: a quote starting with [!note], [!tip], [!warning]… (shared/writing-md.js), in theme colours. */
+.callout { --c: var(--hl-fn); margin: 1em 0; padding: 8px 14px; border-left: 4px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 9%, var(--surface)); color: var(--text); }
+.callout[data-callout="tip"] { --c: var(--hl-str); }
+.callout[data-callout="question"], .callout[data-callout="warning"] { --c: var(--warn); }
+.callout[data-callout="danger"] { --c: var(--danger); }
+.callout[data-callout="example"], .callout[data-callout="important"] { --c: var(--hl-type); }
+.callout[data-callout="quote"] { --c: var(--muted); }
+.callout-title { font-weight: 600; color: var(--c); display: flex; gap: 6px; align-items: baseline; }
+summary.callout-title { cursor: pointer; list-style: none; }
+summary.callout-title::-webkit-details-marker { display: none; }
+summary.callout-title::after { content: "›"; margin-left: auto; transition: transform .15s; }
+details.callout[open] > summary.callout-title::after { transform: rotate(90deg); }
+.callout-icon { width: 1.2em; text-align: center; flex: none; }
+.callout-body { margin-top: 4px; }
+.callout-body > :first-child { margin-top: 0; } .callout-body > :last-child { margin-bottom: 2px; }
+/* Footnotes: numbers in the text, the notes gathered at the end. */
+sup.fn-ref { line-height: 0; font-size: .75em; }
+sup.fn-ref a, a.fn-back { color: var(--accent); text-decoration: none; padding: 0 1px; }
+section.footnotes { margin-top: 2.5em; padding-top: .6em; border-top: 1px solid var(--line); font-size: .9em; color: var(--muted); }
+section.footnotes ol { padding-left: 1.6em; }
+.fn-flash { animation: fn-flash 1.2s ease-out; }
+@keyframes fn-flash { from { background: var(--mark); } to { background: transparent; } }
 .md table { border-collapse: collapse; display: block; overflow: auto; }
 .md th, .md td { border: 1px solid var(--line); padding: 5px 10px; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
@@ -1439,3 +1461,23 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
   min-height: 4.5em; max-height: 40vh; overflow: auto; cursor: text; line-height: 1.5; }
 .md-desc:hover { border-color: var(--accent); }
 .md-desc > :last-child { margin-bottom: 0; }
+
+/* ---------- printing a note (⋯ → Print or save as PDF, or the browser's own print) ----------
+   public/export.js puts body.printing on while a note prints: only the note, on white, page breaks
+   before top headings, links' addresses written after them. */
+@media print {
+  body.printing { --bg: #fff; --surface: #fff; --panel: #fff; --text: #111; --muted: #555; --line: #ccc; --code-bg: #f2f2f2; --accent: #1d5e51; --accent-soft: #e4f1ed; background: #fff; color: #111; height: auto; }
+  body.printing #app { display: block; height: auto; }
+  body.printing #sidebar, body.printing #topbar, body.printing #editor, body.printing #gutter, body.printing #cursors,
+  body.printing #conflict-bar, body.printing #word-count, body.printing #props, body.printing #backlinks, body.printing #empty,
+  body.printing .cal-view, body.printing dialog, body.printing .toast, body.printing #toast, body.printing .menu,
+  body.printing .filter-banner, body.printing .sync-mark, body.printing .fold, body.printing .conflict-banner, body.printing .frontmatter { display: none !important; }
+  body.printing #main, body.printing #workspace { display: block; height: auto; overflow: visible; }
+  body.printing #app #preview-wrap { display: block !important; height: auto; overflow: visible; padding: 0; background: #fff; }
+  body.printing #preview { max-width: none; margin: 0; padding: 0; font-size: 12pt; }
+  body.printing #preview > h1:not(:first-child) { break-before: page; }
+  body.printing #preview h1, body.printing #preview h2, body.printing #preview h3 { break-after: avoid; }
+  body.printing #preview pre, body.printing #preview .callout, body.printing #preview table, body.printing #preview img { break-inside: avoid; }
+  body.printing #preview a[href^="http"]::after, body.printing #preview a[href^="mailto:"]::after { content: " (" attr(href) ")"; font-size: .85em; color: #555; word-break: break-all; }
+  body.printing #preview .callout, body.printing #preview .task-cb, body.printing #preview code, body.printing #preview pre { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

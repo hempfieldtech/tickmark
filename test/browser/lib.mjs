@@ -34,7 +34,7 @@ export async function waitFor(fn, ms = 15000) {
 const freePort = () => new Promise((res) => { import('node:net').then(({ createServer }) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); }); });
 
 /** A throwaway Tickmark server (single user, no sign-in) with its own vault and data in a temp dir. */
-export async function startServer({ notes = {}, config = null } = {}) {
+export async function startServer({ notes = {}, config = null, env = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tickmark-browser-'));
   const vault = path.join(dir, 'vault'), data = path.join(dir, 'data');
   fs.mkdirSync(vault, { recursive: true }); fs.mkdirSync(data, { recursive: true });
@@ -46,7 +46,7 @@ export async function startServer({ notes = {}, config = null } = {}) {
   const url = `http://127.0.0.1:${port}`;
   const launch = async () => {
     proc = spawn(process.execPath, ['server/index.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1' } });
+      env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1', ...env } });
     proc.stdout.on('data', (d) => (log += d)); proc.stderr.on('data', (d) => (log += d));
     await waitFor(async () => (await fetch(url + '/api/version')).ok);
   };
