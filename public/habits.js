@@ -9,7 +9,7 @@
 //
 // app.js calls initHabits() once with what it needs (the `ctx` names below) and gets back openHabits.
 
-import { habitStats, addDays, goalToken, GOAL_METRICS, isFlexible } from './shared/habits.js';
+import { habitStats, addDays, goalToken, GOAL_METRICS, isFlexible, editHabitLine } from './shared/habits.js';
 import { changeItem, notesLines } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 
@@ -313,6 +313,7 @@ export function initHabits(ctx) {
       showMenu(more, [
         { label: 'Open in its note', run: () => open(h.path, { line: h.line }) },
         ...(h.hidden ? [] : [{ label: 'Skip this one', run: () => skip(h) }]),
+        ...(h.goal ? [{ label: 'Edit goal…', run: () => openEditGoal(h) }] : []),
         h.hidden
           ? { label: 'Show in Habits', run: () => hide(h, false) }
           : { label: 'Hide from Habits', run: () => hide(h, true) },
@@ -378,14 +379,19 @@ export function initHabits(ctx) {
     const rule = newRule(), hint = $('#hb-new-hint');
     const typed = $('#hb-new-repeat').value !== 'custom' || !!$('#hb-new-rule').value.trim();
     hint.classList.toggle('err', rule === false && typed);
-    hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#hb-new-date').value ? '' : ' (with no first date, the first one is due when you finish it)'}`
+    hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#hb-new-date').value || editing ? '' : ' (with no first date, the first one is due when you finish it)'}`
       : typed ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day' : '';
     const acct = !goal && syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
     $('#hb-new-note-row').hidden = !!acct;
     $('#hb-new-where').textContent = acct ? `Goes in ${basename(acct.inboxFile || 'Inbox.md').replace(/\.md$/i, '')}, the note set for ${acct.name} in Settings, CalDAV accounts, and syncs as #${acct.itemTags[0]}.` : '';
     $('#hb-new-name-row').hidden = !!acct || $('#hb-new-note').value !== NEW_NOTE;
   }
+  let editing = null; // the habit Edit goal… opened the dialog for (null: New habit)
   function openNewHabit() {
+    editing = null;
+    delete $('#dlg-habit-new').dataset.edit;
+    $('#hb-new-h').textContent = 'New habit';
+    $('#hb-new-ok').textContent = 'Add habit';
     $('#hb-new-form').reset();
     $('#hb-new-date').value = ymdLocal(new Date());
     $('#hb-new-desc').mdReset?.();
@@ -405,6 +411,60 @@ export function initHabits(ctx) {
     $('#dlg-habit-new').showModal();
     $('#hb-new-name').focus();
   }
+  /** Edit goal…: the same dialog, filled in from a goal habit, saving name, goal and rule in place. */
+  function openEditGoal(h) {
+    openNewHabit();
+    editing = h;
+    const dlg = $('#dlg-habit-new');
+    dlg.dataset.edit = '1';
+    $('#hb-new-h').textContent = 'Edit goal';
+    $('#hb-new-ok').textContent = 'Save';
+    setKind('goal');
+    $('#hb-new-name').value = h.title;
+    $('#hb-goal-metric').value = h.goal.metric;
+    $('#hb-goal-n').value = String(h.goal.goal);
+    $('#hb-goal-where').value = h.goal.scope.length ? 'some' : 'all';
+    // Tick what it counts now; a name the list doesn't have (a folder not made yet) is kept as an extra box.
+    const pick = $('#hb-goal-pick');
+    for (const sc of h.goal.scope) {
+      const want = sc.toLowerCase();
+      const box = [...pick.querySelectorAll('input')].find((i) => { const v = i.value.toLowerCase(); return v === want || v === `${want}.md`; });
+      if (box) box.checked = true;
+      else pick.insertAdjacentHTML('afterbegin', `<label class="check"><input type="checkbox" value="${esc(sc)}" checked> <span>${esc(sc)}</span></label>`);
+    }
+    const words = describeRecurrence(h.rule);
+    const opt = [...$('#hb-new-repeat').options].find((o) => o.value === words);
+    $('#hb-new-repeat').value = opt ? words : 'custom';
+    $('#hb-new-rule').value = opt ? '' : words;
+    $('#hb-new-date').value = h.due ? h.due.slice(0, 10) : '';
+    renderNewHabit();
+  }
+  async function saveGoalEdit(h, { title, goal, rule }) {
+    const msg = $('#hb-new-msg');
+    let line = null, err = null;
+    msg.textContent = '';
+    $('#hb-new-ok').disabled = true;
+    try {
+      await editBoard(h.path, (text) => {
+        const lines = text.split('\n');
+        const at = lines[h.line] === h.raw ? h.line : lines.indexOf(h.raw);
+        if (at < 0) { err = 'That habit changed in its note meanwhile: close this and try again'; return text; }
+        const r = editHabitLine(lines[at], { title, goal, rule });
+        if (r.error) { err = r.error; return text; }
+        lines[at] = line = r.line;
+        return lines.join('\n');
+      });
+      if (err) { msg.textContent = err; return; }
+      await load();
+      // A habit without a ^id is known by its note and name: a new name or goal is a new key, so its
+      // days and streak move over to it.
+      const now = hb.list.find((x) => x.path === h.path && x.raw === line);
+      if (now && now.key !== h.key) { await api('POST', '/api/habits/rekey', { from: h.key, to: now.key }); await load(); }
+      $('#dlg-habit-new').close();
+      toast(`Saved “${title}”`);
+    } catch (e) { msg.textContent = e.message; }
+    finally { $('#hb-new-ok').disabled = false; }
+  }
   for (const id of ['#hb-new-repeat', '#hb-new-rule', '#hb-new-whendone', '#hb-new-date', '#hb-new-sync', '#hb-new-note', '#hb-goal-metric', '#hb-goal-n', '#hb-goal-where', '#hb-goal-pick']) $(id).addEventListener('input', renderNewHabit);
   $('#hb-goal-metric').addEventListener('input', () => { const n = $('#hb-goal-n'); if (['500', '3'].includes(n.value)) n.value = $('#hb-goal-metric').value === 'words' ? '500' : '3'; renderNewHabit(); });
   $('#habit-new').onclick = openNewHabit;
@@ -422,6 +482,7 @@ export function initHabits(ctx) {
     const rule = newRule();
     if (!rule) { msg.textContent = 'Say how often it repeats'; $('#hb-new-rule').focus(); return; }
     if (goal && isFlexible(rule)) { msg.textContent = 'A goal needs fixed days: leave out "when done"'; return; }
+    if (editing) { if (/(^|\s)#[\p{L}\p{N}_/-]/u.test(title)) { msg.textContent = 'Add tags in its note: the name here is only the name'; return; } return saveGoalEdit(editing, { title, goal, rule }); }
     if (time && !date) { msg.textContent = 'Pick a first day for that time, or clear the time'; return; }
     const acct = !goal && syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
     let note;

@@ -673,6 +673,17 @@ const routes = {
     ws.index.habitHide(habitKeyOf(ws, body), body.hidden === true);
     return { ok: true };
   },
+  // Edit goal… renamed a habit without a ^id, so its key changed: carry its log over to the new key.
+  // `to` must be a habit now and `from` must not be one any more (two live habits never merge); this
+  // only moves rows that are already there, so it can't grow the log.
+  'POST /api/habits/rekey': ({ ws }, q, body) => {
+    needFeature(ws, 'habits');
+    const to = habitKeyOf(ws, { key: body.to }), from = String(body.from || '');
+    if (!from || from.length > 2000 || from === to) throw Object.assign(new Error('Which habit?'), { status: 400 });
+    if (ws.index.habits().some((h) => h.key === from)) throw Object.assign(new Error('That habit is still in its note'), { status: 409 });
+    ws.index.habitRekey(from, to);
+    return { ok: true };
+  },
   // ---- the README, for Help
   'GET /api/readme': () => {
     try { return { markdown: fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8') }; } catch { return { markdown: null }; }

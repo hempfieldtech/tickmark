@@ -614,7 +614,7 @@
         <datalist id="cal-notes"></datalist>
         <label class="task-only">Sync with <select id="cal-new-sync"></select></label>
         <label class="ev-only">Calendar <select id="cal-new-cal"></select></label>
-        <label class="ev-only">Description <span class="note">(optional)</span> <textarea id="cal-new-desc" rows="3" spellcheck="true"></textarea></label>
+        <label class="ev-only"><span>Description <span class="note">(optional)</span></span> <textarea id="cal-new-desc" rows="3" spellcheck="true"></textarea></label>
         <p class="note err" id="cal-new-msg"></p>
       </div>
       <footer class="props-foot">
@@ -629,7 +629,7 @@
     <form method="dialog" id="hb-new-form">
       <header class="set-head">
         <h3 id="hb-new-h">New habit</h3>
-        <div class="seg" id="hb-new-kind" role="radiogroup" aria-label="What kind of habit"><button type="button" role="radio" data-k="tick" title="A repeating task you tick yourself">Tick</button><button type="button" role="radio" data-k="goal" title="Ticked for you when a measure from your notes reaches a goal">Goal</button></div>
+        <div class="seg new-only" id="hb-new-kind" role="radiogroup" aria-label="What kind of habit"><button type="button" role="radio" data-k="tick" title="A repeating task you tick yourself">Tick</button><button type="button" role="radio" data-k="goal" title="Ticked for you when a measure from your notes reaches a goal">Goal</button></div>
         <button type="button" class="icon-btn" data-close aria-label="Close" title="Close">
           <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
@@ -651,21 +651,21 @@
             <option value="every month">Every month</option>
             <option value="custom">Custom…</option>
           </select></label>
-          <label>Priority <select id="hb-new-prio">
+          <label class="new-only">Priority <select id="hb-new-prio">
             <option value="">None</option><option value="🔺">Highest</option><option value="⏫">High</option><option value="🔼">Medium</option><option value="🔽">Low</option><option value="⏬">Lowest</option>
           </select></label>
         </div>
         <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every week on monday, friday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
         <label class="check tick-only"><input type="checkbox" id="hb-new-whendone"> Count from when it's done</label>
-        <div class="row">
+        <div class="row new-only">
           <label>First due <input id="hb-new-date" type="date"></label>
           <label><span>Time <span class="note">(optional)</span></span> <input id="hb-new-time" type="time"></label>
         </div>
         <p class="note" id="hb-new-hint"></p>
-        <label>Description <span class="note">(optional)</span> <textarea id="hb-new-desc" rows="3" spellcheck="true"></textarea></label>
-        <label id="hb-new-sync-row" class="tick-only">Sync with <select id="hb-new-sync"></select></label>
-        <p class="note tick-only" id="hb-new-where"></p>
-        <div class="row" id="hb-new-note-row">
+        <label class="new-only"><span>Description <span class="note">(optional)</span></span> <textarea id="hb-new-desc" rows="3" spellcheck="true"></textarea></label>
+        <label id="hb-new-sync-row" class="tick-only new-only">Sync with <select id="hb-new-sync"></select></label>
+        <p class="note tick-only new-only" id="hb-new-where"></p>
+        <div class="row new-only" id="hb-new-note-row">
           <label>Save in <select id="hb-new-note"></select></label>
           <label id="hb-new-name-row" hidden>New note's name <input id="hb-new-notename" autocomplete="off" spellcheck="false" placeholder="Habits"></label>
         </div>

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseTasks, localDate } from '../public/shared/tasks.js';
-import { detectCompletions, habitKey, parseGoal, stripGoal, inScope } from '../public/shared/habits.js';
+import { detectCompletions, habitKey, habitTitle, parseGoal, inScope } from '../public/shared/habits.js';
 import { countWords } from '../public/shared/words.js';
 import { describeRecurrence } from '../public/shared/recur.js';
 import { sha } from './vault.js';
@@ -131,6 +131,21 @@ export class Index {
     this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(key, this.today());
     this.db.prepare('UPDATE habit_seen SET hidden = ? WHERE key = ?').run(hidden ? 1 : 0, key);
   }
+  /** A habit got a new key (its name or goal changed on a line without a ^id): move its log, its
+   *  start day and hidden state over, so its streak and days carry on. An entry the new key already
+   *  has for the same occurrence wins; the earlier start day wins. */
+  habitRekey(from, to) {
+    if (from === to) return;
+    this.db.prepare('UPDATE OR IGNORE habit_log SET key = ? WHERE key = ?').run(to, from);
+    this.db.prepare('DELETE FROM habit_log WHERE key = ?').run(from);
+    const get = this.db.prepare('SELECT first, hidden FROM habit_seen WHERE key = ?');
+    const a = get.get(from), b = get.get(to);
+    if (a) {
+      const first = b?.first && b.first < a.first ? b.first : a.first;
+      this.db.prepare('INSERT INTO habit_seen (key, first, hidden) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET first = excluded.first, hidden = excluded.hidden').run(to, first, a.hidden || 0);
+      this.db.prepare('DELETE FROM habit_seen WHERE key = ?').run(from);
+    }
+  }
   /** Every open repeating task with its completion log, for the tracker. */
   habits() {
     const rows = this.db.prepare("SELECT path, line, raw FROM tasks WHERE path NOT LIKE 'Templates/%' ORDER BY path COLLATE NOCASE, line").all();
@@ -146,7 +161,7 @@ export class Index {
       const s = seen.get(key);
       out.push({
         key, path: r.path, line: r.line, raw: r.raw,
-        title: stripGoal(t.title).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim(),
+        title: habitTitle(t.title),
         goal: parseGoal(t.title),
         rule: t.recur, repeats: describeRecurrence(t.recur), due: t.due, priority: t.priority,
         since: s?.first || null, hidden: !!s?.hidden, log: logStmt.all(key),

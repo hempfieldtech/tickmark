@@ -1571,6 +1571,21 @@ test('habits: checking a repeating task logs it, days can be ticked by hand, and
     assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, true);
     await c.call('POST', '/api/habits/hide', { key: h.key, hidden: false });
     assert.equal((await c.call('GET', '/api/habits')).data.habits[0].hidden, false);
+    // Renamed (Edit goal…, no ^id, so a new key): the log moves to the new key; never between two live habits.
+    const logged = (await c.call('GET', '/api/habits')).data.habits[0].log.length;
+    assert.equal((await c.call('POST', '/api/habits/rekey', { from: h.key, to: h.key })).status, 400);
+    await put(`# Daily\n- [ ] Stretch well 🔁 every day 📅 ${day(6)}\n- [ ] Once 📅 ${today}\n`);
+    let h2 = (await c.call('GET', '/api/habits')).data.habits[0];
+    assert.notEqual(h2.key, h.key);
+    assert.equal((await c.call('POST', '/api/habits/rekey', { from: h.key, to: 'made-up' })).status, 400);
+    assert.equal((await c.call('POST', '/api/habits/rekey', { from: h.key, to: h2.key })).status, 200);
+    h2 = (await c.call('GET', '/api/habits')).data.habits[0];
+    assert.equal(h2.log.length, logged, 'the log carried over');
+    assert.equal(h2.since, today);
+    await put(`# Daily\n- [ ] Stretch 🔁 every day 📅 ${day(6)}\n- [ ] Stretch well 🔁 every day 📅 ${day(6)}\n`);
+    assert.equal((await c.call('POST', '/api/habits/rekey', { from: h.key, to: h2.key })).status, 409, 'both still there');
+    await put(`# Daily\n- [ ] Stretch 🔁 every day 📅 ${day(6)}\n- [ ] Once 📅 ${today}\n`);
+    await c.call('POST', '/api/habits/rekey', { from: h2.key, to: h.key });
     // Templates aren't habits.
     await c.call('POST', '/api/file', { path: 'Templates/Routine.md', content: '- [ ] Floss 🔁 every day\n' });
     assert.equal((await c.call('GET', '/api/habits')).data.habits.length, 1);
