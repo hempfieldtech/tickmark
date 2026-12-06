@@ -28,6 +28,8 @@ import { initHelp } from './help.js';
 import { initAbout } from './about.js';
 import { initApiPanel } from './api-panel.js';
 import { initAttachments } from './attachments.js';
+import { initExport } from './export.js';
+import { drawFootnotes, footnoteClick, writingExtensions } from './shared/writing-md.js';
 import { initPalette } from './palette.js';
 import { initFileTree } from './file-tree.js';
 import { splitItemNotes } from './shared/item-notes.js';
@@ -335,6 +337,7 @@ marked.use({
     },
   },
   extensions: [
+    ...writingExtensions, // footnotes and callouts (shared/writing-md.js)
     {
       name: 'wikilink', level: 'inline',
       start(src) { const i = src.search(/!?\[\[/); return i < 0 ? undefined : i; },
@@ -407,6 +410,7 @@ function drawStates(root) {
     host.insertBefore(cb, host.firstChild);
   });
   splitItemNotes(root); // a task's notes go on their own lines under it
+  drawFootnotes(root); // numbered, and gathered at the end
 }
 
 /** Markdown to clean HTML for a container matching `scope`. */
@@ -1521,6 +1525,7 @@ el.preview.addEventListener('pointerdown', (e) => {
 el.preview.addEventListener('pointermove', (e) => { if (cbHold && Math.hypot(e.clientX - cbHold.x, e.clientY - cbHold.y) > 10) cbHoldEnd(); });
 for (const ev of ['pointerup', 'pointercancel', 'scroll']) el.preview.addEventListener(ev, cbHoldEnd, true);
 el.preview.addEventListener('click', (e) => {
+  if (footnoteClick(e)) return;
   const fold = e.target.closest('.fold');
   if (fold) { e.preventDefault(); toggleFold(fold.parentElement); return; }
   const cb = e.target.closest('input.task-cb');
@@ -2897,14 +2902,17 @@ const { loadApi } = initApiPanel({ $, api, confirmDlg, enc, esc, localDate, relT
 // public/attachments.js
 const { loadAttachments, openAttachments } = initAttachments({ $, api, ask, basename, confirmDlg, copyText, enc, esc,
   fmtSize, open, pickAttachment, relTime, S, showMenu, toast });
+// public/export.js
+const { exportAs, printNote } = initExport({ api, basename, cmp, drawStates, el, enc, esc, flushSave,
+  isTemplate: (...a) => isTemplate(...a), lex: (t) => marked.lexer(t), md, renderPreview, S, toast });
 // public/file-tree.js
 const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({
   $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline,
-  debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker: (...a) => expandTemplatePicker(...a),
+  debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker: (...a) => expandTemplatePicker(...a), exportAs,
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
   openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker,
-  openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, reloadIfClean, S, setBoardNote, showMenu,
+  openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu,
   sizeTitle, store, toast, updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
 // public/templates.js
 const { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars, renderTemplates, templateName, templates } = initTemplates({
@@ -2928,7 +2936,7 @@ const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trash
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

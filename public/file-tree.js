@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -129,6 +129,9 @@ export function initFileTree(ctx) {
     if (folder != null) {
       items.push({ label: 'New folder here', run: () => newFolder(folder) });
       items.push({ label: 'New note here', run: () => newNote(folder) });
+      // Its notes joined in name order, each from a new page: chapters into one document.
+      items.push({ label: 'Export as one HTML file', run: () => exportAs('html', folder) });
+      items.push({ label: 'Export as one Word document', run: () => exportAs('docx', folder) });
     }
     items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
     items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
@@ -425,7 +428,10 @@ export function initFileTree(ctx) {
       { label: 'Attachments…', run: () => openAttachments() },
       { label: 'Calendar…', feature: 'calendar', run: () => openCalendar({ note: S.path }) },
       { label: 'Deleted tasks…', run: () => openDeleted({ path: S.path }) },
+      { label: 'Export as HTML', run: () => exportAs('html') },
+      { label: 'Export as Word', run: () => exportAs('docx') },
       { label: 'History…', run: () => openHistory() },
+      { label: 'Print or save as PDF…', run: () => printNote() },
       { label: 'Properties…', run: () => openProps() },
       { label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
       isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },

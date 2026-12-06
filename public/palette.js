@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initPalette(ctx) {
-  const { $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
+  const { $, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
 
   // ---------------------------------------------------------------- quick switcher
   const sw = { dlg: $('#dlg-switcher'), input: $('#switcher-input'), list: $('#switcher-list'), items: [], sel: 0 };
@@ -82,6 +82,9 @@ export function initPalette(ctx) {
         { id: 'note-attach', label: 'Note: Attach file…', run: () => pickAttachment() },
         ...Object.entries(SORT_KEYS).map(([k, name]) => ({ id: 'note-sort-' + k, label: `Note: Sort tasks by ${name.toLowerCase()}`, run: () => sortNote([k]) })),
         { id: 'note-history', label: 'Note: History…', run: () => openHistory() },
+        { id: 'note-print', label: 'Note: Print or save as PDF…', run: () => printNote() },
+        { id: 'note-export-html', label: 'Note: Export as HTML', run: () => exportAs('html') },
+        { id: 'note-export-docx', label: 'Note: Export as Word', detail: '.docx', run: () => exportAs('docx') },
         isBoardNote(el.editor.value)
           ? { id: 'note-board', label: 'Note: Show as text', detail: 'instead of a board', run: () => setBoardNote(false) }
           : { id: 'note-board', label: 'Note: Show as board', detail: 'kanban view of its checklists', feature: 'kanban', run: () => setBoardNote(true) },

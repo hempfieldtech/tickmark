@@ -19,6 +19,12 @@ tags it, which publishes `:latest` and the version tags.
 - **The view dropdown stands on its own**, without the word "View" next to it.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
+### Writing
+- **Footnotes** (`text[^1]` and `[^1]: the note`): numbered in reading order in the preview, gathered at the end with a link back; in embeds and public links too.
+- **Callouts**: a quote starting with `[!note]`, `[!tip]`, `[!warning]`, `[!danger]` and the other Obsidian and GitHub types is a coloured box with an icon and title, in the theme's colours; `[!type]-` starts folded, `[!type]+` can fold.
+- **Print or save as PDF** (⋯ menu, palette, or the browser's own print with a note open): only the note, on white, a new page before each later top heading, links' addresses written out, folded callouts open.
+- **Export as HTML or Word** (⋯ menu, palette): a standalone page (no scripts can run in it) or a `.docx` with Word headings, lists, checklists, callouts, code, tables, links and real footnotes. A folder's menu exports all its notes as one document, in name order, each from a new page. All made in the browser: no new server endpoint.
+
 ### Embeds
 - **Embedded notes and boards follow their note.** When a note shown as an embed (text or `|kanban`) changed on the server, from a CalDAV sync, another device or another editor, the note holding it kept showing the old copy until it was reopened. It now redraws as soon as the change arrives (after a drag in progress finishes), and catches up after time in the background.
 
