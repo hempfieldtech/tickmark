@@ -12,7 +12,7 @@ import { installFolds } from './editor-folds.js';
 import { SYNC_ICON } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
-import { initHabits } from './habits.js';
+import { initHabits, scopePickHTML } from './habits.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
 import { needsTouchDrag, initTouchDrag } from './touch-drag.js';
@@ -2529,15 +2529,39 @@ function renderFeatures() {
   const needs = S.config?.featureNeeds || {};
   $('#features-list').innerHTML = FEATURE_INFO.map(([id, name, note]) =>
     `<label class="check${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
-    `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`).join('');
+    `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`
+    + (id === 'habits' ? habitScopeHTML() : '')).join('');
+}
+// Where Habits looks for repeating tasks: every note, or the notes and folders picked (config.habitScope).
+// Shown under the Habits switch while it's on. Goal habits count wherever they are.
+function habitScopeHTML() {
+  if (!feat('habits')) return '';
+  const scope = S.config?.habitScope || [];
+  return `<div class="feat-sub" id="habit-scope"><label>Look for habits in <select id="habit-scope-where">`
+    + `<option value="all"${scope.length ? '' : ' selected'}>All notes</option><option value="some"${scope.length ? ' selected' : ''}>Notes and folders I pick</option></select></label>`
+    + `<div class="hb-goal-pick" id="habit-scope-pick" role="group" aria-label="Notes and folders Habits looks in"${scope.length ? '' : ' hidden'}>${scopePickHTML({ files: S.files, folders: S.folders, isTemplate, esc, checked: scope })}</div>`
+    + `<p class="note">Repeating tasks elsewhere don't show in Habits. Goal habits always count, wherever they are.</p></div>`;
+}
+async function saveHabitScope() {
+  const some = $('#habit-scope-where').value === 'some';
+  $('#habit-scope-pick').hidden = !some;
+  const picked = some ? [...$('#habit-scope-pick').querySelectorAll('input:checked')].map((i) => i.value) : [];
+  if (some && !picked.length) return; // waiting for a pick; nothing changes until one is ticked
+  try {
+    S.config = await api('PUT', '/api/config', { habitScope: picked });
+    store.set('config', S.config);
+    loadHabits();
+  } catch (err) { toast(err.message); renderFeatures(); }
 }
 $('#features-list').addEventListener('change', async (e) => {
+  if (e.target.closest('#habit-scope')) return saveHabitScope();
   const f = e.target.dataset.feature;
   if (!f) return;
   try {
     S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
     store.set('config', S.config);
     applyFeatures();
+    if (f === 'habits') renderFeatures(); // shows or hides where Habits looks
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
 });

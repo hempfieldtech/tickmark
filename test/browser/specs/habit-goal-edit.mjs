@@ -42,7 +42,7 @@ export default async function () {
         if (v === 'today') { ok('today view: the goal habit (Coming up) has Edit goal…', (await menuOf('Write')).includes('Edit goal…')); await ev(`document.body.click()`); continue; }
         ok(`${v} view: the goal habit has Edit goal…`, (await menuOf('Write')).includes('Edit goal…'));
         await ev(`document.body.click()`); await sleep(100);
-        ok(`${v} view: a plain habit doesn't`, !(await menuOf('Stretch')).includes('Edit goal…'));
+        ok(`${v} view: a plain habit has Edit habit… instead`, (m => m.includes('Edit habit…') && !m.includes('Edit goal…'))(await menuOf('Stretch')));
         await ev(`document.body.click()`); await sleep(100);
       }
       const streak = () => ev(`${row('Write')}?.querySelector('.hb-streak b')?.textContent || ''`);
@@ -54,7 +54,8 @@ export default async function () {
       ok('the dialog opens as Edit goal', (await ev(`document.querySelector('#dlg-habit-new').open`)) && (await ev(`document.querySelector('#hb-new-h').textContent`)) === 'Edit goal');
       ok('its fields are filled in', (await ev(`[document.querySelector('#hb-new-name').value, document.querySelector('#hb-goal-n').value, document.querySelector('#hb-goal-metric').value, document.querySelector('#hb-goal-where').value, document.querySelector('#hb-new-repeat').value].join('|')`)) === 'Write|500|words|some|every day');
       ok('the folder it counts is ticked', await ev(`document.querySelector('#hb-goal-pick input[value="Writing/"]').checked`));
-      ok('no Tick/Goal switch, date, description or note picker', !(await shown('#hb-new-kind')) && !(await shown('#hb-new-date')) && !(await shown('#hb-new-desc')) && !(await shown('#hb-new-note')) && !(await shown('#hb-new-prio')));
+      ok('every New habit option is there too', (await shown('#hb-new-kind')) && (await shown('#hb-new-date')) && (await shown('#hb-new-time')) && (await shown('#hb-new-desc')) && (await shown('#hb-new-note')) && (await shown('#hb-new-prio')));
+      ok('filled in: due date, priority and its note', (await ev(`[document.querySelector('#hb-new-date').value, document.querySelector('#hb-new-prio').value, document.querySelector('#hb-new-note').value].join('|')`)) === `${day(1)}|⏫|Routine.md`);
       ok('the button says Save', (await ev(`document.querySelector('#hb-new-ok').textContent`)) === 'Save');
 
       // Change everything it offers: name, number, measure stays, add Journal, rule.

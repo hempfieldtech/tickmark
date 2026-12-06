@@ -190,3 +190,33 @@ test('goals: the server ticks a habit when the day\'s words reach it, and moves 
     assert.equal(ws.index.habits().find((h) => h.key === 'gt').log.length, 2, 'nothing more once both are done');
   } finally { ws.close(); }
 });
+
+test('where Habits looks: the scope setting filters tick habits, not goal habits', async () => {
+  const { cleanHabitScope } = await import('../server/config.js');
+  assert.deepEqual(cleanHabitScope(['Work/', '/Home.md', 'work/']), ['Work/', 'Home.md'], 'trimmed, deduplicated');
+  for (const bad of [['../x'], ['a//b'], [''], 'Work/']) assert.throws(() => cleanHabitScope(bad));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-scope-'));
+  const ix = new Index(path.join(dir, 'index.sqlite'));
+  ix.indexFile('Work/Plan.md', '- [ ] Standup 🔁 every weekday 📅 2026-12-07\n');
+  ix.indexFile('Home.md', '- [ ] Bins 🔁 every week 📅 2026-12-07\n- [ ] Write 🎯 5 words 🔁 every day 📅 2026-12-07\n');
+  const names = (scope) => ix.habits({ scope }).map((h) => h.title).sort().join(',');
+  assert.equal(names(null), 'Bins,Standup,Write');
+  assert.equal(names([]), 'Bins,Standup,Write');
+  assert.equal(names(['Work/']), 'Standup,Write');
+  assert.equal(names(['home']), 'Bins,Write', 'a note without .md');
+});
+
+test('where Habits looks follows renamed notes and folders', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-scope-mv-'));
+  fs.mkdirSync(path.join(dir, 'data')); fs.mkdirSync(path.join(dir, 'vault', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'vault', 'Work', 'Plan.md'), 'x\n');
+  fs.writeFileSync(path.join(dir, 'vault', 'Home.md'), 'y\n');
+  fs.writeFileSync(path.join(dir, 'data', 'config.json'), JSON.stringify({ features: { habits: true }, habitScope: ['Work/', 'Home', 'Other.md'] }));
+  const ws = new Workspace({ dataDir: path.join(dir, 'data'), vaultDir: path.join(dir, 'vault') });
+  try {
+    ws.rename('Work', 'Job');
+    assert.deepEqual(ws.config.get().habitScope, ['Job/', 'Home', 'Other.md']);
+    ws.rename('Home.md', 'House.md');
+    assert.deepEqual(ws.config.get().habitScope, ['Job/', 'House', 'Other.md']);
+  } finally { ws.close(); }
+});

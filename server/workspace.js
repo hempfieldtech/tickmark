@@ -269,6 +269,19 @@ export class Workspace {
     if (home?.startsWith('note:') && moved.has(home.slice(5))) {
       try { this.updateConfig({ prefs: { home: 'note:' + moved.get(home.slice(5)) } }); } catch (e) { console.warn("Couldn't move the start note:", e.message); }
     }
+    // So do the notes and folders Habits looks in (Settings → Features).
+    const scope = this.config.get().habitScope || [];
+    if (scope.length) {
+      const lc = (x) => x.toLowerCase(), f = from.replace(/\/$/, '') + '/', t = to.replace(/\/$/, '') + '/';
+      const next = scope.map((x) => {
+        const hit = [...moved].find(([old]) => lc(old) === lc(x) || lc(old) === lc(x) + '.md');
+        if (hit) return x.endsWith('.md') || !hit[1].endsWith('.md') ? hit[1] : hit[1].replace(/\.md$/i, '');
+        return x.endsWith('/') && lc(x).startsWith(lc(f)) ? t + x.slice(f.length) : x;
+      });
+      if (next.some((x, i) => x !== scope[i])) {
+        try { this.updateConfig({ habitScope: next }); } catch (e) { console.warn("Couldn't move Habits' notes:", e.message); }
+      }
+    }
     const after = before.map((p) => moved.get(p) || p);
     const updated = [];
     for (const src of linking) {

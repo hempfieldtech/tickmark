@@ -42,3 +42,18 @@ test('editHabitLine: refuses what it cannot do safely', () => {
 test('habitTitle drops the goal and tags', () => {
   assert.equal(habitTitle('Write #writing 🎯 500 words in Writing/'), 'Write');
 });
+
+test('editHabitLine: Edit habit… sets due, priority, account tag, and drops a goal', () => {
+  const l = '- [ ] Walk #home 🔁 every day 📅 2026-12-05 ^w1';
+  assert.equal(editHabitLine(l, { due: '2026-12-08 07:30' }).line, '- [ ] Walk #home 🔁 every day 📅 2026-12-08 07:30 ^w1');
+  assert.equal(editHabitLine(l, { due: null }).line, '- [ ] Walk #home 🔁 every day ^w1');
+  assert.equal(editHabitLine(l, { due: '2026-12-05' }).line, l, 'same date: untouched');
+  assert.equal(editHabitLine(l, { priority: '🔺' }).line, '- [ ] Walk #home 🔺 🔁 every day 📅 2026-12-05 ^w1');
+  assert.equal(editHabitLine('- [ ] Walk 🔺 🔁 every day', { priority: '🔺' }).line, '- [ ] Walk 🔺 🔁 every day', 'kept as typed');
+  assert.equal(editHabitLine('- [ ] Walk ⏫ 🔁 every day', { priority: '' }).line, '- [ ] Walk 🔁 every day');
+  assert.equal(editHabitLine(l, { tags: { remove: ['home'], add: 'task' } }).line, '- [ ] Walk #task 🔁 every day 📅 2026-12-05 ^w1');
+  assert.equal(editHabitLine('- [ ] Walk 🔁 every day', { tags: { add: 'task' } }).line, '- [ ] Walk #task 🔁 every day');
+  assert.equal(editHabitLine(LINE, { goal: null }).line, '- [ ] Write #writing ⏫ 🔁 every day 📅 2026-12-05 09:00 ^tabc123');
+  assert.equal(editHabitLine(LINE, { rule: parseRecurrence('every 2 days when done') }).line, LINE.replace('every day', 'every 2 days when done'));
+  assert.ok(editHabitLine(l, { due: 'soon' }).error);
+});

@@ -146,8 +146,10 @@ export class Index {
       this.db.prepare('DELETE FROM habit_seen WHERE key = ?').run(from);
     }
   }
-  /** Every open repeating task with its completion log, for the tracker. */
-  habits() {
+  /** Every open repeating task with its completion log, for the tracker. With `scope` (Settings →
+   *  Features: the notes and folders Habits looks in), only tick habits in it; goal habits count
+   *  wherever they are, since their own scope says what they measure. */
+  habits({ scope = null } = {}) {
     const rows = this.db.prepare("SELECT path, line, raw FROM tasks WHERE path NOT LIKE 'Templates/%' ORDER BY path COLLATE NOCASE, line").all();
     const seen = new Map(this.db.prepare('SELECT key, first, hidden FROM habit_seen').all().map((r) => [r.key, r]));
     const logStmt = this.db.prepare('SELECT occ, day, source FROM habit_log WHERE key = ? ORDER BY day');
@@ -157,6 +159,7 @@ export class Index {
       if (!t?.recur || t.done || t.status === 'cancelled') continue;
       const key = habitKey(t, r.path);
       if (keys.has(key)) continue;
+      if (scope?.length && !inScope(scope, r.path) && !parseGoal(t.title)) continue;
       keys.add(key);
       const s = seen.get(key);
       out.push({
