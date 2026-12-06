@@ -7,7 +7,8 @@
 // a task app completes one. Every entry is { occ, day }: the occurrence it was for (the 📅 date it
 // had) and the day it was done.
 
-import { parseRRule, nextOccurrence } from './recur.js';
+import { parseRRule, nextOccurrence, describeRecurrence } from './recur.js';
+import { TASK_LINE, parseTaskBody, setBodyField } from './tasks.js';
 
 /** A task's identity in the log: its block id, or, for a task without one, its note and title. */
 export const habitKey = (task, path) => (task.blockId ? task.blockId : `${path}\u0000${task.title}`);
@@ -206,6 +207,41 @@ export function goalToken({ goal, metric, scope = [] }) {
   const unit = GOAL_METRICS[metric] ? (goal === 1 ? GOAL_METRICS[metric].one : GOAL_METRICS[metric].many) : metric;
   return `🎯 ${goal} ${unit}${scope.length ? ` in ${scope.join(', ')}` : ''}`;
 }
+/** A habit's name as Habits shows it: the item's title without its goal token and #tags. */
+export const habitTitle = (title) => stripGoal(title).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Edit a habit's line in place (Habits → Edit goal…): `title` (the name as habitTitle gives it), `goal`
+ * ({ goal, metric, scope }) and `rule` (an RRULE). Everything else on the line (tags, priority, date,
+ * the ^id, the order things were typed in) stays as it was; a field that didn't change isn't touched.
+ * Returns { line } or { error }.
+ */
+export function editHabitLine(line, { title, goal, rule } = {}) {
+  const m = String(line || '').match(TASK_LINE);
+  if (!m || m[4] == null) return { error: 'That line isn\'t a checklist item any more' };
+  let body = m[4];
+  const t = parseTaskBody(body);
+  if (title != null) {
+    const was = habitTitle(t.title), now = String(title).replace(/\s+/g, ' ').trim();
+    if (!now) return { error: 'Give it a name' };
+    if (now !== was) {
+      const at = was ? body.indexOf(was) : -1;
+      if (at < 0) return { error: 'Its name has tags in the middle: rename it in its note' };
+      body = body.slice(0, at) + now + body.slice(at + was.length);
+    }
+  }
+  if (goal) {
+    const tok = goalToken(goal);
+    if (GOAL.test(body)) body = body.replace(GOAL, (s) => (/^\s/.test(s) ? ' ' : '') + tok);
+    else {
+      const r = body.search(/\s🔁/u);
+      body = r >= 0 ? `${body.slice(0, r)} ${tok}${body.slice(r)}` : `${body} ${tok}`;
+    }
+  }
+  if (rule && describeRecurrence(rule) !== describeRecurrence(parseTaskBody(body).recur || '')) body = setBodyField(body, 'recur', `🔁 ${describeRecurrence(rule)}`);
+  return { line: `${m[1]}${m[2]} [${m[3]}] ${body}` };
+}
+
 /** Does a note's path fall in a goal's scope? An empty scope is every note (but never Templates/). */
 export function inScope(scope, path) {
   const p = String(path).toLowerCase();
