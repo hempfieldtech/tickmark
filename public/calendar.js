@@ -505,5 +505,17 @@ export function initCalendar(ctx) {
   setTimeout(refreshCalCount, 3000);
   setInterval(refreshCalCount, 5 * 60000);
 
-  return { openCalendar, loadEvents };
+  // Follow changes made elsewhere (a sync, another device or tab) while the Calendar is open: one reload
+  // per burst of notices, never during a drag, and a redraw only when its tasks differ.
+  let followTimer = null;
+  function followCalendar() {
+    if (S.mode !== 'calendar') return;
+    clearTimeout(followTimer);
+    followTimer = setTimeout(() => {
+      if (S.mode !== 'calendar') return;
+      if (cal.drag || calView.querySelector('.dragging')) return followCalendar();
+      loadCalendar({ events: false, ifChanged: true });
+    }, 400);
+  }
+  return { openCalendar, loadEvents, followCalendar };
 }

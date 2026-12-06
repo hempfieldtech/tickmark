@@ -57,6 +57,12 @@ tags it, which publishes `:latest` and the version tags.
 - **New notes open at once.** New note (and a link to a note that doesn't exist yet) opens the empty note straight away and makes the file behind it, instead of three round trips first. What you type meanwhile is saved once the file exists; if the name turns out to be taken, the existing note opens.
 - **Search shows matching note names as you type.** Notes whose name matches show at once; matches inside notes join them when the server answers.
 - **No re-download of your own changes.** Each tab tells the server who it is, and the change notices of its own saves say so, so the tab that saved no longer downloads the note list and the embed it just changed (one or two requests fewer per change, one redraw fewer after a tick in an embed). Other tabs and devices update as before.
+- **Notes opened recently open from memory.** The app keeps the last 20 notes it showed and draws one at once when you open it again, then checks with the server and redraws only if it changed. With 100 ms of network delay a note opens in about 15 ms instead of 130 ms.
+- **A save elsewhere no longer rebuilds the note list.** The server sends its note list notice only when a note is added, renamed, moved or removed; a changed note's own notice carries its new modified time. Before, every save anywhere (a sync, another device) made every open app download the list, the trash count and the shared links and rebuild the sidebar.
+- **Embeds keep showing while they update.** When an embedded note changes, its new copy is downloaded first and swapped in in one step, once per change; the embed used to go empty for a moment (the text below jumped) and download twice.
+- **Coming back to the app downloads only what changed.** After time in the background, offline or a dropped connection, one small request (`POST /api/versions`) says which of the open note, its embeds and the note list changed; only those are downloaded and redrawn (it was 6 requests and a rebuilt sidebar even when nothing changed).
+- **The Calendar follows changes made elsewhere** (a sync, another device): it reloads its tasks after a burst of change notices, waits while you drag, and redraws only if they differ.
+- **Habits downloads once after Done or Skip**, ignoring the notice from its own save.
 
 ### Calendar
 - **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.

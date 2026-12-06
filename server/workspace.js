@@ -48,11 +48,18 @@ export class Workspace {
         this.history.changed();
         // `by`: the app tab that made this change (see writing()), so it can skip downloading its own change.
         const by = this.writer ? { by: this.writer } : {};
+        // The note list only changes when a note is added (or renamed, moved, deleted: those come without
+        // content); a changed note's notice carries its new modified time instead, so apps don't download
+        // and rebuild the whole list for every save.
         if (rel && content != null) {
-          if (this.index.indexFile(rel, content, { fresh: true })) this.broadcast('file', { path: rel, hash: this.hashOf(rel), ...by });
+          const isNew = !this.hashOf(rel);
+          if (this.index.indexFile(rel, content, { fresh: true })) this.broadcast('file', { path: rel, hash: this.hashOf(rel), ...this.statOf(rel), ...by });
           this.scheduleGoals();
-        } else this.scheduleScan();
-        this.broadcast('tree', by);
+          if (isNew) this.broadcast('tree', by);
+        } else {
+          this.scheduleScan();
+          this.broadcast('tree', by);
+        }
       },
     });
 
@@ -173,6 +180,9 @@ export class Workspace {
     return changed;
   }
 
+  /** A note's modified time and size on disk (for change notices), or nothing if it's gone. */
+  statOf(rel) { try { const st = fs.statSync(this.vault.resolve(rel)); return { mtime: st.mtimeMs, size: st.size }; } catch { return {}; } }
+
   hashOf(rel) { return this.index.db.prepare('SELECT hash FROM files WHERE path=?').get(rel)?.hash; }
 
   broadcast(event, data) {
@@ -217,10 +227,11 @@ export class Workspace {
   scheduleScan() {
     clearTimeout(this.scanTimer);
     this.scanTimer = setTimeout(() => {
+      const before = new Set(this.index.db.prepare('SELECT path FROM files').all().map((r) => r.path));
       const { changed, removed } = this.index.scan(this.vault);
-      for (const p of changed) this.broadcast('file', { path: p, hash: this.hashOf(p) });
+      for (const p of changed) this.broadcast('file', { path: p, hash: this.hashOf(p), ...this.statOf(p) });
       if (changed.length || removed.length) {
-        this.broadcast('tree', {});
+        if (removed.length || changed.some((p) => !before.has(p))) this.broadcast('tree', {});
         this.history.changed();
         // In-app saves are indexed as they're written, so anything the scan finds was changed outside
         // Tickmark (another editor, a file sync tool): sync it too, rather than waiting for the next save.
