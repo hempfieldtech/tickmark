@@ -1083,6 +1083,30 @@ test('theme and editor preferences are saved with the user\'s settings', async (
   } finally { await srv.stop(); }
 });
 
+test('start page: saved as a pref, checked, and follows its note when renamed', async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const c = client(srv.base);
+  try {
+    for (const home of ['none', 'calendar', 'habits', 'last', 'note:Work/Plan.md']) {
+      const r = await c.call('PUT', '/api/config', { prefs: { home } });
+      assert.equal(r.status, 200, home);
+      assert.equal(r.data.prefs.home, home);
+    }
+    for (const home of ['somewhere', 'note:', 'note:../x.md', 'note:a//b.md', 'note:a\nb.md']) {
+      assert.equal((await c.call('PUT', '/api/config', { prefs: { home } })).status, 400, home);
+    }
+    await c.call('POST', '/api/file', { path: 'Work/Plan.md', content: '# Plan\n' });
+    await c.call('POST', '/api/rename', { from: 'Work', to: 'Jobs' });
+    assert.equal((await c.call('GET', '/api/config')).data.prefs.home, 'note:Jobs/Plan.md', 'folder move');
+    await c.call('POST', '/api/rename', { from: 'Jobs/Plan.md', to: 'Plan 2027.md' });
+    assert.equal((await c.call('GET', '/api/config')).data.prefs.home, 'note:Plan 2027.md', 'note rename');
+    await c.call('POST', '/api/file', { path: 'Other.md', content: 'x\n' });
+    await c.call('POST', '/api/rename', { from: 'Other.md', to: 'Else.md' });
+    assert.equal((await c.call('GET', '/api/config')).data.prefs.home, 'note:Plan 2027.md', 'other renames leave it');
+  } finally { await srv.stop(); }
+});
+
 test('demo mode: a private sandbox per visitor, CalDAV and server settings off', async () => {
   const dir = tmp();
   const seed = path.join(dir, 'seed');

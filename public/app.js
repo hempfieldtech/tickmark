@@ -2095,6 +2095,64 @@ async function loadBacklinks() {
 el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[data-path]'); if (a) { e.preventDefault(); open(a.dataset.path); } });
 
 addEventListener('popstate', () => routeFromHash());
+// ---- where the app starts (Settings → Editor → Start on): the note open last (default), nothing,
+// one chosen note, the Calendar or Habits. An address with a note or view in it still wins.
+const homePref = () => S.config?.prefs?.home || 'last';
+function openHome() {
+  const h = homePref();
+  if (h === 'calendar' && feat('calendar')) return openCalendar({ push: false });
+  if (h === 'habits' && feat('habits')) return openHabits({ push: false });
+  if (h === 'none') return;
+  const has = (p) => p && S.files.some((f) => f.path === p);
+  if (h.startsWith('note:') && has(h.slice(5))) return open(h.slice(5), { push: false });
+  const last = store.get('last'); // also when the chosen note or add-on is gone
+  if (has(last)) open(last, { push: false });
+}
+/** The note a typed name or path means: exact path, then path without .md, then a unique name. */
+function noteByName(s) {
+  const t = s.trim().replace(/\.md$/i, '').toLowerCase();
+  if (!t) return null;
+  const hit = S.files.find((f) => f.path.replace(/\.md$/i, '').toLowerCase() === t);
+  if (hit) return hit.path;
+  const named = S.files.filter((f) => basename(f.path).toLowerCase() === t);
+  return named.length === 1 ? named[0].path : null;
+}
+function renderHome() {
+  const h = homePref(), pick = $('#opt-home');
+  pick.querySelector('[value="calendar"]').hidden = !feat('calendar');
+  pick.querySelector('[value="habits"]').hidden = !feat('habits');
+  pick.value = h.startsWith('note:') ? 'note' : (pick.querySelector(`[value="${h}"]:not([hidden])`) ? h : 'last');
+  $('#opt-home-note-wrap').hidden = pick.value !== 'note';
+  if (h.startsWith('note:')) $('#opt-home-note').value = h.slice(5).replace(/\.md$/i, '');
+  $('#home-notes').innerHTML = S.files.filter((f) => /\.md$/i.test(f.path)).map((f) => `<option value="${esc(f.path.replace(/\.md$/i, ''))}">`).join('');
+  homeMsg();
+}
+function homeMsg(err = '') {
+  const m = $('#opt-home-msg');
+  m.classList.toggle('err', !!err);
+  m.textContent = err || "What the app shows when it starts. A link to a note, the Calendar or Habits still opens that.";
+}
+function setHome(v) {
+  if (S.config) S.config.prefs = { ...(S.config.prefs || {}), home: v };
+  store.set('config', S.config);
+  savePref('home', v);
+}
+$('#opt-home').onchange = (e) => {
+  const v = e.target.value;
+  $('#opt-home-note-wrap').hidden = v !== 'note';
+  homeMsg();
+  if (v !== 'note') return setHome(v);
+  const p = noteByName($('#opt-home-note').value);
+  if (p) setHome('note:' + p); else $('#opt-home-note').focus();
+};
+$('#opt-home-note').onchange = (e) => {
+  const p = noteByName(e.target.value);
+  if (!p) return homeMsg(e.target.value.trim() ? `No note called "${e.target.value.trim()}": pick one from the list.` : 'Type or pick the note to start on.');
+  e.target.value = p.replace(/\.md$/i, '');
+  homeMsg();
+  setHome('note:' + p);
+};
+
 function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === ':calendar') { if (feat('calendar')) openCalendar({ push: false }); }
@@ -2539,7 +2597,7 @@ function showSection(sec) {
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { $('#opt-vim').closest('label').hidden = !feat('vim'); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
+  if (sec === 'editor') { renderHome(); $('#opt-vim').closest('label').hidden = !feat('vim'); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -2911,10 +2969,7 @@ async function boot() {
   const launched = await launchAction(); // a shortcut or share from the installed app
   if (launched) { /* it opened a note */ }
   else if (location.hash.length > 1) routeFromHash();
-  else {
-    const last = store.get('last');
-    if (last && S.files.some((f) => f.path === last)) open(last, { push: false });
-  }
+  else openHome();
   flushPending();
   S.booted = true;
   checkForUpdate();

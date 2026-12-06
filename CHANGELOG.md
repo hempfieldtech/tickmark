@@ -54,6 +54,7 @@ tags it, which publishes `:latest` and the version tags.
 - **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
 
 ### Editor
+- **Start page** (Settings → Editor → Start on): the note open last (as before, the default), nothing, a chosen note, the Calendar or Habits. Saved with your account; a chosen note that's renamed or moved stays chosen, and one that's gone falls back to the note open last.
 - **Save shows where you type.** In Preview a tick or a new task saves at once, so the Save button only shows in Source and Split view (and in Preview only while typed changes are still waiting to go out).
 - **No task counts on notes without tasks.** The bar under the note showed "0 to do · 0 in progress" on every note; it now shows the task states only on notes that have checklist items.
 
