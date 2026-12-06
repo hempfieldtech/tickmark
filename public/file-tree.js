@@ -66,6 +66,7 @@ export function initFileTree(ctx) {
     for (const k of S.sel) if (!(k[0] === 'f' ? S.files.some((f) => f.path === k.slice(2)) : S.folders.includes(k.slice(2)))) S.sel.delete(k);
     renderSelBar();
     el.tree.innerHTML = html(buildTree()) || '<p class="note" style="padding:8px">No notes yet. Use the new note button on the Vault row to create one.</p>';
+    placeHoverTools();
   }
 
   el.tree.addEventListener('click', (e) => {
@@ -339,6 +340,39 @@ export function initFileTree(ctx) {
       await loadTree();
     } catch (e) { toast(e.message); }
   }
+  // New note / New folder follow the pointer: over a folder, or a note inside one, a copy of the two
+  // buttons sits on that folder's row and creates inside it (the Vault row's buttons step aside meanwhile).
+  // Over a note at the top of the vault, or with no pointer (touch, keyboard), the Vault row's buttons stay.
+  const hoverTools = document.createElement('span');
+  hoverTools.className = 't-new-tools';
+  hoverTools.innerHTML = `<button type="button" class="icon-btn t-new-note" title="New note in this folder" aria-label="New note in this folder">${$('#btn-new').innerHTML}</button>`
+    + `<button type="button" class="icon-btn t-new-folder" title="New folder in this folder" aria-label="New folder in this folder">${$('#btn-new-folder').innerHTML}</button>`;
+  let hoverFolder = '';
+  function placeHoverTools() {
+    const row = hoverFolder && el.tree.querySelector(`.t-row.folder[data-folder="${CSS.escape(hoverFolder)}"]`);
+    if (!row) { hoverTools.remove(); el.treePane.classList.remove('folder-tools'); return; }
+    if (hoverTools.parentNode !== row) row.insertBefore(hoverTools, row.querySelector('.t-more'));
+    el.treePane.classList.add('folder-tools');
+  }
+  el.tree.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return; // a touch has no hover
+    const row = e.target.closest('.t-row');
+    if (!row) return;
+    const f = row.dataset.folder ?? dirname(row.dataset.path);
+    if (f === hoverFolder && (!f || hoverTools.isConnected)) return;
+    hoverFolder = f;
+    placeHoverTools();
+  });
+  el.tree.addEventListener('pointerleave', () => { hoverFolder = ''; placeHoverTools(); });
+  hoverTools.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    e.stopPropagation();
+    if (!b) return;
+    const folder = hoverTools.closest('.t-row')?.dataset.folder;
+    if (folder == null) return;
+    b.classList.contains('t-new-note') ? newNote(folder) : newFolder(folder);
+  });
+  hoverTools.addEventListener('dragstart', (e) => e.preventDefault());
   $('#btn-new').onclick = () => { setVaultOpen(true); newNote(); };
   $('#btn-new-folder').onclick = () => { setVaultOpen(true); newFolder(S.path ? dirname(S.path) : ''); };
   // The "Vault" row: shows or hides the whole tree (remembered on this device); the last button closes every folder.

@@ -76,6 +76,19 @@ export function cleanPrefs(prev, patch) {
   }
   for (const k of PREF_BOOLS) if (patch[k] !== undefined) out[k] = patch[k] === true;
   if (patch.home !== undefined) out.home = cleanHome(patch.home);
+  // Start on per device: { <device id>: value | null }, null forgets a device. The newest 30 are kept.
+  if (patch.homes !== undefined) {
+    if (!patch.homes || typeof patch.homes !== 'object' || Array.isArray(patch.homes)) throw bad('homes must be an object');
+    const homes = { ...(out.homes || {}) };
+    for (const [id, v] of Object.entries(patch.homes)) {
+      if (!/^[a-z0-9]{8,24}$/.test(id)) throw bad('Bad device id');
+      delete homes[id];
+      if (v !== null) homes[id] = cleanHome(v);
+    }
+    const ids = Object.keys(homes);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete homes[id];
+    out.homes = homes;
+  }
   return out;
 }
 

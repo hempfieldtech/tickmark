@@ -265,9 +265,15 @@ export class Workspace {
     if (!moved.size) return [];
     this.attachments.notesMoved([...moved]); // files pasted into them still belong to them
     // The note the app starts on (Settings → Editor → Start on) moves with it.
-    const home = this.config.get().prefs?.home;
-    if (home?.startsWith('note:') && moved.has(home.slice(5))) {
-      try { this.updateConfig({ prefs: { home: 'note:' + moved.get(home.slice(5)) } }); } catch (e) { console.warn("Couldn't move the start note:", e.message); }
+    // Start on notes follow the move: the old shared one and each device's own.
+    const prefs = this.config.get().prefs || {};
+    const follow = (h) => (h?.startsWith('note:') && moved.has(h.slice(5)) ? 'note:' + moved.get(h.slice(5)) : null);
+    const patch = {};
+    if (follow(prefs.home)) patch.home = follow(prefs.home);
+    const homes = Object.fromEntries(Object.entries(prefs.homes || {}).filter(([, h]) => follow(h)).map(([id, h]) => [id, follow(h)]));
+    if (Object.keys(homes).length) patch.homes = homes;
+    if (Object.keys(patch).length) {
+      try { this.updateConfig({ prefs: patch }); } catch (e) { console.warn("Couldn't move the start note:", e.message); }
     }
     const after = before.map((p) => moved.get(p) || p);
     const updated = [];

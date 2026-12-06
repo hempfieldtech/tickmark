@@ -2097,7 +2097,18 @@ el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[da
 addEventListener('popstate', () => routeFromHash());
 // ---- where the app starts (Settings → Editor → Start on): the note open last (default), nothing,
 // one chosen note, the Calendar or Habits. An address with a note or view in it still wins.
-const homePref = () => S.config?.prefs?.home || 'last';
+// Each device has its own choice (a phone may start on Habits, the computer on a note), saved on the
+// server under this device's id so a renamed note stays chosen; until a device picks, it uses the
+// choice from before it was per device (prefs.home), else the note open last.
+function deviceId() {
+  let id = store.get('deviceId');
+  if (!/^[a-z0-9]{8,24}$/.test(id || '')) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
+    store.set('deviceId', id);
+  }
+  return id;
+}
+const homePref = () => S.config?.prefs?.homes?.[deviceId()] || S.config?.prefs?.home || 'last';
 function openHome() {
   const h = homePref();
   if (h === 'calendar' && feat('calendar')) return openCalendar({ push: false });
@@ -2130,12 +2141,13 @@ function renderHome() {
 function homeMsg(err = '') {
   const m = $('#opt-home-msg');
   m.classList.toggle('err', !!err);
-  m.textContent = err || "What the app shows when it starts. A link to a note, the Calendar or Habits still opens that.";
+  m.textContent = err || "What the app shows when it starts on this device; each phone or computer has its own choice. A link to a note, the Calendar or Habits still opens that.";
 }
 function setHome(v) {
-  if (S.config) S.config.prefs = { ...(S.config.prefs || {}), home: v };
+  const id = deviceId();
+  if (S.config) S.config.prefs = { ...(S.config.prefs || {}), homes: { ...(S.config.prefs?.homes || {}), [id]: v } };
   store.set('config', S.config);
-  savePref('home', v);
+  savePref('homes', { ...(prefQueue.homes || {}), [id]: v });
 }
 $('#opt-home').onchange = (e) => {
   const v = e.target.value;
