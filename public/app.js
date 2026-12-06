@@ -639,8 +639,29 @@ function embedStamp(target) {
 function ownWrite(path, r, content) {
   const f = S.files.find((x) => x.path === path);
   if (f && r?.mtime) f.mtime = r.mtime;
-  if (r?.mtime) embedCache.set(path, { mtime: r.mtime, content }); else dropEmbed(path);
+  if (r?.mtime) embedCache.set(path, { mtime: r.mtime, content, hash: r.hash }); else dropEmbed(path);
+  remember(path, content, r?.hash, r?.mtime);
 }
+// ---- notes opened recently, kept in memory so opening one again draws at once (see open())
+const NOTE_MEM = 20;
+const noteMem = new Map(); // path → { content, hash, mtime }, most recently used last
+/** Keep the server's copy of a note (`content` and the `hash` the server gave that exact text). */
+function remember(path, content, hash, mtime) {
+  if (!path || !hash || content == null) return;
+  noteMem.delete(path);
+  noteMem.set(path, { content, hash, mtime });
+  while (noteMem.size > NOTE_MEM) noteMem.delete(noteMem.keys().next().value);
+}
+/**
+ * A note changed on the server (change notice `d`: path, hash, mtime): keep the note list's date for it
+ * (no need to download the whole list for that) and forget a remembered copy that's now out of date.
+ */
+function noteChanged(d) {
+  const f = S.files.find((x) => x.path === d.path);
+  if (f && d.mtime) { f.mtime = d.mtime; if (d.size != null) f.size = d.size; saveTreeCopy(); }
+  if (noteMem.get(d.path)?.hash !== d.hash) noteMem.delete(d.path);
+}
+const saveTreeCopy = debounce(() => store.set('tree', { files: S.files.filter((f) => !f.offline), folders: S.folders, inbox: S.inbox, sig: S.treeSig }), 1000);
 /** The embeds of `path` already show its current text: mark them current, so the next redraw keeps them. */
 function restampEmbeds(path) {
   for (const b of el.preview.querySelectorAll('span.embed[data-stamp]')) if (b.dataset.path === path) b.dataset.stamp = embedStamp(b.dataset.target);
@@ -652,9 +673,19 @@ async function embedText(path) {
   const mtime = S.files.find((f) => f.path === path)?.mtime;
   const hit = embedCache.get(path);
   if (hit && hit.mtime === mtime) return hit.content;
-  const f = await api('GET', `/api/file?path=${enc(path)}`);
-  embedCache.set(path, { mtime, content: f.content });
-  return f.content;
+  return (await fetchEmbed(path)).content;
+}
+const embedLoads = new Map(); // path → the download under way, so two embeds of one note share it
+/** Download `path` for its embeds and cache it under the note list's date for it. */
+function fetchEmbed(path) {
+  if (embedLoads.has(path)) return embedLoads.get(path);
+  const p = api('GET', `/api/file?path=${enc(path)}`).then((f) => {
+    const mtime = S.files.find((x) => x.path === path)?.mtime;
+    embedCache.set(path, { mtime, content: f.content, hash: f.hash });
+    return f;
+  }).finally(() => embedLoads.delete(path));
+  embedLoads.set(path, p);
+  return p;
 }
 /** The part of a note under a heading (to the next heading of the same or a higher level), and its first line. */
 function sectionOf(text, heading) {
@@ -676,14 +707,42 @@ let embedSeq = 0;
  * offline or in the background, when change notices may have been missed). Waits while a card or column
  * is being dragged, so a redraw never pulls it out from under the pointer.
  */
-function refreshEmbedsOf(path) {
-  dropEmbed(path);
-  if (S.mode !== 'note' || effectiveView() === 'edit') return;
-  const shown = [...el.preview.querySelectorAll('span.embed[data-path]')].some((b) => !path || b.dataset.path === path);
-  if (!shown) return;
-  clearTimeout(refreshEmbedsOf.later);
-  if (el.preview.querySelector('.dragging')) { refreshEmbedsOf.later = setTimeout(() => refreshEmbedsOf(path), 800); return; }
-  schedulePreview();
+// The new copy is downloaded first and swapped in in one step, so an embed never goes empty (the text
+// below it would jump), and a notice whose text the embed already shows redraws nothing. `d`: the change
+// notice (its hash and modified time), when there is one.
+async function refreshEmbedsOf(path, d = null) {
+  const shownPaths = S.mode === 'note' && effectiveView() !== 'edit' ? embedPaths() : [];
+  const paths = path ? (shownPaths.includes(path) ? [path] : []) : shownPaths;
+  if (!paths.length) { if (d) noteChanged(d); dropEmbed(path); return; }
+  if (el.preview.querySelector('.dragging')) {
+    clearTimeout(refreshEmbedsOf.later);
+    refreshEmbedsOf.later = setTimeout(() => refreshEmbedsOf(path, d), 800);
+    return;
+  }
+  if (!path) for (const k of [...embedCache.keys()]) if (!paths.includes(k)) embedCache.delete(k); // not shown: just forget
+  const path0 = S.path;
+  let changed = false;
+  await Promise.all(paths.map(async (p) => {
+    const before = embedCache.get(p)?.hash;
+    if (d && d.hash && d.hash === before) { noteChanged(d); restampCache(p); return; }
+    try {
+      embedCache.delete(p);
+      if (d) noteChanged(d); // its new date, so the copy below is cached under it
+      const f = await fetchEmbed(p);
+      if (f.hash === before) { restampCache(p); return; }
+    } catch { embedCache.delete(p); }
+    embedVer.set(p, (embedVer.get(p) || 0) + 1);
+    changed = true;
+  }));
+  if (changed && S.path === path0 && S.mode === 'note') schedulePreview();
+  else if (S.path === path0) for (const p of paths) restampEmbeds(p);
+}
+/** The notes the open note's preview shows as embeds or boards. */
+const embedPaths = () => [...new Set([...el.preview.querySelectorAll('span.embed[data-path]')].map((b) => b.dataset.path))];
+/** The cached copy is still the one on screen, under the note list's (new) date for it. */
+function restampCache(p) {
+  const hit = embedCache.get(p), mtime = S.files.find((x) => x.path === p)?.mtime;
+  if (hit) hit.mtime = mtime;
 }
 async function fillEmbeds(root, chain) {
   const path0 = S.path;
@@ -798,7 +857,7 @@ async function editEmbedded(path, fn) {
     if (!pend) {
       const hit = embedCache.get(path), mtime = S.files.find((f) => f.path === path)?.mtime;
       if (hit && hit.mtime === mtime) base = hit.content;
-      else base = (await api('GET', `/api/file?path=${enc(path)}`)).content;
+      else base = (await fetchEmbed(path)).content;
     }
     const cur = pend ? pend.content : base;
     const next = fn(cur);
@@ -1815,6 +1874,10 @@ async function open(path, { line = null, push = true, find = null, file = null }
   if (path !== S.path && !(await closeProps())) return;
   await flushSave();
   if (path !== S.path) releaseHold({ left: true });
+  // Opened recently: draw the copy kept in memory at once, then check with the server (below).
+  let fromMem = false;
+  const mem = !file && noteMem.get(path);
+  if (mem && S.files.some((f) => f.path === path && !f.offline)) { file = { path, content: mem.content, hash: mem.hash, mtime: mem.mtime }; fromMem = true; }
   if (!file) try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
     const pend = store.get(pendingKey(path));
     if (!pend) { toast(e.status === 404 ? `${basename(path)} no longer exists` : `Couldn't open: ${e.message}`); return; }
@@ -1828,6 +1891,7 @@ async function open(path, { line = null, push = true, find = null, file = null }
   S.hash = file.hash;
   S.savedAt = file.mtime || null;
   S.mode = 'note';
+  if (!fromMem) remember(path, file.content, file.hash, file.mtime);
   el.editor.value = pend ? pend.content : file.content;
   store.set('last', path);
   if (push && location.hash !== '#' + enc(path)) history.pushState(null, '', '#' + enc(path));
@@ -1862,6 +1926,7 @@ async function open(path, { line = null, push = true, find = null, file = null }
   }
   if (find) revealText(find);
   loadBacklinks();
+  if (fromMem) reloadIfClean(); // redraws only if the server's copy differs from the remembered one
 }
 
 /** Show where `q` (a search) first appears in the open note: selected in the editor, marked in the preview. */
@@ -2074,7 +2139,9 @@ async function reloadIfClean() {
   if (S.mode !== 'note' || !S.path || S.saving || el.editor.value !== S.base) return;
   try {
     const f = await api('GET', `/api/file?path=${enc(S.path)}`);
+    remember(f.path, f.content, f.hash, f.mtime);
     if (el.editor.value !== S.base || f.path !== S.path) return;
+    if (f.hash === S.hash && f.content === S.base) { S.savedAt = f.mtime || S.savedAt; return; } // already shown
     S.base = f.content;
     S.sortSpec = sortSpecOf(f.content);
     S.hash = f.hash;
@@ -2744,23 +2811,53 @@ form.addEventListener('submit', async (e) => {
 // been missed: the open note and the note list. A phone may also hand back a connection that looks open
 // but went dead in the background, so coming back after a while starts a fresh one.
 let liveEvents = null;
-function catchUp() { S.live = { ...S.live, caughtUpAt: Date.now() }; reloadIfClean(); refreshEmbedsOf(null); scheduleTree(); }
+// Catching up asks the server once for the current version of what's on screen (the open note, its
+// embeds, the note list's shape) and downloads and redraws only what differs.
+async function catchUp() {
+  S.live = { ...S.live, caughtUpAt: Date.now() };
+  const note = S.mode === 'note' && S.path ? S.path : null;
+  const embeds = S.mode === 'note' && effectiveView() !== 'edit' ? embedPaths() : [];
+  let v;
+  try { v = await api('POST', '/api/versions', { paths: [...new Set([note, ...embeds].filter(Boolean))] }); } catch {
+    noteMem.clear(); reloadIfClean(); refreshEmbedsOf(null); scheduleTree(); return;
+  }
+  // Notices may have been missed: remembered notes can't be trusted, except the ones just checked.
+  for (const k of [...noteMem.keys()]) if (!v.files[k] || noteMem.get(k).hash !== v.files[k].hash) noteMem.delete(k);
+  if (!v.tree || v.tree !== S.treeSig) scheduleTree();
+  if (note && v.files[note] && S.path === note) {
+    noteChanged({ path: note, ...v.files[note] });
+    if (v.files[note].hash !== S.hash) reloadIfClean();
+  }
+  for (const p of embeds) {
+    const f = v.files[p];
+    if (!f) refreshEmbedsOf(p);
+    else if (embedCache.get(p)?.hash !== f.hash) refreshEmbedsOf(p, { path: p, ...f });
+    else { noteChanged({ path: p, ...f }); restampCache(p); restampEmbeds(p); }
+  }
+  loadHabits();
+  followCalendar();
+}
 function connectEvents() {
   liveEvents?.close();
   const es = liveEvents = new EventSource(`/api/events?pid=${enc(PID)}`);
   let dropped = false;
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
+    // This tab's own save: the save's reply already brought what changed (and Habits and the Calendar
+    // reload after their own saves).
+    if (d.by === TAB) return;
     loadHabits(); // a note changed: maybe a habit was ticked there
-    if (d.by === TAB) return; // this tab's own save: the save's reply already brought what changed
-    if (d.path !== S.path) { refreshEmbedsOf(d.path); return; }
+    followCalendar();
+    if (d.path !== S.path) { refreshEmbedsOf(d.path, d); return; }
+    noteChanged(d);
     if (d.hash === S.hash) return;
     // Someone else changed the note. Collaborating: send our edits now, and the server's merge comes back.
     if (othersHere().length && el.editor.value !== S.base) flushSave();
     else reloadIfClean();
   });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
-  es.addEventListener('tree', (e) => { if (JSON.parse(e.data || '{}').by !== TAB) scheduleTree(); loadHabits(); });
+  // Sent only when notes or folders are added, renamed, moved or removed (a changed note's date comes with its own notice).
+  es.addEventListener('tree', (e) => { if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
   // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
   es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
   es.addEventListener('prefs', (e) => { const p = JSON.parse(e.data); if (S.config) S.config.prefs = p; applyPrefs(p); });
@@ -2903,7 +3000,7 @@ const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S,
   changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview,
   showMenu, store, tagOpts, toast, today, toggleTask });
 // public/calendar.js
-const { openCalendar, loadEvents } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
+const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
   atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });

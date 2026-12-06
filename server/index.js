@@ -562,10 +562,24 @@ async function oidcSignIn(claims) {
 }
 
 // ---------------------------------------------------------------- API
+/** The note list's shape (paths of notes and folders, not their dates): changes only when one is added, renamed, moved or removed. */
+const treeSig = (t) => crypto.createHash('sha1').update(JSON.stringify([t.files.map((f) => f.path).sort(), [...t.folders].sort()])).digest('hex').slice(0, 16);
 const fileMtime = (ws, rel) => { try { return fs.statSync(ws.vault.resolve(rel)).mtimeMs; } catch { return undefined; } };
 // Handlers get (ctx, query, body); ctx = { ws, user, req, res }.
 const routes = {
-  'GET /api/tree': ({ ws }) => ({ ...ws.vault.list(), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md' }),
+  'GET /api/tree': ({ ws }) => { const t = ws.vault.list(); return { ...t, sig: treeSig(t), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md' }; },
+  // What an app coming back (from the background, offline, a dropped stream) needs to tell what it missed:
+  // the current hash and modified time of the notes it shows (null: gone), and the note list's signature
+  // (changes only when notes or folders are added, renamed, moved or removed). One small request instead
+  // of downloading everything again.
+  'POST /api/versions': ({ ws }, q, body) => {
+    const files = {};
+    for (const p of (Array.isArray(body?.paths) ? body.paths : []).slice(0, 100)) {
+      const rel = String(p);
+      try { const f = ws.vault.read(rel); files[rel] = { hash: f.hash, ...ws.statOf(rel) }; } catch { files[rel] = null; }
+    }
+    return { files, tree: treeSig(ws.vault.list()) };
+  },
   'GET /api/file': ({ ws }, q) => ws.vault.read(q.get('path')),
   // The X-Tickmark-Tab header (the app tab's id) marks the change notices this save sends as that tab's own,
   // and mtime lets it update its note list without downloading it again.

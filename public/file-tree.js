@@ -9,17 +9,22 @@ export function initFileTree(ctx) {
 
   // ---------------------------------------------------------------- file tree
   /** The note list from the server (or, offline, the copy kept on this device). False if there's neither. */
-  async function loadTree() {
+  // `ifChanged` (a change notice from the server): when the list has the same notes and folders as the
+  // one shown, only their dates are taken, and the sidebar isn't rebuilt (a hover or a drag in it stays).
+  async function loadTree({ ifChanged = false } = {}) {
     let ok = true;
     try {
       const t = await api('GET', '/api/tree');
+      const same = ifChanged && t.sig && t.sig === S.treeSig;
       S.files = t.files;
       S.folders = t.folders;
       S.inbox = t.inbox;
+      S.treeSig = t.sig;
       store.set('tree', t);
+      if (same) { addOfflineFiles(); return ok; }
     } catch {
       const t = store.get('tree');
-      if (t) { S.files = t.files; S.folders = t.folders; } else ok = false;
+      if (t) { S.files = t.files; S.folders = t.folders; S.treeSig = t.sig; } else ok = false;
     }
     addOfflineFiles();
     renderTree();
@@ -27,7 +32,7 @@ export function initFileTree(ctx) {
     loadShareIndex();
     return ok;
   }
-  const scheduleTree = debounce(loadTree, 200);
+  const scheduleTree = debounce(() => loadTree({ ifChanged: true }), 200);
 
   function buildTree() {
     const root = { folders: new Map(), files: [] };

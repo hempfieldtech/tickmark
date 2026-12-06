@@ -1636,3 +1636,43 @@ test("a tab's own saves: change notices name it, and the reply has the file's ti
     assert.ok(await a.until((e) => e.ev === 'file' && e.data.path === 'Mine.md' && !('by' in e.data)), 'a save without a tab id has no by');
   } finally { await a.close(); await srv.stop(); }
 });
+
+test('note list notices only for added, renamed or removed notes; versions for catching up', async () => {
+  const dir = tmp();
+  const vault = path.join(dir, 'vault');
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: vault });
+  const { call } = client(srv.base);
+  const a = listenSSE(srv.base + '/api/events?pid=p1');
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    await call('POST', '/api/file', { path: 'A.md', content: 'one\n' });
+    assert.ok(await a.until((e) => e.ev === 'tree'), 'a new note changes the list');
+    const sig1 = (await call('GET', '/api/tree')).data.sig;
+    assert.ok(sig1);
+    a.events.length = 0;
+    await call('PUT', '/api/file?path=A.md', { content: 'two\n', baseContent: 'one\n' });
+    const f = await a.until((e) => e.ev === 'file' && e.data.path === 'A.md');
+    assert.ok(f.data.mtime > 0 && f.data.size === 4, 'the notice carries the modified time and size');
+    const listed = (await call('GET', '/api/tree')).data;
+    assert.equal(listed.files.find((x) => x.path === 'A.md').mtime, f.data.mtime);
+    assert.equal(listed.sig, sig1, 'same shape, same signature');
+    // An edit outside Tickmark: a file notice, still no list notice.
+    fs.writeFileSync(path.join(vault, 'A.md'), 'three\n');
+    assert.ok(await a.until((e) => e.ev === 'file' && e.data.size === 6, 4000));
+    await new Promise((r) => setTimeout(r, 400));
+    assert.ok(!a.events.some((e) => e.ev === 'tree'), 'no list notice for changed notes');
+    // A note added outside Tickmark, and a rename: list notices.
+    fs.writeFileSync(path.join(vault, 'B.md'), 'b\n');
+    assert.ok(await a.until((e) => e.ev === 'tree', 4000), 'a note added outside changes the list');
+    a.events.length = 0;
+    await call('POST', '/api/rename', { from: 'B.md', to: 'C.md' });
+    assert.ok(await a.until((e) => e.ev === 'tree'));
+    const v = (await call('POST', '/api/versions', { paths: ['A.md', 'C.md', 'Gone.md', '../x'] })).data;
+    assert.equal(v.files['A.md'].hash, (await call('GET', '/api/file?path=A.md')).data.hash);
+    assert.ok(v.files['C.md'].mtime > 0);
+    assert.equal(v.files['Gone.md'], null);
+    assert.equal(v.files['../x'], null);
+    assert.equal(v.tree, (await call('GET', '/api/tree')).data.sig);
+    assert.notEqual(v.tree, sig1);
+  } finally { await a.close(); await srv.stop(); }
+});
