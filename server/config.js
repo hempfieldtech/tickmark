@@ -57,6 +57,14 @@ export function cleanFeatures(prev, patch) {
 }
 
 const PREF_BOOLS = ['vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide'];
+/** What the app opens on (Settings → Editor → Start on): last | none | calendar | habits | note:<path>. */
+function cleanHome(v) {
+  const s = String(v);
+  if (['last', 'none', 'calendar', 'habits'].includes(s)) return s;
+  const m = s.match(/^note:(.{1,500})$/su);
+  if (m && !/[\x00-\x1f]/.test(m[1]) && !m[1].split('/').some((p) => p === '..' || p === '.' || p === '')) return s;
+  throw bad('Start on is last, none, calendar, habits or note:<path>');
+}
 /** Merge a prefs patch into the saved prefs; unknown keys and odd values are dropped. */
 export function cleanPrefs(prev, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad('Preferences must be an object');
@@ -67,6 +75,7 @@ export function cleanPrefs(prev, patch) {
     out.theme = t;
   }
   for (const k of PREF_BOOLS) if (patch[k] !== undefined) out[k] = patch[k] === true;
+  if (patch.home !== undefined) out.home = cleanHome(patch.home);
   return out;
 }
 

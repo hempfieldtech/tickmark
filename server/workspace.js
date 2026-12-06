@@ -264,6 +264,11 @@ export class Workspace {
     this.vault.rename(from, to);
     if (!moved.size) return [];
     this.attachments.notesMoved([...moved]); // files pasted into them still belong to them
+    // The note the app starts on (Settings → Editor → Start on) moves with it.
+    const home = this.config.get().prefs?.home;
+    if (home?.startsWith('note:') && moved.has(home.slice(5))) {
+      try { this.updateConfig({ prefs: { home: 'note:' + moved.get(home.slice(5)) } }); } catch (e) { console.warn("Couldn't move the start note:", e.message); }
+    }
     const after = before.map((p) => moved.get(p) || p);
     const updated = [];
     for (const src of linking) {

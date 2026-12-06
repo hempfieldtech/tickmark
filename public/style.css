@@ -432,6 +432,9 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 /* Side by side, a label that wraps to more lines makes the row taller: keep each field its own height and
    line the fields up along the bottom instead of stretching the shorter label's field to fill. */
 .row > label { flex: 1 1 180px; align-content: end; }
+/* Settings → Editor → Start on: the dropdown and the note field side by side at the same height. */
+.home-row > label > select, .home-row > label > input { height: 36px; box-sizing: border-box; }
+.home-row select option { background: var(--surface); color: var(--text); }
 .row.end { align-items: flex-end; }
 .grow { flex: 1; }
 .note { margin: 0; font-size: 12.5px; color: var(--muted); }
