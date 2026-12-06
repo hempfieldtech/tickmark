@@ -12,6 +12,7 @@
 import { habitStats, addDays, goalToken, GOAL_METRICS, isFlexible, editHabitLine } from './shared/habits.js';
 import { changeItem, notesLines } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
+import { viewCache, sameData } from './view-cache.js';
 
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -21,7 +22,8 @@ const MILESTONES = { 3: 'Three in a row. It\'s becoming a thing.', 7: 'A whole w
 export function initHabits(ctx) {
   const { $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc, flushSave, mobile, isTemplate, kanbanInsert, loadTree, open, renderPresence, renderTree, reportPresence, scheduleSync, showMenu, sizeTitle, store, toast, toggleTask, updateSaveState } = ctx;
   const view = $('#habit-view');
-  const hb = { list: [], today: null, busy: new Set() };
+  const hb = { list: [], today: null, busy: new Set(), drawn: null };
+  const last = viewCache(store);
 
   async function openHabits({ push = true } = {}) {
     if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
@@ -35,19 +37,26 @@ export function initHabits(ctx) {
     $('#habit-view-pick').value = viewName();
     if (mobile.matches) el.app.classList.remove('sidebar-open');
     applyView(); updateSaveState(); renderTree(); reportPresence(); renderPresence();
-    load();
+    // Draw what it showed last (this session, or the copy kept from the last visit) at once; the
+    // server's answer redraws it only if something changed.
+    if (!hb.today) { const c = last.get('habits'); if (c && Array.isArray(c.habits)) { hb.list = c.habits; hb.today = c.today; } }
+    if (hb.today) render();
+    load({ ifChanged: true });
   }
   function leaveHabits() {
     const back = S.habitFrom && S.files.some((f) => f.path === S.habitFrom) ? S.habitFrom : null;
     return back ? open(back) : closeNote();
   }
 
-  async function load() {
-    try {
-      const r = await api('GET', '/api/habits');
-      hb.list = r.habits; hb.today = r.today;
-    } catch (e) { $('#habit-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; return; }
-    render();
+  /** `ifChanged`: leave the page alone when the server sends what's already drawn (opening, focus, notices). */
+  async function load({ ifChanged = false } = {}) {
+    let r;
+    try { r = await api('GET', '/api/habits'); } catch (e) { if (!hb.drawn) $('#habit-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; else toast(e.message); return; }
+    const same = ifChanged && r.today === hb.today && sameData(r.habits, hb.drawn);
+    last.set('habits', { habits: r.habits, today: r.today });
+    if (same) return;
+    hb.list = r.habits; hb.today = r.today;
+    if (S.mode === 'habits') render();
   }
 
   const fmtDay = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, o);
@@ -207,6 +216,7 @@ export function initHabits(ctx) {
     $('#habit-hidden-wrap').hidden = !hiddenN;
     $('#habit-hidden-wrap').querySelector('span').textContent = `Hidden (${hiddenN})`;
     const grid = $('#habit-grid');
+    hb.drawn = hb.list;
     if (!hb.list.length) {
       grid.className = 'habit-grid';
       grid.innerHTML = `<div class="habit-empty"><div class="hb-empty-icon">${FLAME}</div><h4>No habits yet</h4>
@@ -238,7 +248,7 @@ export function initHabits(ctx) {
     // Its next date, as checking the line off will set it (the time of day, if any, stays).
     const next = changeItem(h.raw.replace(/^\s+/, ''), 0).text.match(/📅\s*(\d{4}-\d{2}-\d{2})/)?.[1];
     if (next && h.due) h.due = next + h.due.slice(10);
-    h.st = null;
+    h.st = null; h.stLong = null;
     render();
   }
 
@@ -292,6 +302,7 @@ export function initHabits(ctx) {
   async function toggleDay(h, day, cell) {
     const done = !cell.classList.contains('done');
     const keep = ['dot', 'big', 'round'].filter((c) => cell.classList.contains(c)).map((c) => ' ' + c).join('');
+    hb.drawn = null; // the page now differs from the list: the reload must redraw
     cell.className = `hb-cell ${done ? 'done' : 'off'}${day === hb.today ? ' today' : ''}${keep}`; // straight away; the reload settles it
     try {
       await api('POST', '/api/habits/mark', { key: h.key, day, done });
@@ -329,7 +340,7 @@ export function initHabits(ctx) {
   $('#habit-view-pick').onchange = (e) => { store.set('habitView', e.target.value); render(); };
   view.addEventListener('change', (e) => { if (e.target.matches('.hv-range')) { store.set('habitHeat', e.target.value); render(); } });
   $('#btn-habits').onclick = () => (S.mode === 'habits' ? leaveHabits() : openHabits());
-  addEventListener('focus', () => { if (S.mode === 'habits') load(); });
+  addEventListener('focus', () => { if (S.mode === 'habits') load({ ifChanged: true }); });
 
   // ---- New habit: a repeating checklist item, written into a note like any other. With a CalDAV
   // account picked it gets that account's tag and goes in the account's inbox note (Settings, CalDAV
@@ -513,6 +524,6 @@ export function initHabits(ctx) {
   });
   let soon = 0;
   /** Reload if Habits is open (a note or the tree changed); bursts of changes reload once. */
-  const loadHabits = () => { if (S.mode !== 'habits') return; clearTimeout(soon); soon = setTimeout(() => { if (S.mode === 'habits' && !hb.busy.size) load(); }, 400); };
+  const loadHabits = () => { if (S.mode !== 'habits') return; clearTimeout(soon); soon = setTimeout(() => { if (S.mode === 'habits' && !hb.busy.size) load({ ifChanged: true }); }, 400); };
   return { openHabits, loadHabits };
 }
