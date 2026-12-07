@@ -12,7 +12,9 @@
     accentSoft: 'accent-soft', danger: 'danger', warn: 'warn', mark: 'mark', codeBg: 'code-bg' };
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : null);
   const themeCss = (list) => (Array.isArray(list) ? list : []).filter((t) => /^(my-[a-z0-9]{4,16}|__draft)$/.test(t?.id || ''))
-    .map((t) => `[data-theme="${t.id}"] { ${Object.entries(VARS).map(([k, v]) => hex(t.colors?.[k]) ? `--${v}: ${t.colors[k]};` : '').join(' ')} ` +
+    // :root[…] as well, so the page's own theme beats the stylesheet's :root defaults even while this
+    // <style> still sits before the stylesheet (it's moved after it only at DOMContentLoaded).
+    .map((t) => `[data-theme="${t.id}"], :root[data-theme="${t.id}"] { ${Object.entries(VARS).map(([k, v]) => hex(t.colors?.[k]) ? `--${v}: ${t.colors[k]};` : '').join(' ')} ` +
       `color-scheme: ${t.dark ? 'dark' : 'light'}; }`).join('\n');
   // The theme's background, remembered on this device, painted on the page itself before the
   // stylesheet has loaded: a reload (after an update, say) otherwise shows the browser's own white

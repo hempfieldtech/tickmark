@@ -11,6 +11,7 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Fixes
 - **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.
+- **Custom themes from the first frame**: a custom theme's colours lost to the stylesheet's light defaults until the page had finished loading, so a dark custom theme flashed the app in light on every open (Firefox on Android and installed desktop apps showed it most). Its rules now win from the start.
 - **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
 
 ### Writing
