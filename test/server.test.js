@@ -1143,6 +1143,26 @@ test('start page per device: homes keyed by device id, checked, capped, and foll
   } finally { await srv.stop(); }
 });
 
+test('pinned notes and folders: checked, de-duplicated, and follow renames', async () => {
+  const dir = tmp();
+  const srv = await startServer({ TICKMARK_DATA: path.join(dir, 'data'), TICKMARK_VAULT: path.join(dir, 'vault') });
+  const c = client(srv.base);
+  try {
+    let r = await c.call('PUT', '/api/config', { prefs: { pinned: ['Inbox.md', 'Work/', 'inbox.md', 'Work/Plan.md'] } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.prefs.pinned, ['Inbox.md', 'Work/', 'Work/Plan.md'], 'duplicates (case ignored) dropped');
+    for (const pinned of ['Inbox.md', ['../x.md'], ['Notes'], [''], ['a//b.md'], Array(201).fill('x.md')]) {
+      assert.equal((await c.call('PUT', '/api/config', { prefs: { pinned } })).status, 400, JSON.stringify(pinned).slice(0, 60));
+    }
+    await c.call('POST', '/api/file', { path: 'Inbox.md', content: '# Inbox\n' });
+    await c.call('POST', '/api/file', { path: 'Work/Plan.md', content: '# Plan\n' });
+    await c.call('POST', '/api/rename', { from: 'Work', to: 'Jobs' });
+    assert.deepEqual((await c.call('GET', '/api/config')).data.prefs.pinned, ['Inbox.md', 'Jobs/', 'Jobs/Plan.md'], 'a pinned folder and the notes in it follow');
+    await c.call('POST', '/api/rename', { from: 'Inbox.md', to: 'Jobs/In.md' });
+    assert.deepEqual((await c.call('GET', '/api/config')).data.prefs.pinned, ['Jobs/In.md', 'Jobs/', 'Jobs/Plan.md'], 'a pinned note follows');
+  } finally { await srv.stop(); }
+});
+
 test('demo mode: a private sandbox per visitor, CalDAV and server settings off', async () => {
   const dir = tmp();
   const seed = path.join(dir, 'seed');

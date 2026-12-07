@@ -2970,7 +2970,13 @@ function connectEvents() {
   es.addEventListener('tree', (e) => { if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
   // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
   es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
-  es.addEventListener('prefs', (e) => { const p = JSON.parse(e.data); if (S.config) S.config.prefs = p; applyPrefs(p); });
+  es.addEventListener('prefs', (e) => {
+    const p = JSON.parse(e.data);
+    const pinsChanged = JSON.stringify(S.config?.prefs?.pinned || []) !== JSON.stringify(p.pinned || []);
+    if (S.config) S.config.prefs = p;
+    applyPrefs(p);
+    if (pinsChanged) renderTree(); // pinned or unpinned on another device, or a pinned note renamed
+  });
   es.addEventListener('sync', (e) => {
     S.sync = JSON.parse(e.data);
     renderSync();

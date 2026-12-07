@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Sidebar
+- **Pin to top**: right-click a note or folder in the file tree (or its ⋯ on a phone) and pick Pin to top to keep it above everything else in its folder, folders included, so Inbox can sit at the top. Pinned rows show a pin; Unpin puts them back in name order. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
+
 ### Tooltips
 - From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
 

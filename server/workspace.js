@@ -273,6 +273,15 @@ export class Workspace {
     this.index.scan(this.vault);
     const linking = this.index.db.prepare('SELECT DISTINCT src FROM links').all().map((r) => r.src);
     this.vault.rename(from, to);
+    // Pinned notes and folders (file tree → Pin to top) stay pinned under their new names.
+    const pins = this.config.get().prefs?.pinned || [];
+    if (pins.length) {
+      const lc = (x) => x.toLowerCase(), f = from.replace(/\/$/, '') + '/', t = to.replace(/\/$/, '') + '/';
+      const next = pins.map((p) => (lc(p) === lc(from) ? to : lc(p).startsWith(lc(f)) ? t + p.slice(f.length) : p));
+      if (next.some((x, i) => x !== pins[i])) {
+        try { this.updateConfig({ prefs: { pinned: next } }); } catch (e) { console.warn("Couldn't move the pins:", e.message); }
+      }
+    }
     if (!moved.size) return [];
     this.attachments.notesMoved([...moved]); // files pasted into them still belong to them
     // The note the app starts on (Settings → Editor → Start on) moves with it.

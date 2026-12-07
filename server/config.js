@@ -65,6 +65,20 @@ function cleanHome(v) {
   if (m && !/[\x00-\x1f]/.test(m[1]) && !m[1].split('/').some((p) => p === '..' || p === '.' || p === '')) return s;
   throw bad('Start on is last, none, calendar, habits or note:<path>');
 }
+/** Notes and folders pinned to the top of their folder in the file tree: note paths ("Inbox.md") and
+ *  folder paths ending in "/" ("Work/"). Kept in the order given, without duplicates (case ignored). */
+function cleanPinned(v) {
+  if (!Array.isArray(v)) throw bad('Pinned is a list of notes and folders');
+  if (v.length > 200) throw bad('Pin at most 200 notes and folders');
+  const out = [];
+  for (const x of v) {
+    const s = String(x ?? '').replace(/^\/+/, '');
+    const parts = s.replace(/\/$/, '').split('/');
+    if (!s || s.length > 500 || /[\x00-\x1f]/.test(s) || parts.some((p) => p === '..' || p === '.' || p === '') || !(s.endsWith('/') || /\.md$/i.test(s))) throw bad(`Not a note or folder: ${String(x).slice(0, 80)}`);
+    if (!out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out;
+}
 /** The daily note's folder (relative, may be '' for the vault's root) and template name ('' for none). */
 function cleanDaily(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Daily note settings must be an object');
@@ -114,6 +128,7 @@ export function cleanPrefs(prev, patch) {
     out.homes = homes;
   }
   if (patch.daily !== undefined) out.daily = cleanDaily(patch.daily);
+  if (patch.pinned !== undefined) out.pinned = cleanPinned(patch.pinned);
   return out;
 }
 

@@ -54,19 +54,42 @@ export function initFileTree(ctx) {
 
  const FILE_ICON = '<svg viewBox="0 0 24 24" style="width:15px;height:15px;color:var(--muted)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
   const MORE = '<button class="icon-btn t-more" aria-label="Actions"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>';
+  // Pin to top (row menu): pinned notes and folders sit above everything else in their folder, so a note
+  // like Inbox can go above the folders. Kept in prefs.pinned (notes as paths, folders ending in "/"),
+  // so they follow you between devices; the server moves them along when they're renamed.
+  const pinKey = (path, isFolder) => (isFolder ? path.replace(/\/$/, '') + '/' : path).toLowerCase();
+  const pinSet = () => new Set((S.config?.prefs?.pinned || []).map((p) => p.toLowerCase()));
+  const isPinned = (path, isFolder) => pinSet().has(pinKey(path, isFolder));
+  function togglePin(path, isFolder) {
+    const key = pinKey(path, isFolder);
+    // Pins of notes and folders that are gone (trashed) are dropped here, so a new note by that name starts unpinned.
+    const exists = (p) => (p.endsWith('/') ? S.folders : S.files.map((f) => f.path)).some((x) => pinKey(x, p.endsWith('/')) === p.toLowerCase());
+    const prev = (S.config?.prefs?.pinned || []).filter(exists);
+    const next = prev.some((p) => p.toLowerCase() === key) ? prev.filter((p) => p.toLowerCase() !== key) : [...prev, isFolder ? path.replace(/\/$/, '') + '/' : path];
+    if (S.config) S.config.prefs = { ...(S.config.prefs || {}), pinned: next };
+    store.set('config', S.config);
+    renderTree();
+    // Saved straight away (not through savePref, which skips changes made while the app is still starting).
+    api('PUT', '/api/config', { prefs: { pinned: next } }).then((c) => { S.config = c; store.set('config', c); })
+      .catch((err) => toast(`Couldn't save the pin: ${err.message}`));
+  }
+  const PIN_ICON = '<svg class="t-pin" viewBox="0 0 24 24" aria-label="Pinned"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>';
   function renderTree() {
     renderCollapseBtn();
+    const pins = pinSet();
     const html = (n) => {
-      let out = '';
-      for (const [name, f] of [...n.folders].sort((a, b) => cmp(a[0], b[0]))) {
+      const folders = [...n.folders].sort((a, b) => cmp(a[0], b[0]));
+      const files = n.files.sort((a, b) => cmp(a.path, b.path));
+      const fPin = ([, f]) => pins.has(pinKey(f.path, true)), nPin = (f) => pins.has(pinKey(f.path, false));
+      const folderRow = ([name, f], pinned) => {
         const isOpen = S.openFolders.has(f.path);
-        out += `<div class="t-row folder${isOpen ? ' open' : ''}${S.sel.has('d:' + f.path) ? ' selected' : ''}" data-folder="${esc(f.path)}" draggable="true">${CHEV}<span class="name">${esc(name)}</span>${MORE}</div>`;
-        if (isOpen) out += `<div class="t-children">${html(f)}</div>`;
-      }
-      for (const f of n.files.sort((a, b) => cmp(a.path, b.path))) {
-        out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${treeBadge(f.path)}${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
-      }
-      return out;
+        return `<div class="t-row folder${isOpen ? ' open' : ''}${pinned ? ' pinned' : ''}${S.sel.has('d:' + f.path) ? ' selected' : ''}" data-folder="${esc(f.path)}" draggable="true">${CHEV}<span class="name">${esc(name)}</span>${pinned ? PIN_ICON : ''}${MORE}</div>`
+          + (isOpen ? `<div class="t-children">${html(f)}</div>` : '');
+      };
+      const fileRow = (f, pinned) => `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${pinned ? ' pinned' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${pinned ? PIN_ICON : ''}${treeBadge(f.path)}${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
+      // Pinned folders, pinned notes, then the other folders and notes, each in name order.
+      return folders.filter(fPin).map((x) => folderRow(x, true)).join('') + files.filter(nPin).map((f) => fileRow(f, true)).join('')
+        + folders.filter((x) => !fPin(x)).map((x) => folderRow(x, false)).join('') + files.filter((f) => !nPin(f)).map((f) => fileRow(f, false)).join('');
     };
     // Drop selected rows that no longer exist (moved, deleted elsewhere).
     for (const k of S.sel) if (!(k[0] === 'f' ? S.files.some((f) => f.path === k.slice(2)) : S.folders.includes(k.slice(2)))) S.sel.delete(k);
@@ -139,6 +162,7 @@ export function initFileTree(ctx) {
       items.push({ label: 'Export as one HTML file', run: () => exportAs('html', folder) });
       items.push({ label: 'Export as one Word document', run: () => exportAs('docx', folder) });
     }
+    items.push(isPinned(path, folder != null) ? { label: 'Unpin', run: () => togglePin(path, folder != null) } : { label: 'Pin to top', run: () => togglePin(path, folder != null) });
     items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
     items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
     items.push({ label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(path, folder != null) });
