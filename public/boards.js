@@ -2,7 +2,7 @@
 // drag and drop, + Add, the card editor and the column dialog. Moved out of app.js; the board model
 // itself (cards, columns, card HTML) is shared with public pages in shared/kanban.js.
 // initBoards(ctx) gets what it needs from app.js and returns what app.js and the Calendar use.
-import { parseTasks, normTag, localDate, archiveItem, unarchiveItem, buildTaskLine, itemNotes, notesLines, setBodyField, taskModel } from './shared/tasks.js';
+import { parseTasks, normTag, localDate, archiveItem, unarchiveItem, buildTaskLine, itemNotes, notesLines, setBodyField, taskModel, sortAfterDueChange } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
 import { KB_ITEM, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL, moveColumn } from './shared/kanban.js';
@@ -59,7 +59,9 @@ export function initBoards(ctx) {
     if (kbAdding?.key === key) openKbAdd(body.querySelector(`.kb-add[data-ch="${kbAdding.ch}"]`), true);
   }
   /** Change a board's note: the open note goes through the editor (so it saves like any edit), another note through the server. */
-  function editBoard(path, fn, opts) {
+  function editBoard(path, fn0, opts) {
+    // A note kept in due-date order (sort-tasks: due, due-headers:) is re-sorted when a due date changed.
+    const fn = (text) => sortAfterDueChange(text, fn0(text), localDate(new Date()));
     if (S.mode === 'note' && path === S.path) {
       const next = fn(el.editor.value);
       if (next !== el.editor.value) applyEdit(next);
@@ -458,8 +460,10 @@ export function initBoards(ctx) {
   $('#dlg-card').querySelector('[data-close]').onclick = closeCardEditor;
   $('#card-clear-due').onclick = () => { $('#card-date').value = ''; $('#card-time').value = ''; };
   $('#card-open').onclick = () => { const { path, line } = cardEd; $('#dlg-card').close(); open(path, { line }); };
+  let cardSaving = false;
   $('#card-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (cardSaving) return; // a second press while the first is still going would apply the change twice
     const title = $('#card-title').value.replace(/\s+/g, ' ').trim(), date = $('#card-date').value, time = $('#card-time').value;
     if (!title) { $('#card-msg').textContent = 'Give it a name'; return; }
     if (time && !date) { $('#card-msg').textContent = 'Pick a day for that time, or clear the time'; return; }
@@ -469,7 +473,18 @@ export function initBoards(ctx) {
     const now = { title, notes: normNotesUI($('#card-notes').value), due: date ? (time ? `${date} ${time}` : date) : null, recur: recur || null, state: $('#card-state').value };
     const changed = Object.keys(now).filter((k) => now[k] !== cardEd.was[k]);
     let gone = false, merged = false, refused = false;
-    await editBoard(cardEd.path, (text) => {
+    // The dialog closes once the change is in the note on screen; the upload carries on behind it (an
+    // embedded board's note used to keep Save waiting for the server with nothing to show for it).
+    let applied;
+    const ready = new Promise((r) => (applied = r));
+    cardSaving = true;
+    $('#card-form').classList.add('busy');
+    const done = editBoard(cardEd.path, (text) => { try { return cardEdit(text); } finally { applied(); } });
+    try { await Promise.race([ready, done]); } finally { cardSaving = false; $('#card-form').classList.remove('busy'); }
+    if (gone) { $('#card-msg').textContent = 'That item isn\'t in the note any more (removed or moved elsewhere meanwhile). Copy what you need, then close this.'; return; }
+    $('#dlg-card').close();
+    toast(refused ? 'Saved, but its state stays: finish its sub-items first' : merged ? 'Saved, along with a change made meanwhile' : 'Saved');
+    function cardEdit(text) {
       const t = findCardItem(text);
       if (!t) { gone = true; return text; }
       const lines = text.split('\n');
@@ -492,10 +507,7 @@ export function initBoards(ctx) {
       // The state last, by the rules of a click: sub-items first, and a finished item is filed away.
       if (changed.includes('state') && stateOf(line) !== now.state) { const before = out; out = changeTask(out, t.line, now.state); refused = out === before; }
       return out;
-    });
-    if (gone) { $('#card-msg').textContent = 'That item isn\'t in the note any more (removed or moved elsewhere meanwhile). Copy what you need, then close this.'; return; }
-    $('#dlg-card').close();
-    toast(refused ? 'Saved, but its state stays: finish its sub-items first' : merged ? 'Saved, along with a change made meanwhile' : 'Saved');
+    }
   });
   /** A card's menu (its ⋯ button, or a right-click): move, archive, remove, open. */
   function cardMenu(card, anchor) {

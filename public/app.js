@@ -1,5 +1,5 @@
 import { marked } from './vendor/marked.esm.js';
-import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS } from './shared/tasks.js';
+import { checkboxLines, changeItem, parseTasks, normTag, localDate, sortTasks, sortKeysFrom, SORT_KEYS, autoSort, fileByDue, dueHeadersFrom, DUE_BUCKETS, sortAfterDueChange } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
 import { textStats } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
@@ -7,6 +7,7 @@ import { parseConflicts, countConflicts, resolveConflicts } from './shared/confl
 import { highlight } from './shared/highlight.js';
 import { safeUrl } from './shared/url.js';
 import { cleanHtml, OWN } from './shared/html.js';
+import { merge3 } from './shared/merge.js';
 import { Vim } from './vim.js';
 import { installFolds } from './editor-folds.js';
 import { SYNC_ICON } from './shared/kanban.js';
@@ -1020,6 +1021,7 @@ function setEditorText(text) {
   // Replace only the changed span so the cursor and scroll position survive external updates.
   const ed = el.editor, old = ed.value;
   if (old === text) return;
+  rebaseClean(old, text);
   let a = 0;
   while (a < old.length && a < text.length && old[a] === text[a]) a++;
   let b = 0;
@@ -1173,8 +1175,48 @@ el.editor.addEventListener('drop', (e) => {
   attachFiles(files);
 });
 
+// ---- Leaving a note you typed in: Save, Discard or Keep editing. Typing still saves as you pause (so
+// nothing is lost if the page closes), but until you press Save, S.clean keeps the note as it was
+// before you started typing. Discard puts that back. Changes that aren't typing (a tick, a board move,
+// an update from elsewhere) are carried into S.clean too, so Discard only takes back what was typed.
+S.clean = null; // the note before the typing since it was opened or last saved; null: nothing typed
+S.lastText = '';
+function rebaseClean(before, after) {
+  if (S.clean != null) {
+    const m = merge3(before, S.clean, after);
+    S.clean = m.conflicts ? null : m.text; // can't tell the typing apart any more: keep it all
+  }
+  S.lastText = after;
+}
+const typedChanges = () => S.mode === 'note' && S.clean != null && S.clean !== el.editor.value;
+/** Ask before leaving a note with typed changes; false: stay. */
+async function confirmLeave() {
+  if (!typedChanges()) { S.clean = null; return true; }
+  const r = await confirmDlg(`Save the changes to ${basename(S.path)}?`, { ok: 'Save', extra: 'Discard', cancel: 'Keep editing' });
+  if (!r) return false;
+  if (r === true) sortTyped();
+  const clean = S.clean;
+  S.clean = null;
+  if (r === 'extra') { setEditorText(clean); toast('Changes discarded'); } // every caller saves (flushSave) next
+  return true;
+}
+/** Saving what was typed: a note kept in due-date order is re-sorted if a typed change moved a due date. */
+function sortTyped() {
+  if (S.clean == null) return;
+  const next = sortAfterDueChange(S.clean, el.editor.value, today());
+  if (next !== el.editor.value) { setEditorText(next); schedulePreview(); }
+}
+/** Everything that has to agree before leaving the open note: the Properties panel, then typed changes. */
+async function leaveNote() {
+  if (S.mode !== 'note') return true;
+  return (await closeProps()) && (await confirmLeave());
+}
 function onEdited({ now = false } = {}) {
-  if (!now) { S.lastInputAt = Date.now(); holdNote(); } else releaseHold(); // typing waits for Save; a click syncs as before
+  if (!now) {
+    S.lastInputAt = Date.now(); holdNote(); // typing waits for Save; a click syncs as before
+    if (S.clean == null) S.clean = S.lastText; // the note before this typing
+    S.lastText = el.editor.value;
+  } else releaseHold();
   updateSaveState();
   if (now) saveSoon(); else scheduleSave();
   // Typing in a note whose preview is slow to draw: wait for a short pause, so keys never queue up.
@@ -1911,7 +1953,10 @@ addEventListener('pagehide', () => {
 // ---------------------------------------------------------------- opening notes
 async function open(path, { line = null, push = true, find = null, file = null } = {}) {
   if (!path) return;
-  if (path !== S.path && !(await closeProps())) return;
+  if (path !== S.path && S.mode === 'note' && !(await leaveNote())) {
+    if (S.path && location.hash !== '#' + enc(S.path)) history.replaceState(null, '', '#' + enc(S.path)); // Back, then Keep editing
+    return;
+  }
   await flushSave();
   if (path !== S.path) releaseHold({ left: true });
   // Opened recently: draw the copy kept in memory at once, then check with the server (below).
@@ -1924,6 +1969,7 @@ async function open(path, { line = null, push = true, find = null, file = null }
     file = { path, content: pend.baseContent, hash: null };
   }
   const pend = store.get(pendingKey(path));
+  const samePath = S.path === path && S.mode === 'note';
   if (S.path !== path) S.taskFilter.clear();
   S.path = path;
   S.base = file.content;
@@ -1932,7 +1978,9 @@ async function open(path, { line = null, push = true, find = null, file = null }
   S.savedAt = file.mtime || null;
   S.mode = 'note';
   if (!fromMem) remember(path, file.content, file.hash, file.mtime);
+  const prevText = el.editor.value;
   el.editor.value = pend ? pend.content : file.content;
+  if (samePath) rebaseClean(prevText, el.editor.value); else { S.clean = null; S.lastText = el.editor.value; }
   store.set('last', path);
   if (push && location.hash !== '#' + enc(path)) history.pushState(null, '', '#' + enc(path));
   el.title.value = basename(path);
@@ -2035,6 +2083,8 @@ function releaseHold({ sync = true, keepalive = false, left = false, send = true
 }
 async function saveAndSync() {
   if (S.mode !== 'note' || !S.path) return;
+  sortTyped();
+  S.clean = null; // saved: nothing to discard any more
   // The release has to reach the server with (not after) the sync, or the sync still sees the note as
   // held, skips it and says everything is up to date: so it rides along in the sync request.
   const release = S.hold;
@@ -2155,7 +2205,7 @@ el.preview.addEventListener('click', (e) => { if (e.target.closest?.('.conflict-
 
 /** No note open (Vim's :q), also how the Calendar and Habits are left. */
 async function closeNote({ push = true } = {}) {
-  if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); releaseHold({ left: true }); }
+  if (S.mode === 'note') { if (!(await leaveNote())) return; await flushSave(); releaseHold({ left: true }); }
   else if (S.mode !== 'calendar' && S.mode !== 'habits') return;
   S.path = null; S.mode = 'empty';
   el.title.value = ''; el.crumbs.textContent = '';
@@ -2646,23 +2696,25 @@ const FEATURE_INFO = [
 ];
 // How Settings → Features is laid out: groups of add-ons, and add-ons with options of their own
 // (shown in a fold under their switch). Vim isn't listed: its switch is in Settings → Editor.
+// Every group is the same fold: a header and a line on what's in it; every add-on with options has the
+// same "Options" fold under its switch, shown while it's on.
 const FEATURE_GROUPS = [
-  { id: 'tasks', name: 'Task management', items: ['calendar', 'habits', 'kanban'] },
-  { id: 'writing', name: null, items: ['writing'] },
-  { id: 'other', name: null, items: ['themes', 'api', 'publicLinks'] },
+  { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
+  { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
+  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes on the web.', items: ['themes', 'api', 'publicLinks'] },
 ];
-const FEATURE_OPTIONS = { habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' + featureRow('collab') };
+const FEATURE_OPTIONS = { habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
 const FOLD_KEY = 'tickmark:featureFolds';
 const folds_ = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}'); } catch { return {}; } };
 function featureRow(id) {
   const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
   const needs = S.config?.featureNeeds || {};
-  const row = `<label class="check${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
+  const row = `<label class="check feat-row${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
     `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`;
-  const opts = FEATURE_OPTIONS[id]?.();
-  if (!opts) return row;
-  const open = folds_()['opt:' + id] ?? true;
-  return row + `<details class="feat-opts" data-fold="opt:${id}"${open ? ' open' : ''}><summary>${esc(name)} options</summary><div class="feat-opts-body">${opts}</div></details>`;
+  const opts = feat(id) && FEATURE_OPTIONS[id]?.();
+  if (!opts) return `<div class="feat-item">${row}</div>`;
+  const open = folds_()['opt:' + id] ?? false;
+  return `<div class="feat-item">${row}<details class="feat-opts" data-fold="opt:${id}"${open ? ' open' : ''}><summary>${CHEV}<span>Options</span></summary><div class="feat-opts-body">${opts}</div></details></div>`;
 }
 function renderFeatures() {
   // An add-on that can't work on this server yet (see featureNeeds in server/index.js) is greyed out,
@@ -2670,9 +2722,8 @@ function renderFeatures() {
   const daily = $('#daily-set');
   $('#features-list').innerHTML = FEATURE_GROUPS.map((g) => {
     const rows = g.items.map(featureRow).join('');
-    if (!g.name) return rows;
     const open = folds_()['group:' + g.id] ?? true;
-    return `<details class="feat-group" data-fold="group:${g.id}"${open ? ' open' : ''}><summary>${esc(g.name)}</summary><div class="feat-group-body">${rows}</div></details>`;
+    return `<details class="feat-group" data-fold="group:${g.id}"${open ? ' open' : ''}><summary>${CHEV}<span class="fg-head"><span class="fg-title">${esc(g.name)}</span><span class="fg-desc">${esc(g.desc)}</span></span></summary><div class="feat-group-body">${rows}</div></details>`;
   }).join('');
   // The daily note's folder and template (writing tools) keep their own element and buttons.
   const slot = $('#daily-slot');
@@ -2713,7 +2764,7 @@ $('#features-list').addEventListener('change', async (e) => {
     S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
     store.set('config', S.config);
     applyFeatures();
-    if (f === 'habits' || f === 'writing') renderFeatures(); // shows or hides their options
+    if (FEATURE_OPTIONS[f]) renderFeatures(); // shows or hides their options
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
 });
@@ -3120,12 +3171,12 @@ const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S,
   showMenu, store, tagOpts, toast, today, toggleTask });
 // public/calendar.js
 const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
-  atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
+  atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState,
   dailyOn: () => feat('writing'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d) });
 // public/habits.js
-const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc,
+const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, leaveNote, editBoard, el, esc,
   flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,
   showMenu, sizeTitle, store, toast, toggleTask, updateSaveState });
 // public/writing-tools.js

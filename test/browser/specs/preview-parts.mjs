@@ -67,6 +67,7 @@ export default async function () {
     await waitFor(() => ev(`/Changed elsewhere/.test(document.querySelector('#preview .embed')?.textContent || '')`), 8000).catch(() => {});
     ok('an embed whose note changed is redrawn', await ev(`/Changed elsewhere/.test(document.querySelector('#preview .embed')?.textContent || '')`));
     await ev(`document.querySelector('#editor').dispatchEvent(new Event('blur'))`); await sleep(500);
+    await ev(`document.querySelector('#btn-save').click()`); await sleep(800); // saved: leaving doesn't ask Save / Discard
 
     // A long note: all of it shows, and its last checkbox ticks its own line.
     await t.openNote('Big');

@@ -6,6 +6,10 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Editing
+- **Leaving a note you typed in asks Save, Discard or Keep editing** (another note, the Calendar, Habits). Typing still saves as you pause; Discard puts back the note as it was before the typing (merged on the server, so a change made elsewhere meanwhile stays). Clicks never ask. The three-way merge moved to `public/shared/merge.js` so the app can carry other changes into the copy Discard restores.
+- **Notes kept in due-date order re-sort when a due date changes anywhere**: Habits, the Calendar, board cards (one place: `editBoard`), `PUT /api/v1/task`, and typed dates on Save or leaving the note (`sortAfterDueChange` in shared/tasks.js). Sync already did.
+
 ### Sidebar
 - **Pin to top**: right-click a note or folder in the file tree (or its ⋯ on a phone) and pick Pin to top to keep it above everything else in its folder, folders included, so Inbox can sit at the top. Pinned rows show a pin; Unpin puts them back in name order. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
 
@@ -13,9 +17,11 @@ tags it, which publishes `:latest` and the version tags.
 - From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
 
 ### Settings
+- **Settings → Features, consistent folds**: every add-on is in a group (Task management, Writing, Customising and sharing) with a header and a line under it, and every add-on's options are in the same Options fold (closed at first, only while it's on). Live collaboration is its own switch in Writing.
 - **Settings → Features reorganised**: Calendar, Habits and Kanban boards under a foldable **Task management** group; add-ons with options have them in a fold under their switch (Habits: where it looks; Writing tools: the daily note setup and Live collaboration); folds are remembered per device. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
 
 ### Fixes
+- **The card editor on an embedded board closes as soon as Save is pressed**: it waited for the upload with nothing to show, so a first press looked like it did nothing and a second ran the save again. A second press while saving is ignored.
 - **Two quick changes to one note no longer lose the first** (Calendar date changes, ticks in embeds, board moves): a second change made before the first was saved started from the same old copy and replaced it, with a false Offline notice. Changes to a note now apply one after another; only the uploads overlap.
 - **Remove checks it's still the same item**: in the Calendar and on boards, Remove starts from the server's current copy and refuses ("That item changed meanwhile") if that line was changed elsewhere, instead of deleting the changed item.
 - **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.

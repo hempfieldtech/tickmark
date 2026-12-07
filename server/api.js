@@ -2,7 +2,7 @@
 // Signed in with a personal token (`Authorization: Bearer tm_…`), or with the app's own session.
 // Every endpoint takes and returns JSON; notes are named by their vault path in `?path=`.
 
-import { changeItem, insertInSection, localDate, TASK_LINE, parseTaskBody, setBodyField, itemNotes, notesLines } from '../public/shared/tasks.js';
+import { changeItem, insertInSection, localDate, TASK_LINE, parseTaskBody, setBodyField, itemNotes, notesLines, sortAfterDueChange } from '../public/shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from '../public/shared/recur.js';
 
 export const API_VERSION = 1;
@@ -275,6 +275,14 @@ export const ENDPOINTS = [
               after.find((x) => x.text.startsWith(it.text.replace(/\s*✅\s*\d{4}-\d\d-\d\d/u, '').slice(0, 40)) && x.state === STATE_NAME[ch]);
             if (again) line = again.line;
           }
+        }
+        // A note kept in due-date order is re-sorted when its due dates changed; find the item again.
+        const sorted = sortAfterDueChange(cur, text, localDate(new Date()));
+        if (sorted !== text) {
+          const was = text.split('\n')[line];
+          text = sorted;
+          const at = text.split('\n').indexOf(was);
+          if (at >= 0) line = at;
         }
         result = { line };
         return text;

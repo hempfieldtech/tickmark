@@ -44,13 +44,13 @@ export function scopePickHTML({ files, folders, isTemplate, esc, checked = [] })
 }
 
 export function initHabits(ctx) {
-  const { $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc, flushSave, mobile, isTemplate, kanbanInsert, loadTree, open, renderPresence, renderTree, reportPresence, scheduleSync, showMenu, sizeTitle, store, toast, toggleTask, updateSaveState } = ctx;
+  const { $, S, api, applyView, basename, closeNote, closeProps, leaveNote, editBoard, el, esc, flushSave, mobile, isTemplate, kanbanInsert, loadTree, open, renderPresence, renderTree, reportPresence, scheduleSync, showMenu, sizeTitle, store, toast, toggleTask, updateSaveState } = ctx;
   const view = $('#habit-view');
   const hb = { list: [], today: null, busy: new Set(), drawn: null };
   const last = viewCache(store);
 
   async function openHabits({ push = true } = {}) {
-    if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
+    if (S.mode === 'note') { if (!(await leaveNote())) return; await flushSave(); }
     if (S.mode === 'note') S.habitFrom = S.path; else if (S.mode !== 'habits') S.habitFrom = null;
     S.path = null; S.mode = 'habits';
     el.title.value = 'Habits'; el.title.disabled = true; el.crumbs.textContent = '';

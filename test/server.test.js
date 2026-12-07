@@ -1266,6 +1266,17 @@ test('REST API: tokens, notes and checklist items', async (t) => {
       assert.equal((await a('GET', '/api/v1/search?q=report')).data[0].path, 'Work/Plan.md');
     });
 
+    await t.test('tasks: a new due date re-sorts a note kept in due-date order', async () => {
+      await a('PUT', '/api/v1/note?path=Sorted.md', { content: '---\nsort-tasks: due\n---\n- [ ] Alpha 📅 2026-12-10\n- [ ] Beta 📅 2026-12-20\n- [ ] Gamma\n' });
+      const r = await a('PUT', '/api/v1/task?path=Sorted.md', { match: 'Beta', due: '2026-12-01' });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.line, 3, 'the reply points at the item where it went');
+      assert.equal((await a('GET', '/api/v1/note?path=Sorted.md')).data.content, '---\nsort-tasks: due\n---\n- [ ] Beta 📅 2026-12-01\n- [ ] Alpha 📅 2026-12-10\n- [ ] Gamma\n');
+      await a('PUT', '/api/v1/note?path=Plain.md', { content: '- [ ] Alpha 📅 2026-12-10\n- [ ] Beta 📅 2026-12-20\n' });
+      await a('PUT', '/api/v1/task?path=Plain.md', { match: 'Beta', due: '2026-12-01' });
+      assert.match((await a('GET', '/api/v1/note?path=Plain.md')).data.content, /^- \[ \] Alpha/, 'a note without the setting keeps its order');
+    });
+
     await t.test('tasks: repeat rules, notes, and setting or clearing fields', async () => {
       const add = await a('POST', '/api/v1/tasks?path=Home.md', { text: 'Water the plants #task', due: '2026-12-01', priority: 'highest', recur: 'every week on monday', notes: 'The big fern\nand the cactus' });
       assert.equal(add.status, 200);

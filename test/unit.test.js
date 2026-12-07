@@ -812,3 +812,18 @@ test('conflict blocks: parsed, and settled one way or another', async () => {
   assert.equal(fixed, 'a\nB here\nc');
   assert.ok(!hasConflictMarkers(fixed));
 });
+
+test('sortAfterDueChange: re-sorts due-ordered notes only when a due date changed', async () => {
+  const { sortAfterDueChange, dueChanged } = await import('../public/shared/tasks.js');
+  const note = '---\nsort-tasks: due\n---\n- [ ] A 📅 2026-12-10\n- [ ] B 📅 2026-12-20\n- [ ] C\n';
+  const moved = note.replace('2026-12-20', '2026-12-01');
+  assert.ok(dueChanged(note, moved));
+  assert.equal(sortAfterDueChange(note, moved, '2026-12-07'), '---\nsort-tasks: due\n---\n- [ ] B 📅 2026-12-01\n- [ ] A 📅 2026-12-10\n- [ ] C\n');
+  const swapped = '---\nsort-tasks: due\n---\n- [ ] B 📅 2026-12-20\n- [ ] A 📅 2026-12-10\n- [ ] C\n';
+  assert.ok(!dueChanged(note, swapped), 'moving items around is not a date change');
+  assert.equal(sortAfterDueChange(note, swapped, '2026-12-07'), swapped, 'so a hand-made order stays');
+  const plain = note.replace('sort-tasks: due', 'sort-tasks: priority');
+  assert.equal(sortAfterDueChange(plain, plain.replace('2026-12-20', '2026-12-01'), '2026-12-07'), plain.replace('2026-12-20', '2026-12-01'), 'only due-ordered notes');
+  const headers = '---\ndue-headers: today\n---\n- [ ] A 📅 2026-12-20\n\n## Today\n';
+  assert.match(sortAfterDueChange(headers, headers.replace('2026-12-20', '2026-12-07'), '2026-12-07'), /## Today\n- \[ \] A 📅 2026-12-07/, 'due-headers notes re-file');
+});

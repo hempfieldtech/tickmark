@@ -636,6 +636,25 @@ export const autoSort = (text, today = localDate(new Date())) => {
   return k.length ? sortTasks(text, k) : text;
 };
 
+/**
+ * After an edit that isn't typing (the Calendar, Habits, a board card, the API), re-sort a note that keeps
+ * its tasks in due-date order (`sort-tasks: due` or `due-headers:` in its frontmatter) when a due date
+ * changed: set, moved, cleared, or a dated item added or removed. Other edits leave the order alone.
+ */
+export function sortAfterDueChange(before, after, today) {
+  if (after === before || !(sortKeysFrom(after).includes('due') || Object.keys(dueHeadersFrom(after)).length)) return after;
+  return dueChanged(before, after) ? autoSort(after, today) : after;
+}
+const DUE_IN = /(?:📅|due:)\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/u;
+/** Whether the checklist items' due dates differ between two versions of a note (order aside). */
+export function dueChanged(before, after) {
+  const dated = (text) => text.split('\n').flatMap((l) => {
+    const m = l.match(TOP_ITEM), due = m && (m[3] || '').match(DUE_IN)?.[1];
+    return due ? [`${due}|${m[3].replace(DUE_IN, '').replace(/\s+/g, ' ').trim()}`] : [];
+  }).sort().join('\n');
+  return dated(before) !== dated(after);
+}
+
 // ---------------------------------------------------------------- due-date headers
 // A note whose frontmatter says `due-headers: today` (or `overdue=Late, today=Due today, tomorrow,
 // week=This week, later`) keeps its open, dated checklist items under headings by due date: an item

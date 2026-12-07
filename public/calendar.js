@@ -12,7 +12,7 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { viewCache, sameData } from './view-cache.js';
 
 export function initCalendar(ctx) {
-  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState, dailyOn, hasDaily, openDaily } = ctx;
+  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState, dailyOn, hasDaily, openDaily } = ctx;
 
   const calView = $('#cal-view');
   const last = viewCache(store);
@@ -60,7 +60,7 @@ export function initCalendar(ctx) {
   }
   /** The Calendar in the editor area; `note` shows only that note's tasks. */
   async function openCalendar({ note = undefined, push = true } = {}) {
-    if (S.mode === 'note') { if (!(await closeProps())) return; await flushSave(); }
+    if (S.mode === 'note') { if (!(await leaveNote())) return; await flushSave(); }
     const now = new Date();
     cal.month = cal.month || new Date(now.getFullYear(), now.getMonth(), 1);
     cal.sel = cal.sel || ymd(now);

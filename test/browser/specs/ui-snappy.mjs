@@ -83,6 +83,7 @@ export default async function () {
     ok('typing saves', /Typed line/.test(srv.read('Holder.md')));
     ok('...without downloading the note list again', (await requests(`/GET \\/api\\/tree/`)) === 0, JSON.stringify(await ev('window.__log')));
     ok('...or the note', (await requests(`/GET \\/api\\/file\\?path=Holder/`)) === 0, JSON.stringify(await ev('window.__log')));
+    await ev(`document.querySelector('#btn-save').click()`); await sleep(800); // saved: leaving doesn't ask Save / Discard
 
     // ---- search: name matches at once, text matches after
     await ev(`window.__delay = 600`);
@@ -119,6 +120,7 @@ export default async function () {
 
     // ---- the Calendar: a date change moves at once
     await ev(`window.__delay = 0`);
+    await ev(`document.querySelector('#btn-save').click()`); await sleep(800); // saved: leaving doesn't ask Save / Discard
     await t.goto(srv.url + '/#:calendar');
     await ev(SLOW);
     await waitFor(() => ev(`[...document.querySelectorAll('#cal-grid .cal-task')].some((c) => /Pay rent/.test(c.textContent))`), 8000);
