@@ -1531,6 +1531,8 @@ S.vim = !!store.get('vim', false);
 if (S.vim) vim.enable();
 function setVim(on) {
   S.vim = !!on;
+  // Vim lives in Settings → Editor only: switching it on there turns its add-on back on if it was off.
+  if (S.vim && S.config?.features?.vim === false) api('PUT', '/api/config', { features: { vim: true } }).then((c) => { S.config = c; store.set('config', c); }).catch((err) => toast(err.message));
   store.set('vim', S.vim);
   savePref('vim', S.vim);
   if ($('#opt-vim')) $('#opt-vim').checked = S.vim;
@@ -2605,23 +2607,54 @@ function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featur
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
   ['habits', 'Habits', 'Your repeating tasks as habits: streaks, the days kept, and a grid of the last 15 weeks, in the sidebar.'],
-  ['writing', 'Writing tools', 'An outline of the open note (jump to and move sections), a word goal per note, writing stats, a daily note, and unlinked mentions under the backlinks.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
+  ['writing', 'Writing tools', 'An outline of the open note (jump to and move sections), a word goal per note, writing stats, a daily note, and unlinked mentions under the backlinks.'],
+  ['collab', 'Live collaboration', 'See each other\'s cursors when a note is open in more than one place, and let guests edit through public links.'],
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
   ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
-  ['collab', 'Live collaboration', 'See each other\'s cursors when a note is open in more than one place, and let guests edit through public links.'],
   ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
 ];
+// How Settings → Features is laid out: groups of add-ons, and add-ons with options of their own
+// (shown in a fold under their switch). Vim isn't listed: its switch is in Settings → Editor.
+const FEATURE_GROUPS = [
+  { id: 'tasks', name: 'Task management', items: ['calendar', 'habits', 'kanban'] },
+  { id: 'writing', name: null, items: ['writing'] },
+  { id: 'other', name: null, items: ['themes', 'api', 'publicLinks'] },
+];
+const FEATURE_OPTIONS = { habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' + featureRow('collab') };
+const FOLD_KEY = 'tickmark:featureFolds';
+const folds_ = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}'); } catch { return {}; } };
+function featureRow(id) {
+  const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
+  const needs = S.config?.featureNeeds || {};
+  const row = `<label class="check${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
+    `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`;
+  const opts = FEATURE_OPTIONS[id]?.();
+  if (!opts) return row;
+  const open = folds_()['opt:' + id] ?? true;
+  return row + `<details class="feat-opts" data-fold="opt:${id}"${open ? ' open' : ''}><summary>${esc(name)} options</summary><div class="feat-opts-body">${opts}</div></details>`;
+}
 function renderFeatures() {
   // An add-on that can't work on this server yet (see featureNeeds in server/index.js) is greyed out,
   // with what it needs; it becomes selectable as soon as that's set up.
-  const needs = S.config?.featureNeeds || {};
-  $('#features-list').innerHTML = FEATURE_INFO.map(([id, name, note]) =>
-    `<label class="check${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
-    `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`
-    + (id === 'habits' ? habitScopeHTML() : '')).join('');
+  const daily = $('#daily-set');
+  $('#features-list').innerHTML = FEATURE_GROUPS.map((g) => {
+    const rows = g.items.map(featureRow).join('');
+    if (!g.name) return rows;
+    const open = folds_()['group:' + g.id] ?? true;
+    return `<details class="feat-group" data-fold="group:${g.id}"${open ? ' open' : ''}><summary>${esc(g.name)}</summary><div class="feat-group-body">${rows}</div></details>`;
+  }).join('');
+  // The daily note's folder and template (writing tools) keep their own element and buttons.
+  const slot = $('#daily-slot');
+  if (slot && daily) slot.replaceWith(daily); else if (daily) $('#features-parking').append(daily);
 }
+$('#features-list').addEventListener('toggle', (e) => {
+  const d = e.target.closest?.('details[data-fold]');
+  if (!d) return;
+  const f = folds_(); f[d.dataset.fold] = d.open;
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch {}
+}, true);
 // Where Habits looks for repeating tasks: every note, or the notes and folders picked (config.habitScope).
 // Shown under the Habits switch while it's on. Goal habits count wherever they are.
 function habitScopeHTML() {
@@ -2651,7 +2684,7 @@ $('#features-list').addEventListener('change', async (e) => {
     S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
     store.set('config', S.config);
     applyFeatures();
-    if (f === 'habits') renderFeatures(); // shows or hides where Habits looks
+    if (f === 'habits' || f === 'writing') renderFeatures(); // shows or hides their options
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
 });
@@ -2712,7 +2745,7 @@ function showSection(sec) {
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { renderHome(); $('#opt-vim').closest('label').hidden = !feat('vim'); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
+  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings

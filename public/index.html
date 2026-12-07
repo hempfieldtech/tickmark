@@ -31,7 +31,7 @@
       </div>
       <div id="tree-pane" class="tree-pane">
         <div class="vault-head" id="vault-head">
-          <button type="button" class="vault-toggle" id="vault-toggle" aria-expanded="true" title="Show or hide the notes">
+          <button type="button" class="vault-toggle" id="vault-toggle" aria-expanded="true">
             <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><span class="name">Vault</span></button>
           <span class="vault-tools">
             <button class="icon-btn" id="btn-new" title="New note (Ctrl+N)" aria-label="New note">
@@ -313,7 +313,6 @@
             <label class="grow" id="opt-home-note-wrap" hidden>Note <input id="opt-home-note" list="home-notes" placeholder="Note name" autocomplete="off" spellcheck="false"></label>
             <datalist id="home-notes"></datalist></div>
           <p class="note" id="opt-home-msg">What the app shows when it starts on this device; each phone or computer has its own choice. A link to a note, the Calendar or Habits still opens that.</p>
-          <div class="row daily-row" id="daily-set" hidden><span class="grow" id="daily-set-text"></span><button type="button" class="btn" id="btn-daily-set">Change…</button></div>
           <label class="check"><input type="checkbox" id="opt-vim"><span><span class="check-title">Vim mode</span>
             <span class="note">(normal, insert and visual modes, motions, operators, counts, text objects, search, marks and <code>:</code> commands; the bottom bar shows the mode)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-lines"><span><span class="check-title">Line numbers</span>
@@ -333,6 +332,9 @@
         <section data-sec="features" class="set-body">
           <p class="note">Tickmark's core is always on: notes, checklists that sync with your CalDAV task apps, and signing in. These add-ons can each be switched on or off, just for you. Switching one off hides it and the server refuses it too; your notes and settings for it are kept for when it's back.</p>
           <div id="features-list"></div>
+          <div id="features-parking" hidden>
+            <div class="row daily-row" id="daily-set" hidden><span class="grow" id="daily-set-text"></span><button type="button" class="btn" id="btn-daily-set">Change…</button></div>
+          </div>
         </section>
 
         <section data-sec="about" class="set-body">
