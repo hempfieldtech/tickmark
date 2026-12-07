@@ -59,13 +59,13 @@ export function initBoards(ctx) {
     if (kbAdding?.key === key) openKbAdd(body.querySelector(`.kb-add[data-ch="${kbAdding.ch}"]`), true);
   }
   /** Change a board's note: the open note goes through the editor (so it saves like any edit), another note through the server. */
-  function editBoard(path, fn) {
+  function editBoard(path, fn, opts) {
     if (S.mode === 'note' && path === S.path) {
       const next = fn(el.editor.value);
       if (next !== el.editor.value) applyEdit(next);
       return;
     }
-    return editEmbedded(path, fn);
+    return editEmbedded(path, fn, opts);
   }
   /** Where a new item goes: after the board's last open (not filed) item, else above its Complete /
    * Cancelled / Archive headings, else at the end of its section or note. */
@@ -508,7 +508,7 @@ export function initBoards(ctx) {
       ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
         : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
       { label: 'Open in its note', run: () => open(path, { line }) },
-      { label: 'Remove', danger: true, run: () => removeTask(path, line) },
+      { label: 'Remove', danger: true, run: () => removeTask(path, line, (card.querySelector('.kb-title')?.textContent || '').replace(/^\(empty\)$/, '')) },
     ]);
   }
   el.preview.addEventListener('contextmenu', (e) => {
@@ -520,16 +520,21 @@ export function initBoards(ctx) {
   });
   /** Take a checklist item (and its sub-items) out of its note, with Undo. A synced one is deleted
    * from the task list at the next sync, and can be brought back from Deleted tasks. */
-  async function removeTask(path, line) {
+  async function removeTask(path, line, expectTitle = '') {
     let removed = null, title = '';
+    // The words of the title shown on screen must still be on that line: the note may have changed
+    // elsewhere since (a sync, another device), and then this line is another item, or a renamed one.
+    const words = String(expectTitle).split(/\s+/).filter((w) => w.length > 2).slice(0, 3);
     await editBoard(path, (text) => {
       const c = kanbanCards(text).find((x) => x.line === line);
       if (!c) { toast('That item has moved: try again'); return text; }
+      const l = text.split('\n')[line] || '';
+      if (!words.every((w) => l.includes(w))) { toast('That item changed meanwhile: try again'); return text; }
       const lines = text.split('\n');
       removed = lines.splice(c.line, c.end - c.line + 1);
       title = cardBits(c.body).title || 'item';
       return lines.join('\n');
-    });
+    }, { fresh: true });
     if (!removed) return;
     const back = removed;
     toast(`Removed “${title}”`, { label: 'Undo', run: () => editBoard(path, (text) => { const l = text.split('\n'); l.splice(Math.min(line, l.length), 0, ...back); return l.join('\n'); }) });
