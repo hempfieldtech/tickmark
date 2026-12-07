@@ -78,6 +78,24 @@
     }
   }
   apply();
+  // What the theme did while the page started (Settings → About → diagnostics: Theme at start): the
+  // system scheme the browser reported, the theme picked, and any change in the first seconds. A phone
+  // that reports light for a moment before dark shows here as a change, the likely white flash.
+  const START_KEY = 'tickmark:themeStarts';
+  const t0 = performance.now();
+  const start = { at: new Date().toISOString(), system: dark.matches ? 'dark' : 'light', theme: root.dataset.theme,
+    painted: root.style.backgroundColor || root.getAttribute('style') || '', steps: [] };
+  const step = (what) => { if (start.steps.length < 12) start.steps.push(`${Math.round(performance.now() - t0)} ms ${what}`); };
+  const saveStart = () => { try {
+    const list = JSON.parse(localStorage.getItem(START_KEY) || '[]').filter((s) => s.at !== start.at);
+    localStorage.setItem(START_KEY, JSON.stringify([start, ...list].slice(0, 6)));
+  } catch {} };
+  dark.addEventListener('change', () => { step(`system scheme now ${dark.matches ? 'dark' : 'light'}, theme ${root.dataset.theme}`); saveStart(); });
+  let lastTheme = root.dataset.theme;
+  new MutationObserver(() => { if (root.dataset.theme === lastTheme) return; lastTheme = root.dataset.theme; step(`theme changed to ${lastTheme}`); saveStart(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  addEventListener('DOMContentLoaded', () => { step('page parsed'); saveStart(); });
+  addEventListener('load', () => { step(`loaded, background ${getComputedStyle(document.body).backgroundColor}`); saveStart(); setTimeout(() => { step('3 s after load'); saveStart(); }, 3000); });
+  saveStart();
   dark.addEventListener('change', apply);
   addEventListener('storage', (e) => { if (e.key === KEY) apply(); }); // other tabs
   addEventListener('DOMContentLoaded', apply);                     // sets theme-color once styles exist

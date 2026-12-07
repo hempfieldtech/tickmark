@@ -18,6 +18,13 @@ export function initAbout(ctx) {
     list = list.filter((r) => Date.now() - Date.parse(r.at) < 86400000);
     return list.length ? list.map((r) => `${new Date(r.at).toLocaleString()}: ${r.reason}`).join('\n') : 'None in the last day';
   }
+  /** How the theme started on this device's last few opens (see START_KEY in theme.js). */
+  function themeStarts() {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('tickmark:themeStarts') || '[]'); } catch {}
+    return list.length ? list.map((s) => `${new Date(s.at).toLocaleString()}: system ${s.system}, theme ${s.theme}` +
+      `${s.painted ? `, painted ${s.painted}` : ', not painted'}${s.steps?.length ? '\n  ' + s.steps.join('\n  ') : ''}`).join('\n') : 'Nothing yet';
+  }
   const ago = (t) => (t ? new Date(t).toLocaleTimeString() : 'never');
   async function diagRows() {
     const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
@@ -29,6 +36,7 @@ export function initAbout(ctx) {
     const l = live() || {};
     return [
       ['Reloaded itself', recentReloads(), 'scroll'],
+      ['Theme at start', themeStarts(), 'scroll'],
       ['Offline copy', reg?.active ? `Service worker active · ${caches_.filter((k) => k.startsWith('tickmark-')).join(', ') || 'no cache'}` : 'No service worker'],
       ['Waiting to upload', waiting ? `${waiting} note${waiting === 1 ? '' : 's'} with offline edits` : 'Nothing'],
       ['Live connection', `${l.state || 'not started'}${l.at ? ` since ${ago(l.at)}` : ''}${l.caughtUpAt ? ` · last caught up ${ago(l.caughtUpAt)}` : ''}`],
