@@ -72,7 +72,16 @@ export default async function () {
       await waitFor(() => ev(`!!${row('Write daily')}`), 5000).catch(() => {});
       ok('Habits shows the new name and goal', /🎯 \d+\/800 words today/.test(await ev(`${row('Write daily')}?.textContent || ''`)), await ev(`${row('Write daily')}?.textContent || ''`));
       const after = await ev(`${row('Write daily')}?.querySelector('.hb-streak b')?.textContent || ''`);
-      ok('its days and streak carried over (no ^id, new name)', ['3', '2'].includes(after), after); // weekdays only now: a weekend day in the run may not count
+      // Weekdays only now: the logged days are the three before today, and weekend ones no longer count, so
+      // the streak is the weekdays among them, back from yesterday (Sat and Sun skipped), until one isn't logged.
+      let want = 0;
+      for (let n = -1; ; n--) {
+        const d = new Date(); d.setDate(d.getDate() + n);
+        if (d.getDay() === 0 || d.getDay() === 6) continue;
+        if (n < -3) break;
+        want++;
+      }
+      ok('its days and streak carried over (no ^id, new name)', after === String(want), `${after}, expected ${want}`);
       const log = (await srv.api('GET', '/api/habits')).habits.find((h) => h.title === 'Write daily').log;
       ok('the log moved to the new key', log.length === 3, JSON.stringify(log));
 
