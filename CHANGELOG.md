@@ -7,6 +7,7 @@ tags it, which publishes `:latest` and the version tags.
 ## Unreleased
 
 ### Fixes
+- **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.
 - **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
 
 ### Writing
