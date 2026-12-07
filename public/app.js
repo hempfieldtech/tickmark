@@ -138,6 +138,15 @@ const S = {
 // Folding headings in the editor (editor-folds.js): el.editor.value and its selection stay the real text.
 const folds = installFolds(el.editor, { store, path: () => S.path, onChange: () => { renderGutter(); renderCursors(); } });
 const tagOpts = () => ({ itemTags: S.config?.itemTags || ['task'], sectionTags: S.config?.sectionTags || ['sync'] });
+/** "Syncs with <account>" for a synced item's mark: an item tag wins over a section tag, earlier accounts
+ *  win ties (as accountFor in server/sync.js). */
+function syncMarkTitle(t) {
+  const accts = S.config?.accounts || [];
+  const norm = (x) => String(x).replace(/^#/, '').trim().toLowerCase();
+  const a = (t?.syncTags || []).map((g) => accts.find((x) => (x.itemTags || []).map(norm).includes(norm(g)))).find(Boolean)
+    || (t?.scopeTags || []).map((g) => accts.find((x) => (x.sectionTags || []).includes(g))).find(Boolean);
+  return a?.name ? `Syncs with ${a.name}` : 'Syncs with your CalDAV task list';
+}
 const syncConfigured = () => !!S.config?.accounts?.some((a) => a.url && a.calendarUrl);
 
 // ---------------------------------------------------------------- offline
@@ -148,6 +157,7 @@ function setOffline(on) {
   if (!!S.offline === on) return;
   S.offline = on;
   document.documentElement.classList.toggle('offline', on);
+  $('#offline-banner').hidden = !on; // the notice at the top of the sidebar
   renderSync(); updateSaveState();
   if (document.getElementById('dlg-settings')?.open) showSection(S.settingsSection); // grey out (or bring back) the sections that need the server
   if (!on && Object.keys(prefQueue).length) sendPrefs(); // theme or editor changes made offline
@@ -159,6 +169,7 @@ async function checkOnline() {
   return !S.offline;
 }
 addEventListener('offline', () => setOffline(true));
+$('#offline-check').onclick = async () => { if (await checkOnline()) toast('Back online'); else toast('Still offline: the server doesn\'t answer'); };
 addEventListener('online', () => checkOnline());
 setInterval(() => { if (S.offline) checkOnline(); }, 15000);
 
@@ -577,7 +588,8 @@ function renderPreview(opts) {
     cb.dataset.line = line;
     const on = synced.has(line), link = on && linked.has(line);
     cb.classList.toggle('synced', on);
-    const title = on ? (link ? 'Syncs with your CalDAV task list' : 'Goes to your CalDAV task list at the next sync')
+    // Linked items say which account on their sync mark, not on the box.
+    const title = on ? (link ? '' : 'Goes to your CalDAV task list at the next sync')
       : cb.dataset.state === 'progress' ? 'In progress' : cb.dataset.state === 'cancelled' ? 'Cancelled' : '';
     if (cb.title !== title) cb.title = title;
     const host = cb.parentElement.tagName === 'P' ? cb.parentElement : li;
@@ -585,7 +597,7 @@ function renderPreview(opts) {
     if (link && !mark && host) {
       const m = document.createElement('span');
       m.className = 'sync-mark';
-      m.title = 'Syncs with your CalDAV task list';
+      m.title = syncMarkTitle(parsed.find((t) => t.line === line));
       m.innerHTML = SYNC_ICON;
       if (host !== li) host.append(m);
       else li.insertBefore(m, li.querySelector(':scope > .item-notes, :scope > ul, :scope > ol'));
@@ -2023,7 +2035,7 @@ function renderSaveButtons() {
   $('#btn-save-fab').hidden = !(note && mobile.matches && effectiveView() === 'edit');
   for (const b of [$('#btn-save'), $('#btn-save-fab')]) {
     b.classList.toggle('pending', !!S.hold);
-    b.title = S.hold ? 'Save and sync (Ctrl+S): your changes here go to your task app when you save or leave the note' : 'Save and sync (Ctrl+S)';
+    b.removeAttribute('title');
   }
 }
 $('#btn-save').onclick = () => saveAndSync();
@@ -2384,11 +2396,11 @@ function renderSyncButton() {
   const b = el.sync, st = S.sync;
   b.className = 'sync-btn';
   const label = b.querySelector('.label');
-  if (S.me?.demo) { label.textContent = 'Demo: sync is off'; b.title = 'CalDAV sync is turned off in this demo. Your notes here are a private sandbox, wiped after a while unused.'; return; }
-  if (!syncConfigured()) { label.textContent = 'Set up CalDAV sync'; b.title = 'Connect a CalDAV task list'; return; }
+  b.removeAttribute('title');
+  if (S.me?.demo) { label.textContent = 'Demo: sync is off'; return; }
+  if (!syncConfigured()) { label.textContent = 'Set up CalDAV sync'; return; }
   if (S.offline) {
-    b.classList.add('error', 'offline'); label.textContent = 'Offline';
-    b.title = 'Tickmark is running offline: it can\'t reach the server. Changes to your notes are kept on this device and sync once the connection is back. Click to check now.';
+    b.classList.add('error', 'offline'); label.textContent = 'Offline'; // the notice at the top of the sidebar says the rest
     return;
   }
   if (st.state === 'syncing') { b.classList.add('syncing'); label.textContent = 'Syncing…'; return; }
