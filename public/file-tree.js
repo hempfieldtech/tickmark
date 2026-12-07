@@ -73,7 +73,16 @@ export function initFileTree(ctx) {
     api('PUT', '/api/config', { prefs: { pinned: next } }).then((c) => { S.config = c; store.set('config', c); })
       .catch((err) => toast(`Couldn't save the pin: ${err.message}`));
   }
-  const PIN_ICON = '<svg class="t-pin" viewBox="0 0 24 24" aria-label="Pinned"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>';
+  // The pin button sits on the row with the New note / New folder buttons and the ⋯: shown on hover like
+  // them, and always on a pinned row (filled), where it unpins. Used by touch (no hover), the tree hides the
+  // unpinned rows' buttons (a tap there would pin by surprise) and the ⋯ menu offers Pin instead. Touch is
+  // told by the last pointer used in the sidebar, first guessed from the screen, so a touch laptop gets both.
+  const PIN_SVG = '<svg class="t-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>';
+  const pinBtn = (pinned, isFolder) => `<button type="button" class="icon-btn t-pin-btn" title="${pinned ? 'Unpin' : 'Pin to top'}" aria-label="${pinned ? 'Unpin' : `Pin this ${isFolder ? 'folder' : 'note'} to the top`}" aria-pressed="${pinned}">${PIN_SVG}</button>`;
+  let touchInput = matchMedia('(hover: none)').matches;
+  const setTouch = (on) => { if (on !== touchInput) { touchInput = on; el.treePane.classList.toggle('touch-input', on); } };
+  el.treePane.classList.toggle('touch-input', touchInput);
+  for (const type of ['pointerdown', 'pointerover']) el.treePane.addEventListener(type, (e) => setTouch(e.pointerType === 'touch'), { capture: true, passive: true });
   function renderTree() {
     renderCollapseBtn();
     const pins = pinSet();
@@ -83,10 +92,10 @@ export function initFileTree(ctx) {
       const fPin = ([, f]) => pins.has(pinKey(f.path, true)), nPin = (f) => pins.has(pinKey(f.path, false));
       const folderRow = ([name, f], pinned) => {
         const isOpen = S.openFolders.has(f.path);
-        return `<div class="t-row folder${isOpen ? ' open' : ''}${pinned ? ' pinned' : ''}${S.sel.has('d:' + f.path) ? ' selected' : ''}" data-folder="${esc(f.path)}" draggable="true">${CHEV}<span class="name">${esc(name)}</span>${pinned ? PIN_ICON : ''}${MORE}</div>`
+        return `<div class="t-row folder${isOpen ? ' open' : ''}${pinned ? ' pinned' : ''}${S.sel.has('d:' + f.path) ? ' selected' : ''}" data-folder="${esc(f.path)}" draggable="true">${CHEV}<span class="name">${esc(name)}</span>${pinBtn(pinned, true)}${MORE}</div>`
           + (isOpen ? `<div class="t-children">${html(f)}</div>` : '');
       };
-      const fileRow = (f, pinned) => `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${pinned ? ' pinned' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${pinned ? PIN_ICON : ''}${treeBadge(f.path)}${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
+      const fileRow = (f, pinned) => `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${pinned ? ' pinned' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${treeBadge(f.path)}${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${pinBtn(pinned, false)}${MORE}</div>`;
       // Pinned folders, pinned notes, then the other folders and notes, each in name order.
       return folders.filter(fPin).map((x) => folderRow(x, true)).join('') + files.filter(nPin).map((f) => fileRow(f, true)).join('')
         + folders.filter((x) => !fPin(x)).map((x) => folderRow(x, false)).join('') + files.filter((f) => !nPin(f)).map((f) => fileRow(f, false)).join('');
@@ -110,6 +119,7 @@ export function initFileTree(ctx) {
     const row = e.target.closest('.t-row');
     if (!row) return;
     if (e.target.closest('.t-more')) { e.stopPropagation(); return treeMenu(row, e.target.closest('.t-more')); }
+    if (e.target.closest('.t-pin-btn')) { e.stopPropagation(); return togglePin(row.dataset.folder ?? row.dataset.path, row.dataset.folder != null); }
     // Ctrl/Cmd+click picks rows one by one, Shift+click a run of them; in selection mode a plain click does too.
     // The open note counts as already picked: Ctrl+click adds to it, Shift+click runs from it.
     const openRow = S.mode === 'note' && S.path && !S.sel.size ? 'f:' + S.path : null;
@@ -171,7 +181,7 @@ export function initFileTree(ctx) {
       items.push({ label: 'Export as one HTML file', run: () => exportAs('html', folder) });
       items.push({ label: 'Export as one Word document', run: () => exportAs('docx', folder) });
     }
-    items.push(isPinned(path, folder != null) ? { label: 'Unpin', run: () => togglePin(path, folder != null) } : { label: 'Pin to top', run: () => togglePin(path, folder != null) });
+    if (touchInput) items.push(isPinned(path, folder != null) ? { label: 'Unpin', run: () => togglePin(path, folder != null) } : { label: 'Pin to top', run: () => togglePin(path, folder != null) });
     items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
     items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
     items.push({ label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(path, folder != null) });
@@ -394,7 +404,7 @@ export function initFileTree(ctx) {
   function placeHoverTools() {
     const row = hoverFolder && el.tree.querySelector(`.t-row.folder[data-folder="${CSS.escape(hoverFolder)}"]`);
     if (!row) { hoverTools.remove(); el.treePane.classList.remove('folder-tools'); return; }
-    if (hoverTools.parentNode !== row) row.insertBefore(hoverTools, row.querySelector('.t-more'));
+    if (hoverTools.parentNode !== row) row.insertBefore(hoverTools, row.querySelector('.t-pin-btn') || row.querySelector('.t-more'));
     el.treePane.classList.add('folder-tools');
   }
   el.tree.addEventListener('pointerover', (e) => {

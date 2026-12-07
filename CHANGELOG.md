@@ -12,14 +12,14 @@ tags it, which publishes `:latest` and the version tags.
 - **Notes kept in due-date order re-sort when a due date changes anywhere**: Habits, the Calendar, board cards (one place: `editBoard`), `PUT /api/v1/task`, and typed dates on Save or leaving the note (`sortAfterDueChange` in shared/tasks.js). Sync already did.
 
 ### Sidebar
-- **Pin to top**: right-click a note or folder in the file tree (or its ⋯ on a phone) and pick Pin to top to keep it above everything else in its folder, folders included, so Inbox can sit at the top. Pinned rows show a pin; Unpin puts them back in name order. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
+- **Pin to top**: the pin button on a note's or folder's row in the file tree (shown on hover, beside New note / New folder and ⋯) keeps it above everything else in its folder, folders included, so Inbox can sit at the top. A pinned row keeps a filled pin; clicking it again puts the row back in name order. Used by touch (no hover), Pin to top / Unpin are in the row's ⋯ menu instead, and only pinned rows show the pin. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
 
 ### Tooltips
 - From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
 
 ### Settings
-- **Settings → Features, consistent folds**: every add-on is in a group (Task management, Writing, Customising and sharing) with a header and a line under it, and every add-on's options are in the same Options fold (closed at first, only while it's on). Live collaboration is its own switch in Writing.
-- **Settings → Features reorganised**: Calendar, Habits and Kanban boards under a foldable **Task management** group; add-ons with options have them in a fold under their switch (Habits: where it looks; Writing tools: the daily note setup and Live collaboration); folds are remembered per device. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
+- **Settings → Features laid out like the other pages**: add-ons are in three groups (Task management, Writing, Customising and sharing), each a heading with a line under it, and the left pane lists the groups under Features like CalDAV's headings; no folds. An add-on's options (Habits: where it looks; Writing tools: the daily note setup) show under its switch while it's on. Live collaboration is its own switch in Writing. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
+- **The left pane's arrow only on sections that list something**: Single sign-on (single-user), Public links (admins) and Backup (non-admins) showed an arrow with nothing under it.
 
 ### Fixes
 - **The card editor on an embedded board closes as soon as Save is pressed**: it waited for the upload with nothing to show, so a first press looked like it did nothing and a second ran the save again. A second press while saving is ignored.

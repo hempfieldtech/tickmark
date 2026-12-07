@@ -2841,47 +2841,33 @@ const FEATURE_INFO = [
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
   ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
 ];
-// How Settings → Features is laid out: groups of add-ons, and add-ons with options of their own
-// (shown in a fold under their switch). Vim isn't listed: its switch is in Settings → Editor.
-// Every group is the same fold: a header and a line on what's in it; every add-on with options has the
-// same "Options" fold under its switch, shown while it's on.
+// How Settings → Features is laid out: groups of add-ons, each a heading like the other Settings pages
+// (so the left pane lists them under Features) with a line on what's in it. An add-on with options of
+// its own shows them under its switch while it's on. Vim isn't listed: its switch is in Settings → Editor.
 const FEATURE_GROUPS = [
   { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
   { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
   { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes on the web.', items: ['themes', 'api', 'publicLinks'] },
 ];
 const FEATURE_OPTIONS = { habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
-const FOLD_KEY = 'tickmark:featureFolds';
-const folds_ = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}'); } catch { return {}; } };
 function featureRow(id) {
   const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
   const needs = S.config?.featureNeeds || {};
   const row = `<label class="check feat-row${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
     `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`;
   const opts = feat(id) && FEATURE_OPTIONS[id]?.();
-  if (!opts) return `<div class="feat-item">${row}</div>`;
-  const open = folds_()['opt:' + id] ?? false;
-  return `<div class="feat-item">${row}<details class="feat-opts" data-fold="opt:${id}"${open ? ' open' : ''}><summary>${CHEV}<span>Options</span></summary><div class="feat-opts-body">${opts}</div></details></div>`;
+  return `<div class="feat-item">${row}${opts ? `<div class="feat-opts" data-opts="${id}">${opts}</div>` : ''}</div>`;
 }
 function renderFeatures() {
   // An add-on that can't work on this server yet (see featureNeeds in server/index.js) is greyed out,
   // with what it needs; it becomes selectable as soon as that's set up.
   const daily = $('#daily-set');
-  $('#features-list').innerHTML = FEATURE_GROUPS.map((g) => {
-    const rows = g.items.map(featureRow).join('');
-    const open = folds_()['group:' + g.id] ?? true;
-    return `<details class="feat-group" data-fold="group:${g.id}"${open ? ' open' : ''}><summary>${CHEV}<span class="fg-head"><span class="fg-title">${esc(g.name)}</span><span class="fg-desc">${esc(g.desc)}</span></span></summary><div class="feat-group-body">${rows}</div></details>`;
-  }).join('');
+  $('#features-list').innerHTML = FEATURE_GROUPS.map((g) =>
+    `<div class="feat-group" data-group="${g.id}"><h4 class="sub-head">${esc(g.name)}</h4><p class="note">${esc(g.desc)}</p>${g.items.map(featureRow).join('')}</div>`).join('');
   // The daily note's folder and template (writing tools) keep their own element and buttons.
   const slot = $('#daily-slot');
   if (slot && daily) slot.replaceWith(daily); else if (daily) $('#features-parking').append(daily);
 }
-$('#features-list').addEventListener('toggle', (e) => {
-  const d = e.target.closest?.('details[data-fold]');
-  if (!d) return;
-  const f = folds_(); f[d.dataset.fold] = d.open;
-  try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch {}
-}, true);
 // Where Habits looks for repeating tasks: every note, or the notes and folders picked (config.habitScope).
 // Shown under the Habits switch while it's on. Goal habits count wherever they are.
 function habitScopeHTML() {
@@ -2911,7 +2897,7 @@ $('#features-list').addEventListener('change', async (e) => {
     S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
     store.set('config', S.config);
     applyFeatures();
-    if (FEATURE_OPTIONS[f]) renderFeatures(); // shows or hides their options
+    if (FEATURE_OPTIONS[f]) { renderFeatures(); renderSubnav(); } // shows or hides their options
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
 });
@@ -2983,6 +2969,12 @@ function showSection(sec) {
 // and the one in view is marked as you scroll.
 const sectionBody = (sec) => (sec === 'caldav' ? form : setDlg.querySelector(`.set-main > [data-sec="${sec}"]`));
 const visibleIn = (x) => x.offsetParent !== null || x.getClientRects().length > 0;
+// Whether a heading would show once its section is open: nothing between it and the section is hidden.
+// (Sections other than the open one are hidden themselves, so visibleIn can't tell for them.)
+function shownIn(x, body) {
+  for (let e = x; e && e !== body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === 'none') return false;
+  return true;
+}
 function subnavTargets(sec) {
   const body = sectionBody(sec);
   if (!body) return [];
@@ -3001,7 +2993,10 @@ function renderSubnav() {
   setDlg.querySelectorAll('.set-nav .set-sub').forEach((x) => x.remove());
   const sec = S.settingsSection;
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
-    const has = !!sectionBody(b.dataset.sec)?.querySelector('h4, .account');
+    // The arrow only on sections with headings to list (some have headings only shown in some setups).
+    const body = sectionBody(b.dataset.sec);
+    const root = body && (b.dataset.sec === 'caldav' ? body.querySelector('section[data-sec="caldav"]') : body);
+    const has = !!root && [...root.querySelectorAll('h4, .account')].some((x) => (x.matches('.account') || !x.closest('.account')) && shownIn(x, root));
     b.classList.toggle('has-sub', has);
     if (has) b.setAttribute('aria-expanded', String(b.dataset.sec === sec)); else b.removeAttribute('aria-expanded');
   });
@@ -3076,6 +3071,9 @@ function openSettings(sec) {
   form.moveCompleted.checked = c.moveCompleted !== false;
   form.serverSyncMinutes.value = c.serverSyncMinutes ?? 0;
   renderMe();
+  renderFeatures(); // drawn now, so the left pane knows Features has headings before it's opened
+  $('#backup-server-box').hidden = isMulti() && !isAdmin(); // likewise for Backup's and Single sign-on's
+  $('#sso-body').hidden = !isAdmin();
   // Settings opens on the first section in its list (About), unless a caller asks for a particular one.
   const first = [...setDlg.querySelectorAll('.set-nav [data-sec]')].map((b) => b.dataset.sec).find((x) => SECTIONS[x] && sectionVisible(x));
   showSection(typeof sec === 'string' ? sec : first);
