@@ -598,6 +598,14 @@ test('branding: name, logo and favicon for everyone, set by admins', async () =>
     assert.deepEqual([tm.theme_color, tm.background_color], ['#1e1e2e', '#1e1e2e']);
     assert.equal((await c.call('GET', '/manifest.webmanifest?bg=red')).data.theme_color, '#2f7d6d', 'only hex');
     assert.ok(tm.shortcuts.length >= 2 && tm.share_target.action === '/');
+    // The app page is painted in the theme's colour from its first frame (no white flash on a phone).
+    const page = (cookie) => fetch(srv.base + '/', { headers: cookie ? { cookie } : {} }).then((r) => r.text());
+    const dark = await page('tm_bg=1e1e2e');
+    assert.match(dark, /<html lang="en" style="background-color:#1e1e2e;color-scheme:dark">/);
+    assert.match(dark, /<meta name="color-scheme" content="dark">/);
+    assert.match(dark, /<meta name="theme-color" content="#1e1e2e">/);
+    assert.match(await page('tm_bg=f7f6f3'), /color-scheme:light/);
+    for (const c of [null, 'tm_bg=red', 'tm_bg=1e1e2e"><script>']) assert.match(await page(c), /<html lang="en">/, String(c));
     const sw = (await c.call('GET', '/sw.js')).data;
     for (const f of ['/app.js', '/vim.js', '/shared/folds.js', '/vendor/marked.esm.js']) assert.ok(sw.includes(`"${f}"`), f + ' precached');
   } finally { await srv.stop(); }
