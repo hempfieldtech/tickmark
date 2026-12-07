@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Tooltips
+- From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
+
 ### Settings
 - **Settings → Features reorganised**: Calendar, Habits and Kanban boards under a foldable **Task management** group; add-ons with options have them in a fold under their switch (Habits: where it looks; Writing tools: the daily note setup and Live collaboration); folds are remembered per device. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
 

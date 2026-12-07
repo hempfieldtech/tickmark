@@ -40,6 +40,7 @@ export default async function () {
     await waitFor(() => ev(`document.querySelectorAll('#preview li').length === 4`), 8000).catch(() => {});
     const gap = await ev(`[...document.querySelectorAll('#preview li')].map(li => ({ notes: li.querySelector('.item-notes')?.textContent.trim() || '', title: [...li.querySelector('p').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() }))`);
     ok('blank line: every title stays on its checkbox line', gap.map((g) => g.title).join('|') === 'First|Second|Third after a blank line|Fourth', JSON.stringify(gap));
+    ok('the sync mark names the account; the synced box itself has no tooltip', await ev(`(() => { const m = document.querySelector('#preview .sync-mark'); const cb = document.querySelector('#preview input.task-cb.synced'); return !!m && m.title === 'Syncs with Test' && !!cb && !cb.title; })()`), await ev(`document.querySelector('#preview .sync-mark')?.title`));
     ok('blank line: the sync mark sits in its own place, not over a chip', await ev(`(() => { const m = [...document.querySelectorAll('#preview li')][1].querySelector('p > .sync-mark'); if (!m) return false; const a = m.getBoundingClientRect(), b = m.querySelector('svg').getBoundingClientRect(); return b.left >= a.left - 1 && b.right <= a.right + 1; })()`));
     ok('blank line: only real notes become notes', gap.map((g) => g.notes).join('|') === '||Its note|', JSON.stringify(gap));
 

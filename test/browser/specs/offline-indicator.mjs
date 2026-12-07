@@ -26,6 +26,7 @@ export default async function () {
       return { shown: getComputedStyle(b).display !== 'none', text: l.textContent, labelLeft: l.getBoundingClientRect().right <= d.getBoundingClientRect().left + 1, red: getComputedStyle(d).backgroundColor }; })()`);
     ok('the server stops: the bottom bar says Offline', bar.shown && bar.text === 'Offline', JSON.stringify(bar));
     ok('"Offline" sits to the left of the dot', bar.labelLeft, JSON.stringify(bar));
+    ok('the sidebar shows the offline notice, and the sync button has no tooltip', await ev(`!document.querySelector('#offline-banner').hidden && !document.querySelector('#btn-sync').title`));
     await t.view('preview');
     await ev(`document.querySelector('#preview input[type=checkbox]').click()`); await sleep(1200);
     await ev(`document.querySelector('#btn-sync').click()`); await sleep(800);
@@ -35,6 +36,7 @@ export default async function () {
     await ev(`document.querySelector('#btn-sync').click()`); // check now
     await waitFor(() => ev(`!document.querySelector('#wc-sync').classList.contains('offline')`), 20000).catch(() => {});
     ok('the server is back: the indicator clears', !(await ev(`document.querySelector('#wc-sync').classList.contains('offline')`)));
+    ok('…and the offline notice goes', await ev(`document.querySelector('#offline-banner').hidden`));
     await waitFor(() => srv.read('Away.md').includes('[x]'), 20000).catch(() => {});
     ok('the kept tick uploads', srv.read('Away.md').includes('[x]'), srv.read('Away.md'));
   } finally { await t.close(); await br.stop(); if (paused) await srv.resume().catch(() => {}); await srv.stop(); }

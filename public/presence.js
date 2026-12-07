@@ -41,7 +41,7 @@ export function initPresence(ctx) {
       const label = `${who} · ${p.device}${p.line != null ? ` · line ${p.line + 1}` : ''}`;
       return `<span class="pchip" style="--h:${hue(p.id)}" title="${esc(label)}">${esc((p.name || p.device || '?')[0].toUpperCase())}</span>`;
     }).join('') + (watching ? `<span class="pchip watch" title="${watching} ${watching === 1 ? 'person is' : 'people are'} viewing through the public link">👁 ${watching}</span>` : '');
-    box.title = others.length ? 'Also editing this note: edits are shared within a second' : '';
+    box.title = others.length ? 'Also editing this note' : '';
     renderCursors();
   }
 

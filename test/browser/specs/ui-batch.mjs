@@ -20,7 +20,7 @@ export default async function () {
     let { ev } = t;
     await t.goto(srv.url + '/'); await sleep(800);
     const tips = await ev(`[document.querySelector('#btn-calendar').title, document.querySelector('#btn-habits').title]`);
-    ok('Calendar and Habits tooltips drop "click again to close"', tips.every((s) => s && !/click again/i.test(s)), tips.join(' | '));
+    ok('Calendar and Habits links have no tooltip (their labels say it)', tips.every((s) => !s), tips.join(' | '));
     await t.goto(srv.url + '/#:calendar'); await sleep(1200);
     ok('desktop: the New button reads + New', (await ev(`document.querySelector('#cal-new').innerText.trim()`)) === '+ New');
 
