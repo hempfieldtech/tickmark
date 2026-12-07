@@ -1208,6 +1208,16 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #dlg-habit-new[data-edit] .new-only { display: none !important; }
 #features-list .feat-sub { margin: -2px 0 10px 30px; display: grid; gap: 6px; }
 #features-list .feat-sub .note { margin: 0; }
+#features-list details.feat-group { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 0 12px; }
+#features-list details.feat-group > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+#features-list .feat-group-body { padding-bottom: 4px; }
+#features-list details.feat-opts { margin: -4px 0 12px 30px; }
+#features-list details.feat-opts > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 2px 0; width: max-content; }
+#features-list details.feat-opts > summary:hover { color: var(--text); }
+#features-list .feat-opts-body { display: grid; gap: 8px; padding: 6px 0 0; }
+#features-list .feat-opts-body .feat-sub { margin: 0; }
+#features-list .feat-opts-body .daily-row:not([hidden]) { display: flex; gap: 10px; font-size: 13px; }
+#features-list .feat-opts-body .daily-row .btn { font-size: 13px; padding: 4px 10px; }
 .cal-new-body .note:empty { display: none; }
 .cal-new-body .row > label.hb-goal-n { flex: 0 0 110px; }
 .hb-goal-pick { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; background: var(--bg); }

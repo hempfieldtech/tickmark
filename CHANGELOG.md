@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Settings
+- **Settings → Features reorganised**: Calendar, Habits and Kanban boards under a foldable **Task management** group; add-ons with options have them in a fold under their switch (Habits: where it looks; Writing tools: the daily note setup and Live collaboration); folds are remembered per device. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
+
 ### Fixes
 - **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.
 - **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
