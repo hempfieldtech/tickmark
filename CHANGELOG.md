@@ -14,6 +14,10 @@ tags it, which publishes `:latest` and the version tags.
 - **Smarter paste**: a link over selected words makes a Markdown link; rich text from a web page or document becomes Markdown (cleaned by the note sanitiser first); Ctrl+Shift+V pastes plain text.
 - **Focus and typewriter modes** for Zen (Settings → Editor, per device): dim all but the current paragraph; keep the typing line in the middle.
 
+### Repeating tasks
+- **Done late lands after today.** A repeating task checked off when overdue moves to its first date after today, like tasks.org, instead of one step from its old date (a daily task three days late is due tomorrow, not still overdue). Habits counts both that and a task app's single step as done.
+- **Repeat from: The due date / When it's done**, a clear choice in the card editor and the habit dialogs, instead of the "Count from when it's done" box. Each task picks its own.
+
 ### Habits
 - **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
 - **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
@@ -25,6 +29,8 @@ tags it, which publishes `:latest` and the version tags.
 - **New habit** (+ New habit in the header; just + on a phone): name, how often (or a custom rule), first due day and time, priority and an optional description, like a task. With a CalDAV account picked it goes in that account's note from Settings with its tag, so it syncs; otherwise in a note you pick, or a new one.
 - **Goal habits** (New habit → Goal): ticked for you when a measure from your notes reaches a goal on a day it's due: words written that day, or checklist items finished that day, across all notes or in notes and folders you pick. Written in the note as `🎯 500 words in Writing/` before the 🔁 rule; Habits shows today's progress ("🎯 312/500 words today"). A due day that ends short of the goal counts as missed and moves on. Words count as you add them (a note's growth that day; deleting text takes none off, a note copied in from outside doesn't count). No sync option for these yet.
 - **The view dropdown stands on its own**, without the word "View" next to it.
+- **Edit habit… has every option New habit has**, for plain habits too (it was Edit goal…, for goal habits only, with name, goal and rule): Tick or Goal, how often and Repeat from, due date and time, priority, description, CalDAV account and note. Another note or account moves the item there with its description and sub-items; its days and streak follow it.
+- **Where Habits looks** (Settings → Features, under Habits): all notes, or the notes and folders you pick. Goal habits show wherever they are. Picked notes and folders follow renames.
 - **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
 
 ### Writing

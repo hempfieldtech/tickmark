@@ -392,7 +392,7 @@ export function initBoards(ctx) {
     return t && t.title === cardEd.was.title ? t : null;
   }
   // Repeats: a few common rules in the menu, anything else as words in Custom (the same words a 🔁 in a
-  // note takes), and "Count from when it's done" for rules that restart from the day you finish.
+  // note takes), and Repeat from (the due date, or when it's done) for rules that restart from the day you finish.
   const withoutWhenDone = (rule) => rule.split(';').filter((p) => p !== 'X-WHEN=DONE').join(';');
   /** The rule the Repeats fields describe: null for none, false if Custom isn't understood. */
   function cardRepeatRule() {
@@ -400,7 +400,7 @@ export function initBoards(ctx) {
     if (!pick) return null;
     const words = pick === 'custom' ? $('#card-repeat-text').value.trim().replace(/^🔁\s*/u, '').replace(/\s+when done$/i, '') : pick;
     if (!words) return false;
-    return parseRecurrence(words + ($('#card-repeat-done').checked ? ' when done' : '')) || false;
+    return parseRecurrence(words + ($('#card-repeat-done').value === 'done' ? ' when done' : '')) || false;
   }
   function renderCardRepeat() {
     const pick = $('#card-repeat').value, rule = cardRepeatRule();
@@ -413,7 +413,7 @@ export function initBoards(ctx) {
   }
   for (const id of ['#card-repeat', '#card-repeat-text', '#card-repeat-done', '#card-date']) $(id).addEventListener('input', renderCardRepeat);
   function fillCardRepeat(rule) {
-    $('#card-repeat-done').checked = !!rule && rule.split(';').includes('X-WHEN=DONE');
+    $('#card-repeat-done').value = rule && rule.split(';').includes('X-WHEN=DONE') ? 'done' : 'due';
     $('#card-repeat-text').value = '';
     if (!rule) { $('#card-repeat').value = ''; return renderCardRepeat(); }
     const base = withoutWhenDone(rule);

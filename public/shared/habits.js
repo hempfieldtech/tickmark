@@ -36,8 +36,11 @@ export function detectCompletions(before, after, path, today) {
       continue;
     }
     if (!o || o.done || !o.due || !t.due || dayOf(t.due) <= dayOf(o.due)) continue;
-    const next = nextOccurrence(o.recur, { due: o.due, doneDate: today, today });
-    if (next && dayOf(next.due) === dayOf(t.due)) out.push({ key, occ: dayOf(o.due), day: today });
+    // Tickmark (and tasks.org) jump an overdue one to its first date after today; other task apps
+    // step once from the old date: either counts.
+    const moved = [nextOccurrence(o.recur, { due: o.due, doneDate: today, today }),
+      nextOccurrence(o.recur, { due: o.due, doneDate: today, today, stepOnce: true })];
+    if (moved.some((n) => n && dayOf(n.due) === dayOf(t.due))) out.push({ key, occ: dayOf(o.due), day: today });
   }
   return out;
 }
@@ -211,12 +214,15 @@ export function goalToken({ goal, metric, scope = [] }) {
 export const habitTitle = (title) => stripGoal(title).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').replace(/\s+/g, ' ').trim();
 
 /**
- * Edit a habit's line in place (Habits → Edit goal…): `title` (the name as habitTitle gives it), `goal`
- * ({ goal, metric, scope }) and `rule` (an RRULE). Everything else on the line (tags, priority, date,
- * the ^id, the order things were typed in) stays as it was; a field that didn't change isn't touched.
- * Returns { line } or { error }.
+ * Edit a habit's line in place (Habits → Edit…): `title` (the name as habitTitle gives it), `goal`
+ * ({ goal, metric, scope }, or null to make it a plain tick habit), `rule` (an RRULE), `due`
+ * ("YYYY-MM-DD[ HH:MM]", or null to clear it), `priority` (an emoji, or '' for none) and `tags`
+ * ({ remove: [tags], add: tag }: a CalDAV account's tag). A field left out stays as it is, and so
+ * does everything else on the line (other tags, the ^id, the order things were typed in); a field
+ * that didn't change isn't touched. Returns { line } or { error }.
  */
-export function editHabitLine(line, { title, goal, rule } = {}) {
+export function editHabitLine(line, opts = {}) {
+  const { title, goal, rule, due, priority, tags } = opts;
   const m = String(line || '').match(TASK_LINE);
   if (!m || m[4] == null) return { error: 'That line isn\'t a checklist item any more' };
   let body = m[4];
@@ -230,6 +236,7 @@ export function editHabitLine(line, { title, goal, rule } = {}) {
       body = body.slice(0, at) + now + body.slice(at + was.length);
     }
   }
+  if (goal === null && 'goal' in opts) body = body.replace(GOAL, ' ').replace(/\s{2,}/g, ' ').trim();
   if (goal) {
     const tok = goalToken(goal);
     if (GOAL.test(body)) body = body.replace(GOAL, (s) => (/^\s/.test(s) ? ' ' : '') + tok);
@@ -239,6 +246,23 @@ export function editHabitLine(line, { title, goal, rule } = {}) {
     }
   }
   if (rule && describeRecurrence(rule) !== describeRecurrence(parseTaskBody(body).recur || '')) body = setBodyField(body, 'recur', `🔁 ${describeRecurrence(rule)}`);
+  if (due !== undefined && (due || null) !== (parseTaskBody(body).due || null)) {
+    if (due && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(due)) return { error: 'Not a date' };
+    body = setBodyField(body, 'due', due ? `📅 ${due}` : null);
+  }
+  if (priority !== undefined) {
+    const now = (body.match(/(?:^|\s)(🔺|⏫|🔼|🔽|⏬)(?=\s|$)/u) || [])[1] || '';
+    if (now !== (priority || '')) body = setBodyField(body, 'priority', priority || null);
+  }
+  for (const t of tags?.remove || []) {
+    const re = new RegExp(`(^|\\s)#${t.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')}(?=\\s|$)`, 'giu');
+    body = body.replace(re, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  if (tags?.add && !new RegExp(`(^|\\s)#${tags.add.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')}(\\s|$)`, 'iu').test(body)) {
+    // After the name and its own tags, before the goal, priority, rule and date.
+    const at = body.search(/\s(?:🎯|🔺|⏫|🔼|🔽|⏬|🔁|📅|due:|✅|\^[A-Za-z0-9-]+\s*$)/u);
+    body = at >= 0 ? `${body.slice(0, at)} #${tags.add}${body.slice(at)}` : `${body} #${tags.add}`;
+  }
   return { line: `${m[1]}${m[2]} [${m[3]}] ${body}` };
 }
 

@@ -287,10 +287,10 @@ export function buildTaskLine(task, model, { doneDate = null, extraTags = [] } =
  * stays linked to the same CalDAV todo), like a task app does. No completed copy is left behind
  * (the note's history keeps every version). Returns { open, openLine }, or null if the series is over.
  */
-export function advanceRecurring(task, { doneDate, today }) {
+export function advanceRecurring(task, { doneDate, today, stepOnce = false }) {
   if (!task.recur) return null;
   const when = doneDate || task.doneDate || today;
-  const next = nextOccurrence(task.recur, { due: task.due, doneDate: when, today });
+  const next = nextOccurrence(task.recur, { due: task.due, doneDate: when, today, stepOnce });
   if (!next) return null;
   const open = { ...taskModel(task), done: false, due: next.due, recur: next.rule };
   return { open, openLine: buildTaskLine(task, open) };
@@ -320,7 +320,7 @@ export function setBodyField(body, field, token) {
 }
 
 /** Toggle the checkbox on a given line of text. Returns the new text (or the same text if not a checkbox). */
-export function toggleLine(text, lineNo, { stampDone = true } = {}) {
+export function toggleLine(text, lineNo, { stampDone = true, today = localDate(new Date()), stepOnce = false } = {}) {
   const lines = text.split('\n');
   const line = lines[lineNo];
   if (line == null) return text;
@@ -330,7 +330,7 @@ export function toggleLine(text, lineNo, { stampDone = true } = {}) {
   if (nowDone && stampDone) {
     const tm = line.match(TASK_LINE);
     const t = tm && { prefix: tm[1], bullet: tm[2], done: false, ...parseTaskBody(tm[4]) };
-    const a = t?.recur && advanceRecurring(t, { today: localDate(new Date()) });
+    const a = t?.recur && advanceRecurring(t, { today, stepOnce });
     if (a) {
       lines[lineNo] = a.openLine;
       return lines.join('\n');
@@ -339,7 +339,6 @@ export function toggleLine(text, lineNo, { stampDone = true } = {}) {
   let rest = m[3];
   if (stampDone) {
     if (nowDone && !DONE_DATE.test(rest)) {
-      const today = localDate(new Date());
       const bid = rest.match(BLOCK_ID);
       rest = bid ? `${rest.slice(0, bid.index)} ✅ ${today}${rest.slice(bid.index)}` : `${rest.replace(/\s+$/, '')} ✅ ${today}`;
     } else if (!nowDone) {
@@ -589,9 +588,9 @@ export function cancelSubtasks(text, lineNo) {
  */
 export function changeItem(text, lineNo, ch = null, opts = {}) {
   const r = changeItemOnly(text, lineNo, ch, opts);
-  return r.text === text ? r : { ...r, text: autoSort(r.text) };
+  return r.text === text ? r : { ...r, text: autoSort(r.text, opts.today) };
 }
-function changeItemOnly(text, lineNo, ch = null, { moveCompleted = true } = {}) {
+function changeItemOnly(text, lineNo, ch = null, { moveCompleted = true, today } = {}) {
   const was = (text.split('\n')[lineNo] ?? '').match(ITEM_STATE)?.[1];
   if (was === undefined) return { text, open: 0 };
   const finished = (c) => 'xX-'.includes(c);
@@ -604,7 +603,7 @@ function changeItemOnly(text, lineNo, ch = null, { moveCompleted = true } = {}) 
   let next = text;
   if (want === '-') next = cancelSubtasks(next, lineNo);
   // Checking an open item goes through toggleLine: ✅ date, and a recurring one moves on.
-  next = 'xX'.includes(want) && !finished(was) ? toggleLine(next, lineNo) : setTaskState(next, lineNo, want);
+  next = 'xX'.includes(want) && !finished(was) ? toggleLine(next, lineNo, today ? { today } : {}) : setTaskState(next, lineNo, want);
   const kind = (c) => (c === '-' ? 'cancelled' : 'xX'.includes(c) ? 'done' : 'open');
   if (next === text || !moveCompleted || kind(want) === kind(was)) return { text: next, open: 0 };
   // A recurring item moved on to its next date and stays open where it is.

@@ -245,8 +245,9 @@ function nextDate(r, base, anchorDay) {
  * The occurrence after this one. `due` is "YYYY-MM-DD[ HH:MM]" or null; `doneDate` is the completion
  * date (used for "when done" rules, and when there's no due date). Returns { due, rule } with the
  * rule updated (COUNT counts down), or null when the series is over or the rule can't be computed.
+ * A rule that repeats from the due date skips on past `today` (overdue done late → next date after today).
  */
-export function nextOccurrence(rule, { due = null, doneDate = null, today }) {
+export function nextOccurrence(rule, { due = null, doneDate = null, today, stepOnce = false }) {
   const r = parseRRule(rule);
   if (!UNIT_OF[r.FREQ] || Object.keys(r).some((k) => !KNOWN.has(k))) return null;
   if (r.COUNT && +r.COUNT <= 1) return null;
@@ -254,8 +255,16 @@ export function nextOccurrence(rule, { due = null, doneDate = null, today }) {
   const fromDone = r['X-WHEN'] === 'DONE' || !due;
   const baseStr = fromDone ? (doneDate || today) : due.slice(0, 10);
   const base = toD(baseStr);
-  const next = nextDate(r, base, (due ? toD(due.slice(0, 10)) : base).getUTCDate());
+  const anchorDay = (due ? toD(due.slice(0, 10)) : base).getUTCDate();
+  let next = nextDate(r, base, anchorDay);
   if (!next) return null;
+  // An overdue task done late lands on its first date after today, like task apps do, instead of
+  // one step on from the old date (which would often still be overdue). Pass `stepOnce` for the old step.
+  if (!fromDone && today && !stepOnce) {
+    const t = toD(today);
+    for (let k = 0; next && next <= t && k < 5000; k++) next = nextDate(r, next, anchorDay);
+    if (!next) return null;
+  }
   if (r.UNTIL && fromD(next).replace(/-/g, '') > r.UNTIL.slice(0, 8)) return null;
   if (r.COUNT) r.COUNT = String(+r.COUNT - 1);
   return { due: fromD(next) + (time ? ' ' + time : ''), rule: formatRRule(r) };

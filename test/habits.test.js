@@ -20,7 +20,7 @@ test('detectCompletions: a check, a date moved on by one occurrence, and what is
   const T = '2026-12-02';
   const was = tasks(`- [ ] Run 🔁 every day 📅 ${T} ^aa\n- [ ] Read 🔁 every week 📅 ${T}\n- [ ] Tax 📅 ${T}`);
   // Checked in the app: the line stays open with the next date.
-  const ticked = toggleLine(`- [ ] Run 🔁 every day 📅 ${T} ^aa`, 0).replace(/\n$/, '');
+  const ticked = toggleLine(`- [ ] Run 🔁 every day 📅 ${T} ^aa`, 0, { today: T }).replace(/\n$/, '');
   assert.match(ticked, /📅 2026-12-03/);
   const now = tasks(`${ticked}\n- [ ] Read 🔁 every week 📅 ${T}\n- [ ] Tax 📅 2026-12-03`);
   assert.deepEqual(detectCompletions(was, now, 'N.md', T), [{ key: 'aa', occ: T, day: T }]);
@@ -28,6 +28,11 @@ test('detectCompletions: a check, a date moved on by one occurrence, and what is
   const r2 = tasks(`- [ ] Run 🔁 every day 📅 ${T} ^aa\n- [ ] Read 🔁 every week 📅 2026-12-09`);
   assert.deepEqual(detectCompletions(was, r2, 'N.md', T), [{ key: 'N.md\u0000Read', occ: T, day: T }]);
   // Postponed by more than one step, or moved back: not a completion.
+  // Done late: Tickmark (and tasks.org) jump to the next date after today, other apps step once; both count.
+  const late = tasks('- [ ] Walk 🔁 every day 📅 2026-11-29 ^wk');
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-12-03 ^wk'), 'N.md', T), [{ key: 'wk', occ: '2026-11-29', day: T }]);
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-11-30 ^wk'), 'N.md', T), [{ key: 'wk', occ: '2026-11-29', day: T }]);
+  assert.deepEqual(detectCompletions(late, tasks('- [ ] Walk 🔁 every day 📅 2026-12-01 ^wk'), 'N.md', T), [], 'moved to a date neither gives');
   assert.deepEqual(detectCompletions(was, tasks(`- [ ] Run 🔁 every day 📅 2026-12-05 ^aa`), 'N.md', T), []);
   assert.deepEqual(detectCompletions(was, tasks(`- [ ] Run 🔁 every day 📅 2026-12-01 ^aa`), 'N.md', T), []);
   // Checked (not moved on yet, e.g. typed [x] in another editor): a completion, once.
@@ -122,7 +127,7 @@ test('the index logs completions when a note changes, and remembers when each ha
   let [h] = ix.habits();
   assert.equal(h.key, 'aa');
   assert.equal(h.since, '2026-12-02');
-  ix.indexFile('Daily.md', toggleLine('- [ ] Run 🔁 every day 📅 2026-12-02 ^aa\n', 0));
+  ix.indexFile('Daily.md', toggleLine('- [ ] Run 🔁 every day 📅 2026-12-02 ^aa\n', 0, { today: '2026-12-02' }));
   [h] = ix.habits();
   assert.deepEqual(h.log.map((e) => [e.occ, e.day, e.source]), [['2026-12-02', '2026-12-02', 'note']]);
   // The same occurrence logged again (sync, say) stays one entry.
@@ -183,5 +188,35 @@ test('goals: the server ticks a habit when the day\'s words reach it, and moves 
     assert.match(read('Habits.md'), new RegExp(`Finish one 🎯 1 task 🔁 every day 📅 ${N} \\^gt`));
     ws.checkGoals();
     assert.equal(ws.index.habits().find((h) => h.key === 'gt').log.length, 2, 'nothing more once both are done');
+  } finally { ws.close(); }
+});
+
+test('where Habits looks: the scope setting filters tick habits, not goal habits', async () => {
+  const { cleanHabitScope } = await import('../server/config.js');
+  assert.deepEqual(cleanHabitScope(['Work/', '/Home.md', 'work/']), ['Work/', 'Home.md'], 'trimmed, deduplicated');
+  for (const bad of [['../x'], ['a//b'], [''], 'Work/']) assert.throws(() => cleanHabitScope(bad));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-scope-'));
+  const ix = new Index(path.join(dir, 'index.sqlite'));
+  ix.indexFile('Work/Plan.md', '- [ ] Standup 🔁 every weekday 📅 2026-12-07\n');
+  ix.indexFile('Home.md', '- [ ] Bins 🔁 every week 📅 2026-12-07\n- [ ] Write 🎯 5 words 🔁 every day 📅 2026-12-07\n');
+  const names = (scope) => ix.habits({ scope }).map((h) => h.title).sort().join(',');
+  assert.equal(names(null), 'Bins,Standup,Write');
+  assert.equal(names([]), 'Bins,Standup,Write');
+  assert.equal(names(['Work/']), 'Standup,Write');
+  assert.equal(names(['home']), 'Bins,Write', 'a note without .md');
+});
+
+test('where Habits looks follows renamed notes and folders', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-scope-mv-'));
+  fs.mkdirSync(path.join(dir, 'data')); fs.mkdirSync(path.join(dir, 'vault', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'vault', 'Work', 'Plan.md'), 'x\n');
+  fs.writeFileSync(path.join(dir, 'vault', 'Home.md'), 'y\n');
+  fs.writeFileSync(path.join(dir, 'data', 'config.json'), JSON.stringify({ features: { habits: true }, habitScope: ['Work/', 'Home', 'Other.md'] }));
+  const ws = new Workspace({ dataDir: path.join(dir, 'data'), vaultDir: path.join(dir, 'vault') });
+  try {
+    ws.rename('Work', 'Job');
+    assert.deepEqual(ws.config.get().habitScope, ['Job/', 'Home', 'Other.md']);
+    ws.rename('Home.md', 'House.md');
+    assert.deepEqual(ws.config.get().habitScope, ['Job/', 'House', 'Other.md']);
   } finally { ws.close(); }
 });

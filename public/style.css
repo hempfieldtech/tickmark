@@ -1206,6 +1206,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-new-body .note.err:empty { display: none; }
 #dlg-habit-new:not([data-kind="goal"]) .goal-only, #dlg-habit-new[data-kind="goal"] .tick-only { display: none !important; }
 #dlg-habit-new[data-edit] .new-only { display: none !important; }
+#features-list .feat-sub { margin: -2px 0 10px 30px; display: grid; gap: 6px; }
+#features-list .feat-sub .note { margin: 0; }
 .cal-new-body .note:empty { display: none; }
 .cal-new-body .row > label.hb-goal-n { flex: 0 0 110px; }
 .hb-goal-pick { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; background: var(--bg); }

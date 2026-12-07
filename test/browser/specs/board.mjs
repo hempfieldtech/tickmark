@@ -65,11 +65,11 @@ export default async function () {
     ok('and Save is refused', await ev(`document.querySelector('#dlg-card').open`));
     await set('#card-repeat-text', 'every 2 weeks on monday, friday');
     ok('a rule it reads is described', (await ev(`document.querySelector('#card-repeat-hint').textContent`)) === 'Repeats every 2 weeks on Monday, Friday');
-    await ev(`document.querySelector('#card-repeat-done').click()`);
+    await set('#card-repeat-done', 'done');
     await ev(`document.querySelector('#card-form').requestSubmit()`); await sleep(800);
     ok('Save writes the rule, keeping 🔺 and the id', file().includes('- [ ] Write the plan #task 🔺 🔁 every 2 weeks on Monday, Friday when done 📅 2026-12-03 ^tplan001'));
     await openCard('Write the plan');
-    ok('reopened: Custom, with the box ticked', JSON.stringify(await ev(`[document.querySelector('#card-repeat').value, document.querySelector('#card-repeat-text').value, document.querySelector('#card-repeat-done').checked]`)) === '["custom","every 2 weeks on Monday, Friday",true]');
+    ok('reopened: Custom, repeating from when it\'s done', JSON.stringify(await ev(`[document.querySelector('#card-repeat').value, document.querySelector('#card-repeat-text').value, document.querySelector('#card-repeat-done').value]`)) === '["custom","every 2 weeks on Monday, Friday","done"]');
     await set('#card-repeat', ''); await ev(`document.querySelector('#card-form').requestSubmit()`); await sleep(800);
     ok('Doesn\'t repeat removes the rule', file().includes('- [ ] Write the plan #task 🔺 📅 2026-12-03 ^tplan001'));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));

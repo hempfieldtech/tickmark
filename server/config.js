@@ -75,6 +75,20 @@ function cleanDaily(v) {
   if (template && (badPath(template) || template.includes('/'))) throw bad('Daily note template must be a template name');
   return { folder, template };
 }
+
+/** Where Habits looks for repeating tasks (Settings → Features): note paths and folders ending in "/";
+ *  empty is every note. */
+export function cleanHabitScope(v) {
+  if (!Array.isArray(v)) throw bad('Habits scope is a list of notes and folders');
+  if (v.length > 500) throw bad('Pick at most 500 notes and folders for Habits');
+  const out = [];
+  for (const x of v) {
+    const s = String(x ?? '').trim().replace(/^\/+/, '');
+    if (!s || s.length > 500 || /[\x00-\x1f]/.test(s) || s.replace(/\/$/, '').split('/').some((p) => p === '..' || p === '.' || p === '')) throw bad(`Not a note or folder: ${String(x).slice(0, 80)}`);
+    if (!out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out;
+}
 /** Merge a prefs patch into the saved prefs; unknown keys and odd values are dropped. */
 export function cleanPrefs(prev, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad('Preferences must be an object');
@@ -262,6 +276,7 @@ export class Config {
     if (patch.customThemes !== undefined) next.customThemes = cleanThemes(patch.customThemes);
     if (patch.prefs !== undefined) next.prefs = cleanPrefs(this.data.prefs, patch.prefs);
     if (patch.features !== undefined) next.features = cleanFeatures(this.data.features, patch.features);
+    if (patch.habitScope !== undefined) next.habitScope = cleanHabitScope(patch.habitScope);
     if (patch.moveCompleted !== undefined) next.moveCompleted = patch.moveCompleted === true || patch.moveCompleted === 'true';
     this.data = next;
     this.write();

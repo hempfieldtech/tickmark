@@ -166,7 +166,7 @@ export class Workspace {
               const met = this.index.goalValue(h.goal, day, h.key) >= h.goal.goal;
               if (!met && day === today) break;
               this.index.habitDone(h.key, day, day, met ? 'metric' : 'miss');
-              const next = toggleLine(text, at);
+              const next = toggleLine(text, at, { today, stepOnce: true }); // one day at a time: each missed day is logged
               if (next === text) break;
               text = next;
               h.raw = text.split('\n')[at]; h.line = at;
@@ -285,6 +285,19 @@ export class Workspace {
     if (Object.keys(homes).length) patch.homes = homes;
     if (Object.keys(patch).length) {
       try { this.updateConfig({ prefs: patch }); } catch (e) { console.warn("Couldn't move the start note:", e.message); }
+    }
+    // So do the notes and folders Habits looks in (Settings → Features).
+    const scope = this.config.get().habitScope || [];
+    if (scope.length) {
+      const lc = (x) => x.toLowerCase(), f = from.replace(/\/$/, '') + '/', t = to.replace(/\/$/, '') + '/';
+      const next = scope.map((x) => {
+        const hit = [...moved].find(([old]) => lc(old) === lc(x) || lc(old) === lc(x) + '.md');
+        if (hit) return x.endsWith('.md') || !hit[1].endsWith('.md') ? hit[1] : hit[1].replace(/\.md$/i, '');
+        return x.endsWith('/') && lc(x).startsWith(lc(f)) ? t + x.slice(f.length) : x;
+      });
+      if (next.some((x, i) => x !== scope[i])) {
+        try { this.updateConfig({ habitScope: next }); } catch (e) { console.warn("Couldn't move Habits' notes:", e.message); }
+      }
     }
     const after = before.map((p) => moved.get(p) || p);
     const updated = [];
