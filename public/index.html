@@ -76,6 +76,7 @@
     <div id="scrim"></div>
 
     <main id="main">
+      <nav id="tabbar" role="tablist" aria-label="Open notes" hidden></nav>
       <header id="topbar">
         <button class="icon-btn" id="btn-menu" aria-label="Toggle sidebar">
           <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
@@ -318,6 +319,8 @@
             <span class="note">(normal, insert and visual modes, motions, operators, counts, text objects, search, marks and <code>:</code> commands; the bottom bar shows the mode)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-lines"><span><span class="check-title">Line numbers</span>
             <span class="note">(beside the text, and the note's line count in the bottom bar)</span></span></label>
+          <label class="check"><input type="checkbox" id="opt-tabs"><span><span class="check-title">Tabs</span>
+            <span class="note">(keep several notes open in a row of tabs above the note, on this device; not on phones. Opening a note replaces the current tab unless you've typed in it; middle-click, or Open in new tab in a note's menu, opens another)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-wide"><span><span class="check-title">Wide notes</span>
             <span class="note">(the editor and preview use the whole width of the window instead of a centred reading column; handy for kanban boards and tables)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-zero"><span><span class="check-title">Zero task counts</span>

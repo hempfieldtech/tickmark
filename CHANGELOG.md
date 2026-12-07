@@ -7,6 +7,7 @@ tags it, which publishes `:latest` and the version tags.
 ## Unreleased
 
 ### Editing
+- **Tabs** (Settings → Editor, per device, not on phones): open notes in a row above the note. Opening a note replaces the current tab unless it has typed changes (then a new tab); middle-click or Open in new tab opens another. Switching keeps each tab's place, cursor and typed changes without asking; closing one with typed changes asks Save / Discard / Keep editing. Restored on reopen (`openTabs`), follow renames; Calendar and Habits stay outside.
 - **Leaving a note you typed in asks Save, Discard or Keep editing** (another note, the Calendar, Habits). Typing still saves as you pause; Discard puts back the note as it was before the typing (merged on the server, so a change made elsewhere meanwhile stays). Clicks never ask. The three-way merge moved to `public/shared/merge.js` so the app can carry other changes into the copy Discard restores.
 - **Notes kept in due-date order re-sort when a due date changes anywhere**: Habits, the Calendar, board cards (one place: `editBoard`), `PUT /api/v1/task`, and typed dates on Save or leaving the note (`sortAfterDueChange` in shared/tasks.js). Sync already did.
 

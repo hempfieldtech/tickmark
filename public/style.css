@@ -221,6 +221,20 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 
 /* ---------- main ---------- */
 #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* Tabs (Settings → Editor → Tabs): open notes in a row above the note's bar. */
+#tabbar { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; flex: none; scrollbar-width: thin; background: color-mix(in srgb, var(--text) 3%, var(--bg)); }
+#tabbar[hidden] { display: none; }
+#tabbar .tab { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 200px; flex: 0 1 auto; padding: 6px 6px 6px 12px; border: 1px solid transparent; border-bottom: 0;
+  border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; user-select: none; font-size: 13px; margin-bottom: -1px; }
+#tabbar .tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+#tabbar .tab.on { color: var(--text); background: var(--bg); border-color: var(--line); }
+#tabbar .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabbar .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+#tabbar .tab-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; flex: none; opacity: .55; }
+#tabbar .tab-x:hover { opacity: 1; background: color-mix(in srgb, var(--text) 10%, transparent); }
+#tabbar .tab-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#app.zen #tabbar { display: none; }
+@media (max-width: 760px) { #tabbar { display: none; } }
 #topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 50px; }
 .title-wrap { flex: 1; display: flex; align-items: baseline; gap: 4px; min-width: 0; }
 #crumbs { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }

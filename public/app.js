@@ -55,7 +55,7 @@ const enc = encodeURIComponent;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 // Per-user keys (notes cache, unsaved edits, settings) are namespaced by the signed-in user, so two
 // people sharing a browser never see, or save into, each other's notes. View prefs are per device.
-const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide', 'sideWidth']);
+const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide', 'sideWidth', 'tabs']);
 // Theme and editor options are also saved on the server (config.prefs), so they follow you between devices
 // and survive a cleared cache; the copies in localStorage just make them apply before the server answers.
 let prefsFromServer = false;
@@ -1209,13 +1209,104 @@ function sortTyped() {
 /** Everything that has to agree before leaving the open note: the Properties panel, then typed changes. */
 async function leaveNote() {
   if (S.mode !== 'note') return true;
-  return (await closeProps()) && (await confirmLeave());
+  if (!(await closeProps())) return false;
+  if (tabsActive() && tabOf(S.path)) { stashTab(); return true; } // its tab keeps what was typed: nothing to ask
+  return confirmLeave();
 }
+
+// ---- Tabs (Settings → Editor → Tabs, per device; not on phones). A row of open notes above the note.
+// Opening a note replaces the current tab, unless that tab has typed changes (then it opens in a new
+// one); a middle-click or "Open in new tab" always opens a new one. Switching tabs never asks; each
+// tab keeps its place, its cursor and what was typed (S.clean, for Discard). Closing a tab with typed
+// changes asks Save, Discard or Keep editing. The Calendar and Habits stay outside the tabs.
+S.tabsOn = !!store.get('tabs', false);
+S.tabs = []; // [{ path, clean, text, sel: [from, to], top, ptop }]
+S.lastTab = null; // the tab last shown, for opening a note from the Calendar or Habits
+const tabsActive = () => S.tabsOn && !mobile.matches;
+const tabOf = (p) => S.tabs.find((t) => t.path === p);
+const tabTyped = (t) => (S.mode === 'note' && t.path === S.path ? typedChanges() : t.clean != null && t.text != null && t.clean !== t.text);
+/** Keep the open note's place and typed changes in its tab before it's swapped out. */
+function stashTab() {
+  const t = S.mode === 'note' && tabOf(S.path);
+  if (!t) return;
+  Object.assign(t, { clean: S.clean, text: el.editor.value, sel: [el.editor.selectionStart, el.editor.selectionEnd], top: el.editor.scrollTop, ptop: el.previewWrap.scrollTop });
+}
+function saveTabs() { store.set('openTabs', { paths: S.tabs.map((t) => t.path), last: S.lastTab }); }
+/** Which tab `path` opens in (making or reusing one); null when tabs are off. */
+function tabFor(path, newTab) {
+  if (!tabsActive()) return null;
+  let t = tabOf(path);
+  if (!t) {
+    const cur = tabOf(S.mode === 'note' ? S.path : S.lastTab);
+    if (cur && !newTab && !tabTyped(cur)) { t = { path }; S.tabs[S.tabs.indexOf(cur)] = t; }
+    else { t = { path }; S.tabs.splice(cur ? S.tabs.indexOf(cur) + 1 : S.tabs.length, 0, t); }
+  }
+  S.lastTab = path;
+  saveTabs();
+  return t;
+}
+async function closeTab(path) {
+  const t = tabOf(path);
+  if (!t) return;
+  if (!(S.mode === 'note' && S.path === path)) {
+    if (tabTyped(t)) { await open(path); if (S.path === path) return closeTab(path); return; } // show it, then ask
+    S.tabs.splice(S.tabs.indexOf(t), 1);
+  } else {
+    if (!(await closeProps())) return;
+    if (!(await confirmLeave())) return;
+    const i = S.tabs.indexOf(t);
+    S.tabs.splice(i, 1);
+    const next = S.tabs[i] || S.tabs[i - 1];
+    if (next) await open(next.path);
+    else { S.lastTab = null; await closeNote(); }
+  }
+  saveTabs();
+  renderTabs();
+}
+/** A note renamed or moved (or a folder it's in): its tab follows. */
+function tabsMoved(from, to) {
+  for (const t of S.tabs) if (t.path === from || t.path.startsWith(from + '/')) t.path = to + t.path.slice(from.length);
+  if (S.lastTab && (S.lastTab === from || S.lastTab.startsWith(from + '/'))) S.lastTab = to + S.lastTab.slice(from.length);
+  saveTabs();
+  renderTabs();
+}
+function renderTabs() {
+  const bar = $('#tabbar');
+  if (!S.tabs) return; // drawn before the tabs are set up
+  const known = (p) => S.files.some((f) => f.path === p);
+  if (S.files.length) { const n = S.tabs.length; S.tabs = S.tabs.filter((t) => known(t.path) || t.path === S.path); if (S.tabs.length !== n) saveTabs(); } // trashed elsewhere
+  bar.hidden = !tabsActive() || !S.tabs.length;
+  el.app.classList.toggle('has-tabs', !bar.hidden);
+  if (bar.hidden) { bar.innerHTML = ''; return; }
+  bar.innerHTML = S.tabs.map((t) => {
+    const on = S.mode === 'note' && t.path === S.path;
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-path="${esc(t.path)}" title="${esc(t.path.replace(/\.md$/i, ''))}">`
+      + `<span class="tab-name">${esc(basename(t.path))}</span>${tabTyped(t) ? '<span class="tab-dot" aria-label="Typed changes"></span>' : ''}`
+      + `<button type="button" class="tab-x" aria-label="Close ${esc(basename(t.path))}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+  }).join('');
+}
+$('#tabbar').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  if (e.target.closest('.tab-x')) closeTab(tab.dataset.path);
+  else if (!(S.mode === 'note' && S.path === tab.dataset.path)) open(tab.dataset.path);
+});
+$('#tabbar').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) { e.preventDefault(); closeTab(tab.dataset.path); } });
+$('#tabbar').addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll on a middle-click
+function setTabs(on) {
+  S.tabsOn = !!on;
+  store.set('tabs', S.tabsOn);
+  if ($('#opt-tabs')) $('#opt-tabs').checked = S.tabsOn;
+  if (S.tabsOn && !S.tabs.length && S.mode === 'note' && S.path) { S.tabs = [{ path: S.path }]; S.lastTab = S.path; saveTabs(); }
+  renderTabs();
+}
+mobile.addEventListener?.('change', () => renderTabs());
 function onEdited({ now = false } = {}) {
   if (!now) {
     S.lastInputAt = Date.now(); holdNote(); // typing waits for Save; a click syncs as before
     if (S.clean == null) S.clean = S.lastText; // the note before this typing
     S.lastText = el.editor.value;
+    if (S.tabs?.length && typedChanges() !== S.tabDot) { S.tabDot = typedChanges(); renderTabs(); } // the tab's typed-changes dot
   } else releaseHold();
   updateSaveState();
   if (now) saveSoon(); else scheduleSave();
@@ -1951,7 +2042,7 @@ addEventListener('pagehide', () => {
 });
 
 // ---------------------------------------------------------------- opening notes
-async function open(path, { line = null, push = true, find = null, file = null } = {}) {
+async function open(path, { line = null, push = true, find = null, file = null, newTab = false } = {}) {
   if (!path) return;
   if (path !== S.path && S.mode === 'note' && !(await leaveNote())) {
     if (S.path && location.hash !== '#' + enc(S.path)) history.replaceState(null, '', '#' + enc(S.path)); // Back, then Keep editing
@@ -1970,6 +2061,7 @@ async function open(path, { line = null, push = true, find = null, file = null }
   }
   const pend = store.get(pendingKey(path));
   const samePath = S.path === path && S.mode === 'note';
+  const tab = tabFor(path, newTab && !samePath);
   if (S.path !== path) S.taskFilter.clear();
   S.path = path;
   S.base = file.content;
@@ -1981,6 +2073,8 @@ async function open(path, { line = null, push = true, find = null, file = null }
   const prevText = el.editor.value;
   el.editor.value = pend ? pend.content : file.content;
   if (samePath) rebaseClean(prevText, el.editor.value); else { S.clean = null; S.lastText = el.editor.value; }
+  // Back to a tab with typed changes: they're still Discard-able (carried over anything changed since).
+  if (!samePath && tab?.clean != null && tab.text != null) { S.clean = tab.clean; S.lastText = tab.text; rebaseClean(tab.text, el.editor.value); }
   store.set('last', path);
   if (push && location.hash !== '#' + enc(path)) history.pushState(null, '', '#' + enc(path));
   el.title.value = basename(path);
@@ -1993,6 +2087,7 @@ async function open(path, { line = null, push = true, find = null, file = null }
   renderPreview({ first: line == null && !find });
   renderWordCount();
   renderTree();
+  renderTabs();
   updateSaveState();
   reportPresence();
   renderPresence();
@@ -2006,6 +2101,14 @@ async function open(path, { line = null, push = true, find = null, file = null }
     el.editor.setSelectionRange(pos, pos);
     const lh = parseFloat(getComputedStyle(el.editor).lineHeight) || 24;
     el.editor.scrollTop = Math.max(0, line * lh - el.editor.clientHeight / 3);
+  } else if (!samePath && tab?.sel && !find) {
+    // Back to a tab: where it was left.
+    const len = el.editor.value.length;
+    el.editor.setSelectionRange(Math.min(tab.sel[0], len), Math.min(tab.sel[1], len));
+    el.editor.scrollTop = tab.top || 0;
+    const ptop = tab.ptop || 0;
+    el.previewWrap.scrollTop = ptop;
+    requestAnimationFrame(() => { el.previewWrap.scrollTop = ptop; });
   } else {
     // Start at the top: a new value leaves the caret at the end, and focusing would scroll down to it.
     el.editor.setSelectionRange(0, 0);
@@ -2085,6 +2188,7 @@ async function saveAndSync() {
   if (S.mode !== 'note' || !S.path) return;
   sortTyped();
   S.clean = null; // saved: nothing to discard any more
+  S.tabDot = false; renderTabs();
   // The release has to reach the server with (not after) the sync, or the sync still sees the note as
   // held, skips it and says everything is up to date: so it rides along in the sync request.
   const release = S.hold;
@@ -2211,7 +2315,7 @@ async function closeNote({ push = true } = {}) {
   el.title.value = ''; el.crumbs.textContent = '';
   if (push) history.pushState(null, '', location.pathname + location.search);
   document.title = S.brand?.name || 'Tickmark';
-  applyView(); updateSaveState(); renderTree(); reportPresence();
+  applyView(); updateSaveState(); renderTree(); renderTabs(); reportPresence();
 }
 
 /** The note-name box is as wide as the name (it's also how you rename). */
@@ -2353,6 +2457,7 @@ function applyView() {
   $('#btn-more').hidden = !note; // its menu is only about the open note
   if (S.hold && S.hold !== S.path) releaseHold({ left: true }); // left the note (the Calendar, say): it syncs now
   renderSaveButtons();
+  renderTabs(); // the Calendar and Habits: no tab is the current one
   renderConflictBar();
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
   document.querySelectorAll('#topbar .seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === effectiveView()));
@@ -2825,7 +2930,7 @@ function showSection(sec) {
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; }
+  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -2899,6 +3004,7 @@ $('#opt-lines').onchange = (e) => setLineNumbers(e.target.checked);
 $('#opt-zen').onchange = (e) => setZen(e.target.checked);
 $('#opt-zero').onchange = (e) => setZeroCounts(e.target.checked);
 $('#opt-wide').onchange = (e) => setWide(e.target.checked);
+$('#opt-tabs').onchange = (e) => setTabs(e.target.checked);
 
 const setWrap = setDlg.querySelector('.set-wrap'), setMenuBtn = setDlg.querySelector('.set-menu-btn');
 function setDrawer(open) {
@@ -3159,7 +3265,7 @@ const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, se
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
   openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker,
-  openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu,
+  openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved,
   sizeTitle, store, toast, toggleOutline: () => W?.toggleOutline(), treeBadge: (p) => W?.treeBadge(p) || '', updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
 // public/templates.js
 const { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars, renderTemplates, templateName, templates } = initTemplates({
@@ -3235,6 +3341,8 @@ async function boot() {
   }
   try { S.sync = await api('GET', '/api/sync'); } catch {}
   if (!(await loadTree())) throw new Error("couldn't load your notes from the server");
+  // The tabs left open on this device (notes since trashed drop out when the row is drawn).
+  { const saved = store.get('openTabs'); if (saved?.paths?.length) { S.tabs = saved.paths.map((path) => ({ path })); S.lastTab = saved.last || null; } }
   connectEvents();
   setupSyncTimer();
   renderSync();

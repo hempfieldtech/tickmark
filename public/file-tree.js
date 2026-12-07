@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -98,6 +98,14 @@ export function initFileTree(ctx) {
     placeHoverTools();
   }
 
+  // A middle-click on a note opens it in a new tab (with tabs on).
+  el.tree.addEventListener('mousedown', (e) => { if (e.button === 1 && tabsActive() && e.target.closest('.t-row.file')) e.preventDefault(); });
+  el.tree.addEventListener('auxclick', (e) => {
+    const row = e.target.closest('.t-row.file');
+    if (e.button !== 1 || !row || !tabsActive()) return;
+    e.preventDefault();
+    open(row.dataset.path, { newTab: true });
+  });
   el.tree.addEventListener('click', (e) => {
     const row = e.target.closest('.t-row');
     if (!row) return;
@@ -151,6 +159,7 @@ export function initFileTree(ctx) {
     const items = [];
     if (folder == null) {
       items.push({ label: 'Open', run: () => open(path) });
+      if (tabsActive()) items.push({ label: 'Open in new tab', run: () => open(path, { newTab: true }) });
       items.push({ label: 'Copy link', run: () => copyText(`[[${linkTo(path)}]]`, 'Link copied') });
       items.push({ label: 'Duplicate', run: () => duplicateNote(path) });
     }
@@ -223,6 +232,7 @@ export function initFileTree(ctx) {
         sizeTitle();
         el.crumbs.textContent = dirname(S.path) ? dirname(S.path).replaceAll('/', ' / ') + ' /' : '';
       }
+      tabsMoved(from, to);
       if (r.updated?.includes(S.path)) reloadIfClean();
       if (reload) await loadTree();
       return true;
