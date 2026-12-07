@@ -35,9 +35,9 @@ const DEFAULTS = {
 // Add-ons (Settings → Features): built-in features outside Tickmark's core (notes, CalDAV task sync,
 // sign-in) that each person can switch on or off. A new setup starts with Calendar and Kanban on and
 // the rest off (TICKMARK_FEATURES changes that); a setup saved before add-ons existed keeps all of
-// them on, so an upgrade takes nothing away. An add-on that came later (Habits) starts off for setups
+// them on, so an upgrade takes nothing away. An add-on that came later (Habits, Writing tools) starts off for setups
 // that already had switches: nobody's app changes under them.
-export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits'];
+export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits', 'writing'];
 const BEFORE_ADDONS = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
 const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
 const DEFAULT_FEATURES = 'calendar,kanban';
@@ -65,6 +65,16 @@ function cleanHome(v) {
   if (m && !/[\x00-\x1f]/.test(m[1]) && !m[1].split('/').some((p) => p === '..' || p === '.' || p === '')) return s;
   throw bad('Start on is last, none, calendar, habits or note:<path>');
 }
+/** The daily note's folder (relative, may be '' for the vault's root) and template name ('' for none). */
+function cleanDaily(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Daily note settings must be an object');
+  const folder = String(v.folder ?? '').trim().replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
+  const template = String(v.template ?? '').trim();
+  const badPath = (s) => s.length > 200 || /[\x00-\x1f\\]/.test(s) || s.split('/').some((p) => p === '..' || p === '.' || p.startsWith('.'));
+  if (folder && badPath(folder)) throw bad('Daily note folder must be a folder in your notes (no .., no leading dot)');
+  if (template && (badPath(template) || template.includes('/'))) throw bad('Daily note template must be a template name');
+  return { folder, template };
+}
 /** Merge a prefs patch into the saved prefs; unknown keys and odd values are dropped. */
 export function cleanPrefs(prev, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad('Preferences must be an object');
@@ -89,6 +99,7 @@ export function cleanPrefs(prev, patch) {
     for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete homes[id];
     out.homes = homes;
   }
+  if (patch.daily !== undefined) out.daily = cleanDaily(patch.daily);
   return out;
 }
 

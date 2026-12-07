@@ -377,7 +377,7 @@ function habitKeyOf(ws, body) {
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
   return key;
 }
-const OFF_NAMES = { habits: 'Habits', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -567,7 +567,7 @@ const treeSig = (t) => crypto.createHash('sha1').update(JSON.stringify([t.files.
 const fileMtime = (ws, rel) => { try { return fs.statSync(ws.vault.resolve(rel)).mtimeMs; } catch { return undefined; } };
 // Handlers get (ctx, query, body); ctx = { ws, user, req, res }.
 const routes = {
-  'GET /api/tree': ({ ws }) => { const t = ws.vault.list(); return { ...t, sig: treeSig(t), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md' }; },
+  'GET /api/tree': ({ ws }) => { const t = ws.vault.list(); return { ...t, sig: treeSig(t), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md', ...(featureOn(ws, 'writing') ? { goals: ws.index.goals() } : {}) }; },
   // What an app coming back (from the background, offline, a dropped stream) needs to tell what it missed:
   // the current hash and modified time of the notes it shows (null: gone), and the note list's signature
   // (changes only when notes or folders are added, renamed, moved or removed). One small request instead
@@ -751,6 +751,9 @@ const routes = {
   'POST /api/folder': ({ ws }, q, body) => { ws.vault.mkdir(String(body.path)); return { ok: true }; },
   'GET /api/search': ({ ws }, q) => ws.index.search(q.get('q') || ''),
   'GET /api/backlinks': ({ ws }, q) => ws.index.backlinks(q.get('path') || ''),
+  // ---- writing tools (public/writing-tools.js): unlinked mentions of a note, and words written per day
+  'GET /api/writing/mentions': ({ ws }, q) => { needFeature(ws, 'writing'); return ws.index.mentions(q.get('path') || ''); },
+  'GET /api/writing/stats': ({ ws }) => { needFeature(ws, 'writing'); return ws.index.writingStats(); },
   'GET /api/config': ({ ws }) => ({ ...ws.config.public(), featureNeeds: featureNeeds() }),
   'PUT /api/config': ({ ws }, q, body) => ({ ...ws.updateConfig(body), featureNeeds: featureNeeds() }),
   'POST /api/caldav/discover': async ({ ws, user }, q, body) => {

@@ -13,6 +13,7 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
 import { initHabits } from './habits.js';
+import { initWriting } from './writing-tools.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
 import { needsTouchDrag, initTouchDrag } from './touch-drag.js';
@@ -884,6 +885,7 @@ const schedulePreview = (() => {
   };
 })();
 
+let W = null; // the writing tools (public/writing-tools.js), set up with the other parts at the end
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const TASK_STATES = [[' ', 'todo', 'to do'], ['/', 'progress', 'in progress'], ['x', 'done', 'done'], ['-', 'cancelled', 'cancelled']];
 /** The bar under the note: words and characters, lines (with line numbers on), its checklist items by state, and its public link. */
@@ -892,6 +894,7 @@ function renderWordCount() {
   const text = el.editor.value;
   const { words, chars } = textStats(text);
   $('#wc-words').textContent = `${plural(words, 'word')} · ${plural(chars, 'character')}`;
+  W?.wordBar(text, words); // reading time, selection, word goal, outline, daily note arrows
   const lines = text.split('\n');
   $('#wc-lines').hidden = !S.lineNumbers;
   if (S.lineNumbers) $('#wc-lines').textContent = plural(lines.length, 'line');
@@ -2164,6 +2167,7 @@ async function loadBacklinks() {
     const list = await api('GET', `/api/backlinks?path=${enc(S.path)}`);
     el.backlinks.innerHTML = list.length ? `<h4>Linked from</h4>` + list.map((p) => `<a href="#" data-path="${esc(p)}">${esc(basename(p))}</a>`).join('') : '';
   } catch { el.backlinks.innerHTML = ''; }
+  W?.loadMentions();
 }
 el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[data-path]'); if (a) { e.preventDefault(); open(a.dataset.path); } });
 
@@ -2601,6 +2605,7 @@ function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featur
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
   ['habits', 'Habits', 'Your repeating tasks as habits: streaks, the days kept, and a grid of the last 15 weeks, in the sidebar.'],
+  ['writing', 'Writing tools', 'An outline of the open note (jump to and move sections), a word goal per note, writing stats, a daily note, and unlinked mentions under the backlinks.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
   ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
@@ -2635,6 +2640,7 @@ function applyFeatures() {
   if (!feat('vim') && S.vim) { S.vim = false; vim.disable(); $('#vim-mode').hidden = true; } // the saved choice stays for when it's back
   else if (feat('vim') && !S.vim && S.config?.prefs?.vim) { S.vim = true; vim.enable(); }
   $('.css-card').hidden = !feat('themes');
+  W?.applyWriting();
   if (S.mode === 'note') schedulePreview(); // boards ↔ lists
   if (setDlg.open) { renderThemes(); setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => (b.hidden = !sectionVisible(b.dataset.sec))); }
 }
@@ -2901,7 +2907,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 's') { e.preventDefault(); saveAndSync(); }
   else if (k === 'p' && e.shiftKey) { e.preventDefault(); openPalette(); }
-  else if (k === 'p' || k === 'o') { e.preventDefault(); openSwitcher(); }
+  else if (k === 'p' || (k === 'o' && !e.shiftKey)) { e.preventDefault(); openSwitcher(); } // Ctrl+Shift+O: the outline (writing-tools.js)
   else if (k === '/' || k === '?') { e.preventDefault(); openKeys(); }
   else if (k === 'e') { e.preventDefault(); cycleView(); }
   else if (k === 'n' && !e.shiftKey) { e.preventDefault(); newNote(); }
@@ -3011,7 +3017,7 @@ const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, se
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
   openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker,
   openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu,
-  sizeTitle, store, toast, updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
+  sizeTitle, store, toast, toggleOutline: () => W?.toggleOutline(), treeBadge: (p) => W?.treeBadge(p) || '', updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
 // public/templates.js
 const { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars, renderTemplates, templateName, templates } = initTemplates({
   $, api, applyEdit, ask, basename, cmp, confirmDlg, el, enc, esc, flushSave, hideMenu, loadTree, localDate, md,
@@ -3024,11 +3030,15 @@ const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S,
 const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
   atPointer, basename, closeNote, closeProps, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
-  searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState });
+  searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState,
+  dailyOn: () => feat('writing'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d) });
 // public/habits.js
 const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, editBoard, el, esc,
   flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,
   showMenu, sizeTitle, store, toast, toggleTask, updateSaveState });
+// public/writing-tools.js
+W = initWriting({ $, S, api, applyEdit, ask, basename, closeOnBackdrop, editEmbedded, effectiveView, el, enc, esc, feat,
+  loadBacklinks, loadTree, localDate, mobile, open, openProps, replaceRange, store, templateName, templates, toast });
 // public/recovery.js
 const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trashedCount, updateTrashCount } = initRecovery({
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
@@ -3036,7 +3046,7 @@ const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trash
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, extraCommands: () => W?.commands() || [], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

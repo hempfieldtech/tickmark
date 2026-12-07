@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, updateSaveState, updateTrashCount } = ctx;
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -20,11 +20,12 @@ export function initFileTree(ctx) {
       S.folders = t.folders;
       S.inbox = t.inbox;
       S.treeSig = t.sig;
+      S.goals = t.goals || null; // notes with a word goal (writing tools)
       store.set('tree', t);
       if (same) { addOfflineFiles(); return ok; }
     } catch {
       const t = store.get('tree');
-      if (t) { S.files = t.files; S.folders = t.folders; S.treeSig = t.sig; } else ok = false;
+      if (t) { S.files = t.files; S.folders = t.folders; S.treeSig = t.sig; S.goals = t.goals || null; } else ok = false;
     }
     addOfflineFiles();
     renderTree();
@@ -63,7 +64,7 @@ export function initFileTree(ctx) {
         if (isOpen) out += `<div class="t-children">${html(f)}</div>`;
       }
       for (const f of n.files.sort((a, b) => cmp(a.path, b.path))) {
-        out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
+        out += `<div class="t-row file${f.path === S.path && S.mode === 'note' ? ' active' : ''}${S.sel.has('f:' + f.path) ? ' selected' : ''}${f.offline ? ' offline' : ''}" data-path="${esc(f.path)}" draggable="true"${f.offline ? ' title="Made offline: uploads when you\'re back online"' : ''}>${FILE_ICON}<span class="name">${esc(basename(f.path))}</span>${treeBadge(f.path)}${f.offline ? '<span class="t-offline">not uploaded</span>' : ''}${MORE}</div>`;
       }
       return out;
     };
@@ -437,6 +438,7 @@ export function initFileTree(ctx) {
       { label: 'Export as Word', run: () => exportAs('docx') },
       { label: 'History…', run: () => openHistory() },
       { label: 'Print or save as PDF…', run: () => printNote() },
+      { label: 'Outline', feature: 'writing', run: () => toggleOutline() },
       { label: 'Properties…', run: () => openProps() },
       { label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
       isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },
