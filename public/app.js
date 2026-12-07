@@ -868,24 +868,41 @@ function toggleFold(h) {
 // server is reachable again.
 // The change starts from the copy already on screen (the embed's), when there is one, so it shows at once;
 // the upload carries that copy as its base, so the server merges it with anything changed meanwhile.
-async function editEmbedded(path, fn) {
-  try {
-    const pend = store.get(pendingKey(path));
-    let base = null;
-    if (!pend) {
-      const hit = embedCache.get(path), mtime = S.files.find((f) => f.path === path)?.mtime;
-      if (hit && hit.mtime === mtime) base = hit.content;
-      else base = (await fetchEmbed(path)).content;
-    }
-    const cur = pend ? pend.content : base;
-    const next = fn(cur);
-    if (next === cur) return;
-    queuePending(path, next, pend ? pend.baseContent : base);
-    dropEmbed(path);
-    renderPreview();
+// Changes to one note are applied one after another: a second change made while the first is still
+// fetching its starting copy waits for it, so it builds on the first instead of on the same old copy
+// (two quick Calendar changes in one note lost the first that way). Only the uploads overlap.
+const embedEditChain = new Map();
+function editEmbedded(path, fn, { fresh = false } = {}) {
+  const prev = embedEditChain.get(path) || Promise.resolve();
+  const step = prev.then(() => applyEmbeddedEdit(path, fn, fresh));
+  const queued = step.then((changed) => changed, () => false);
+  embedEditChain.set(path, queued);
+  queued.then(() => { if (embedEditChain.get(path) === queued) embedEditChain.delete(path); });
+  return step.then(async (changed) => {
+    if (!changed) return;
     if (await flushPending({ only: path })) scheduleSync(1500);
-    else toast(`Offline: the change to ${basename(path)} is kept on this device and uploads when you're back online`);
-  } catch (e) { toast(`Couldn't change ${basename(path)}: ${e.message}`); }
+    else if (S.offline) toast(`Offline: the change to ${basename(path)} is kept on this device and uploads when you're back online`);
+    // Not offline: a newer change to the note is still on its way and uploads with its own flush.
+  }).catch((e) => toast(`Couldn't change ${basename(path)}: ${e.message}`));
+}
+/** Apply one change to a note's queued copy (or the copy on screen) and show it; true if it changed. */
+// `fresh` (Remove) always starts from the server's copy: deleting from a copy that's out of date could
+// take out an item changed elsewhere meanwhile.
+async function applyEmbeddedEdit(path, fn, fresh = false) {
+  const pend = store.get(pendingKey(path));
+  let base = null;
+  if (!pend) {
+    const hit = embedCache.get(path), mtime = S.files.find((f) => f.path === path)?.mtime;
+    if (hit && hit.mtime === mtime && !fresh) base = hit.content;
+    else base = (await fetchEmbed(path)).content;
+  }
+  const cur = pend ? pend.content : base;
+  const next = fn(cur);
+  if (next === cur) return false;
+  queuePending(path, next, pend ? pend.baseContent : base);
+  dropEmbed(path);
+  renderPreview();
+  return true;
 }
 /** Redraw the preview at the next frame, or after `wait` ms without another call (typing in a slow note). */
 const schedulePreview = (() => {

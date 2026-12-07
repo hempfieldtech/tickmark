@@ -263,7 +263,7 @@ export function initCalendar(ctx) {
       { label: 'Due on…', run: async () => { const d = await askDate('Due on', due); if (d) setDueDate(t.path, t.line, d, t.due); } },
       { label: 'No due date', run: () => setDueDate(t.path, t.line, null, t.due) },
       { label: 'Open in its note', run: () => open(t.path, { line: t.line }) },
-      { label: 'Remove', danger: true, run: async () => { cal.tasks = cal.tasks.filter((x) => x !== t); renderCalendar(); await removeTask(t.path, t.line); loadCalendar({ events: false }); } },
+      { label: 'Remove', danger: true, run: async () => { cal.tasks = cal.tasks.filter((x) => x !== t); renderCalendar(); await removeTask(t.path, t.line, t.title || ''); loadCalendar({ events: false }); } },
     ]);
   }
   function calEventMenu(e, anchor) {
