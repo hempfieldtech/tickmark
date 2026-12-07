@@ -228,6 +228,9 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
   border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; user-select: none; font-size: 13px; margin-bottom: -1px; }
 #tabbar .tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 #tabbar .tab.on { color: var(--text); background: var(--bg); border-color: var(--line); }
+#tabbar .tab.dragging { opacity: .45; }
+#tabbar .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+#tabbar .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 #tabbar .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tabbar .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 #tabbar .tab-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; flex: none; opacity: .55; }

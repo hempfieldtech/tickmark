@@ -1,7 +1,7 @@
 // Tabs (Settings → Editor → Tabs, per device): opening a note replaces the current tab unless it has
 // typed changes (then a new tab); a middle-click opens a new tab; switching never asks and keeps what
 // was typed; closing a tab with typed changes asks Save / Discard / Keep editing; the tabs come back
-// after a reload, follow a rename, and the Calendar stays outside them.
+// after a reload, follow a rename, the Calendar stays outside them, and a tab can be dragged elsewhere in the row.
 import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
 
 export default async function () {
@@ -64,6 +64,24 @@ export default async function () {
     ok('the Calendar stays outside the tabs', !(await dlgOpen()) && (await tabs()) === 'Alpha,Bravo', await tabs());
     await clickTab('Alpha');
     ok('a tab opens its note from the Calendar', (await title()) === 'Alpha' && (await tabs()) === 'Alpha*,Bravo');
+
+    // Drag a tab: dropped on the right half of another tab it goes after it, on the left half before it.
+    await ev(`document.querySelector('#tree .t-row[data-path="Gamma.md"]').dispatchEvent(new MouseEvent('auxclick',{bubbles:true,button:1}))`); await sleep(900);
+    const drag = (from, to, side) => ev(`(()=>{const q=(n)=>document.querySelector('#tabbar .tab[data-path="'+n+'.md"]');const src=q('${from}'),dst=q('${to}'),r=dst.getBoundingClientRect(),dt=new DataTransfer();
+      const x=${side === 'after' ? 'r.right-4' : 'r.left+4'},y=r.top+r.height/2;
+      src.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+      dst.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
+      const mark=dst.classList.contains('drop-${side}');
+      dst.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
+      src.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));return mark})()`);
+    ok('a middle-clicked note opens next to the current tab', (await tabs()) === 'Alpha,Gamma*,Bravo', await tabs());
+    ok('dragging a tab shows where it will go', await drag('Alpha', 'Bravo', 'after'));
+    ok('…and drops it there', (await tabs()) === 'Gamma*,Bravo,Alpha', await tabs());
+    await drag('Bravo', 'Gamma', 'before');
+    ok('a tab dropped on the left half goes before', (await tabs()) === 'Bravo,Gamma*,Alpha', await tabs());
+    ok('no drop line left behind', !(await ev(`document.querySelector('#tabbar .drop-before,#tabbar .drop-after,#tabbar .dragging')`)));
+    await t.goto(srv.url + '/?order'); await sleep(800);
+    ok('the new order comes back after a reload', (await tabs()).replace('*', '') === 'Bravo,Gamma,Alpha', await tabs());
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
 
     // A phone (same browser, so the same device setting): no tab row, and leaving asks as before.

@@ -1280,7 +1280,7 @@ function renderTabs() {
   if (bar.hidden) { bar.innerHTML = ''; return; }
   bar.innerHTML = S.tabs.map((t) => {
     const on = S.mode === 'note' && t.path === S.path;
-    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-path="${esc(t.path)}" title="${esc(t.path.replace(/\.md$/i, ''))}">`
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-path="${esc(t.path)}" draggable="true" title="${esc(t.path.replace(/\.md$/i, ''))}">`
       + `<span class="tab-name">${esc(basename(t.path))}</span>${tabTyped(t) ? '<span class="tab-dot" aria-label="Typed changes"></span>' : ''}`
       + `<button type="button" class="tab-x" aria-label="Close ${esc(basename(t.path))}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
@@ -1293,6 +1293,48 @@ $('#tabbar').addEventListener('click', (e) => {
 });
 $('#tabbar').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) { e.preventDefault(); closeTab(tab.dataset.path); } });
 $('#tabbar').addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll on a middle-click
+// Drag a tab to put it somewhere else in the row; a line shows where it will go.
+const TAB_DRAG = 'application/x-tickmark-tab';
+let tabDrag = null;
+const tabDropMarks = () => $('#tabbar').querySelectorAll('.drop-before,.drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+function tabDropAt(e) { // [tab element, before?] for the pointer, or null over the dragged tab itself
+  const bar = $('#tabbar'), tabs = [...bar.querySelectorAll('.tab')];
+  let tab = e.target.closest?.('.tab');
+  if (!tab) tab = e.clientX < (tabs[0]?.getBoundingClientRect().left ?? 0) ? tabs[0] : tabs[tabs.length - 1]; // the empty end of the row
+  if (!tab || tab.dataset.path === tabDrag) return null;
+  const r = tab.getBoundingClientRect();
+  return [tab, e.clientX < r.left + r.width / 2];
+}
+$('#tabbar').addEventListener('dragstart', (e) => {
+  const tab = e.target.closest?.('.tab');
+  if (!tab) return;
+  tabDrag = tab.dataset.path;
+  e.dataTransfer.setData(TAB_DRAG, tabDrag);
+  e.dataTransfer.effectAllowed = 'move';
+  tab.classList.add('dragging');
+});
+$('#tabbar').addEventListener('dragover', (e) => {
+  if (!tabDrag) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  tabDropMarks();
+  const at = tabDropAt(e);
+  if (at) at[0].classList.add(at[1] ? 'drop-before' : 'drop-after');
+});
+$('#tabbar').addEventListener('dragleave', (e) => { if (!$('#tabbar').contains(e.relatedTarget)) tabDropMarks(); });
+$('#tabbar').addEventListener('drop', (e) => {
+  if (!tabDrag) return;
+  e.preventDefault();
+  const at = tabDropAt(e), from = tabOf(tabDrag);
+  tabDropMarks();
+  if (!at || !from) return;
+  S.tabs.splice(S.tabs.indexOf(from), 1);
+  const to = tabOf(at[0].dataset.path);
+  S.tabs.splice(S.tabs.indexOf(to) + (at[1] ? 0 : 1), 0, from);
+  saveTabs();
+  renderTabs();
+});
+$('#tabbar').addEventListener('dragend', () => { tabDrag = null; tabDropMarks(); $('#tabbar').querySelector('.dragging')?.classList.remove('dragging'); });
 function setTabs(on) {
   S.tabsOn = !!on;
   store.set('tabs', S.tabsOn);
