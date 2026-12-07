@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Fixes
+- **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
+
 ### Writing
 - **Formatting keys**: Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strikethrough, Ctrl+K link, Ctrl+1 … 6 headings (Ctrl+Alt+1 … 6 too); each wraps the selection or the word under the cursor, and again takes it off. Vim mode keeps its own keys.
 - **A formatting bar on phones**, above the keyboard while you type in Source: bold, italic, strikethrough, heading, link, list, checklist, outdent, indent.

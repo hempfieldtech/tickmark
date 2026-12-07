@@ -266,6 +266,20 @@ function themedManifest(src, q, cookie = '') {
   m.background_color = m.theme_color = bg;
   return JSON.stringify(m, null, 2);
 }
+/** The app page painted in the theme's background from its first frame: theme.js does the same from
+ *  localStorage, but only once it has loaded, and before that an installed app on a phone can show the
+ *  browser's own white for a moment. The colour comes from the tm_bg cookie theme.js keeps; theme.js
+ *  removes it again once the stylesheet is in, as it does for its own. */
+function paintedIndex(html, cookie = '') {
+  const c = /(?:^|;\s*)tm_bg=([0-9a-f]{6})(?:;|$)/i.exec(cookie || '')?.[1]?.toLowerCase();
+  if (!c) return html;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? 'dark' : 'light';
+  return html
+    .replace(/<html lang="en">/, `<html lang="en" style="background-color:#${c};color-scheme:${scheme}">`)
+    .replace(/<meta name="color-scheme" content="light dark">/, `<meta name="color-scheme" content="${scheme}">`)
+    .replace(/<meta name="theme-color" content="#[0-9a-f]{6}">/i, `<meta name="theme-color" content="#${c}">`);
+}
 /** The account an event belongs to; it must have an events calendar. */
 function eventsAccount(ws, id) {
   const a = ws.config.account(String(id || ''));
@@ -328,7 +342,7 @@ function serveStatic(req, res, pathname) {
   if (rel === '/index.html' || rel === '/manifest.webmanifest') {
     return fs.readFile(path.join(PUBLIC, rel), 'utf8', (err, src) => {
       if (err) return json(res, 404, { error: 'Not found' });
-      const out = rel === '/index.html' ? branding.html(src).replace('content="dev"', `content="${BUILD}"`).replace(/(href|src)="\/(style\.css|app\.js|theme\.js)"/g, `$1="/$2?v=${BUILD}"`)
+      const out = rel === '/index.html' ? paintedIndex(branding.html(src), req.headers.cookie).replace('content="dev"', `content="${BUILD}"`).replace(/(href|src)="\/(style\.css|app\.js|theme\.js)"/g, `$1="/$2?v=${BUILD}"`)
         : themedManifest(branding.manifest(src), new URL(req.url, 'http://x').searchParams, req.headers.cookie);
       sendFile(req, res, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' }, out);
     });
