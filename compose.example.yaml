@@ -8,6 +8,8 @@ services:
     image: ghcr.io/hempfieldtech/tickmark:latest
     container_name: tickmark
     restart: unless-stopped
+    # Run a tiny init as PID 1 so `docker stop` reaches node and it exits at once (not after 10 s).
+    init: true
     user: "${UID:-1000}:${GID:-1000}"   # must own ./vault and ./data
     ports:
       - "${TICKMARK_BIND:-127.0.0.1}:8087:8087"

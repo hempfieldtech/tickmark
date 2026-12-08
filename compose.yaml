@@ -10,6 +10,8 @@ services:
     image: tickmark:latest
     container_name: tickmark
     restart: unless-stopped
+    # Run a tiny init as PID 1 so `docker stop` reaches node and it exits at once (not after 10 s).
+    init: true
     # Match the container user to the owner of ./vault and ./data on the host (often 1000:1000).
     user: "${UID:-1000}:${GID:-1000}"
     ports:
