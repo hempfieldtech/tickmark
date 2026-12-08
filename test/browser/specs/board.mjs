@@ -28,11 +28,11 @@ export default async function () {
     ok('adding a column writes kanban-columns', file().includes('  - "Needs review | doing | review | #c9a227"'));
     ok('it shows after In progress, coloured', JSON.stringify(await cols()) === '["To do","In progress","Needs review","Done","Cancelled"]' &&
       await ev(`[...document.querySelectorAll('#preview .kb-col')][2].classList.contains('kb-colored')`));
-    await cardMenu('Buy milk'); await menu('Move to Needs review'); await sleep(500);
+    await cardMenu('Buy milk'); await menu('Needs review'); await sleep(500);
     ok('a to-do card moved there becomes in progress with the tag', /^- \[\/\] Buy milk #review$/m.test(file()));
-    await cardMenu('Fix login'); await menu('Move to Needs review'); await sleep(500);
+    await cardMenu('Fix login'); await menu('Needs review'); await sleep(500);
     ok('both cards are in that column', JSON.stringify((await inCol('Needs review')).map((x) => x.split(' #')[0])) === '["Fix login","Buy milk"]');
-    await cardMenu('Fix login'); await menu('Move to Done'); await sleep(500);
+    await cardMenu('Fix login'); await menu('Done'); await sleep(500);
     ok('moving on to Done takes the tag off and completes it', /^- \[x\] Fix login #task ✅ \d{4}-\d\d-\d\d \^tlogin01$/m.test(file()));
     await colMenu('To do'); await menu('Rename or colour…');
     ok('a plain column can\'t change its state or tag', await ev(`document.querySelector('#kbcol-state').disabled && document.querySelector('#kbcol-tag-row').hidden`));

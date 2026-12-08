@@ -517,7 +517,7 @@ export function initBoards(ctx) {
     const archived = card.hasAttribute('data-archived');
     const others = [...board.querySelectorAll('.kb-col')].filter((c) => c.dataset.ch !== cur && c.dataset.ch !== 'archived');
     showMenu(anchor, [
-      ...others.map((c) => ({ label: `Move to ${c.querySelector('.kb-col-name')?.textContent || c.getAttribute('aria-label')}`, run: () => kanbanMove(path, line, c.dataset.ch) })),
+      ...others.map((c) => ({ label: `${c.querySelector('.kb-col-name')?.textContent || c.getAttribute('aria-label')}`, run: () => kanbanMove(path, line, c.dataset.ch) })),
       ...(archived ? [{ label: 'Unarchive', run: () => editBoard(path, (t) => unarchiveItem(t, line)) }]
         : st === 'x' || st === '-' ? [{ label: 'Archive', run: () => editBoard(path, (t) => archiveItem(t, line)) }] : []),
       { label: 'Open in its note', run: () => open(path, { line }) },

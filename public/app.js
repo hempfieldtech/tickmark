@@ -949,7 +949,7 @@ function renderWordCount() {
   const tasks = $('#wc-tasks');
   tasks.hidden = !shown.length;
   tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? 'Click to show all items' : `Click to filter by ${name}`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
-  tasks.title = 'Checklist items in this note: click a state to filter';
+  tasks.removeAttribute('title');
   renderShareBadge();
 }
 // ---- filter the note's checklist by state: click the counts in the bar under the note
@@ -2974,7 +2974,6 @@ function showSection(sec) {
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
     b.hidden = !sectionVisible(b.dataset.sec);
     b.disabled = !!S.offline && !LOCAL_SECTIONS.has(b.dataset.sec);
-    b.title = b.disabled ? 'Needs the server: Tickmark is running offline' : '';
     b.classList.toggle('active', b.dataset.sec === sec);
     b.setAttribute('aria-current', b.dataset.sec === sec ? 'page' : 'false');
   });
@@ -3322,7 +3321,8 @@ const { closeProps, openProps } = initProperties({ $, applyEdit, confirmDlg, el,
   searchMenu, toast, writeFrontmatter });
 // public/about.js
 const { at, AT_ICON, AT_LABEL, loadAbout, loadAboutTasks } = initAbout({ $, api, basename, BUILD, debounce, esc,
-  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast, copyText, live: () => S.live });
+  isAdmin, isMulti, localDate, open, plural, setDlg, showSection, store, toast, copyText, live: () => S.live,
+  syncTitle: (t) => { const a = t.account && (S.config?.accounts || []).find((x) => x.id === t.account); return a?.name ? `Syncs with ${a.name}` : syncMarkTitle({ syncTags: t.tags }); } });
 // public/branding.js
 const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBranding({ $, api, basename,
   confirmDlg, esc, form, isAdmin, isMulti, openSettings, S, setDlg, THEMES, toast });

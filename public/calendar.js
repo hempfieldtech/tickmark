@@ -98,7 +98,7 @@ export function initCalendar(ctx) {
     const accts = (S.config?.accounts || []).filter((a) => a.url && a.calendarUrl);
     const sel = $('#cal-account');
     sel.hidden = !accts.length;
-    sel.innerHTML = `<option value="">All tasks</option>` + accts.map((a) => `<option value="${esc(a.id)}">${esc(a.name || 'CalDAV')}</option>`).join('') + `<option value="-">Not syncing</option>`;
+    sel.innerHTML = `<option value="">All accounts</option>` + accts.map((a) => `<option value="${esc(a.id)}">${esc(a.name || 'CalDAV')}</option>`).join('') + `<option value="-">Not syncing</option>`;
     if (cal.account && ![...sel.options].some((o) => o.value === cal.account)) cal.account = '';
     sel.value = cal.account;
     sel.classList.toggle('on', !!cal.account);

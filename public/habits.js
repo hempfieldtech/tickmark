@@ -108,12 +108,12 @@ export function initHabits(ctx) {
   // ---- The views (the dropdown in the header picks one; see VIEWS). Each habit's element carries
   // data-hi and the same control classes (.hb-title, .hb-done, button.hb-cell[data-day], .hb-more,
   // whose menu hides or shows the habit), so the click handler below serves every view.
-  const MORE = '<button type="button" class="icon-btn hb-more" aria-label="More" title="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
+  const MORE = '<button type="button" class="icon-btn hb-more" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>';
   const timeOf = (h) => /\d{2}:\d{2}/.exec(h.due?.slice(10) || '')?.[0];
   const goalText = (h) => {
     const g = h.goal, m = GOAL_METRICS[g.metric];
     const met = g.today >= g.goal;
-    return ` · <span class="hv-goal${met ? ' met' : ''}" title="Goal: ${g.goal} ${esc(g.goal === 1 ? m.one : m.many)} a day${g.scope.length ? ` in ${esc(g.scope.join(', '))}` : ', all notes'}; ticked for you when reached">🎯 ${g.today}/${g.goal} ${esc(m.many)} today</span>`;
+    return ` · <span class="hv-goal${met ? ' met' : ''}">🎯 ${g.today}/${g.goal} ${esc(m.many)} today</span>`;
   };
   const ruleText = (h) => `🔁 ${esc(h.repeats)}${timeOf(h) ? ` @ ${esc(timeOf(h))}` : ''}${h.goal ? goalText(h) : ''}`;
   const hi = (h) => hb.list.indexOf(h);

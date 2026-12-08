@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initAbout(ctx) {
-  const { $, api, basename, BUILD, copyText, debounce, esc, isAdmin, isMulti, live, localDate, open, plural, setDlg, showSection, store, toast } = ctx;
+  const { $, api, basename, BUILD, copyText, debounce, esc, isAdmin, isMulti, live, localDate, syncTitle, open, plural, setDlg, showSection, store, toast } = ctx;
 
   // ---- Settings → About
   // ---- Diagnostics (About, below the list): for tracking down a problem on one device, so off by default
@@ -178,7 +178,7 @@ export function initAbout(ctx) {
         (t.priority && t.priority <= 4 ? '<span class="meta" title="High priority">⏫</span>' : t.priority >= 6 ? '<span class="meta" title="Low priority">🔽</span>' : '') +
         (withNote ? `<span class="meta at-in">${esc(basename(t.path))}</span>` : '') +
         (t.due ? `<span class="meta${overdue ? ' overdue' : ''}">${esc(t.due)}</span>` : '') +
-        (t.synced ? '<span class="meta" title="Syncs with CalDAV">⇅</span>' : '') + '</button></li>';
+        (t.synced ? `<span class="meta" title="${esc(syncTitle(t))}">⇅</span>` : '') + '</button></li>';
     };
     if (sort !== 'note') {
       // One list across notes: by due date (undated last) or priority (highest first), then due date.

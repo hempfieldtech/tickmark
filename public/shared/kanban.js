@@ -146,9 +146,9 @@ export function cardHTML(c, col, { today, synced = false, linked = null, interac
   return `<article class="kb-card"${interactive ? ' draggable="true" tabindex="0"' : ''} data-line="${c.line}" data-st="${c.ch === ' ' ? 'todo' : c.ch}"${c.archived ? ' data-archived' : ''}>` +
     `<div class="kb-top"><span class="kb-title">${kbInline(b.title || '(empty)')}</span>` +
     (synced ? `<span class="sync-mark" title="${markTitle(c.line)}">${SYNC_ICON}</span>` : '') +
-    (interactive ? `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button>` : '') + '</div>' +
+    (interactive ? `<button type="button" class="kb-more" aria-label="Options" title="Options">⋯</button>` : '') + '</div>' +
     ((b.due || b.prio || b.recur || c.subs.length || col === 'archived') ? `<div class="kb-meta">${col === 'archived' ? `<span>${c.ch === '-' ? 'Cancelled' : 'Done'}</span>` : ''}${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
-      `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
+      `${b.recur ? '<span aria-label="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
     (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''}${interactive ? '' : ' disabled'} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span>${linked?.has(x.line) ? `<span class="sync-mark" title="${markTitle(x.line)}">${SYNC_ICON}</span>` : ''}</li>`).join('')}</ul>` : '') +
     '</article>';
 }
