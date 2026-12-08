@@ -17,6 +17,7 @@ import { outline, sectionAt, moveSection, moveSectionStep, readingTime, readingM
 import { textStats, countWords } from './shared/words.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
 import { caretXY } from './shared/caret.js';
+import { fillVars, dailyName } from './shared/template-vars.js';
 
 const UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>';
 const DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
@@ -311,33 +312,49 @@ export function initWriting(ctx) {
   // ---------------------------------------------------------------- daily note (add-on)
   const dailyPref = () => S.config?.prefs?.daily || null;
   const findFile = (p) => S.files.find((f) => f.path.toLowerCase() === p.toLowerCase());
-  const hasDaily = (day) => { const p = on() && dailyPref(); return !!(p && findFile(dailyPath(p.folder, day))); };
+  const hasDaily = (day) => { const p = on() && dailyPref(); return !!(p && findFile(dailyPath(p.folder, day, p.name))); };
   /** Open the daily note of `day` (today by default), made from the chosen template if it doesn't exist yet. */
   async function openDaily(day = today()) {
     if (!on()) return;
     let p = dailyPref();
     if (!p && !(p = await setupDaily())) return;
-    const path = dailyPath(p.folder, day);
+    const path = dailyPath(p.folder, day, p.name);
     const have = findFile(path);
     if (have) return open(have.path);
     let content = `# ${fmtDay(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}\n\n`;
     if (p.template) {
       try {
         const t = await api('GET', `/api/file?path=${enc(`Templates/${p.template}.md`)}`);
-        const now = new Date(), hm = now.toTimeString().slice(0, 5);
-        const vars = { date: day, title: day, time: hm, datetime: `${day} ${hm}` };
-        content = t.content.replace(/\{\{\s*(date|time|datetime|title)\s*\}\}/gi, (_, k) => vars[k.toLowerCase()]);
+        content = fillVars(t.content, { day, title: dailyName(p.name, day) });
       } catch (e) { toast(e.status === 404 ? `The daily note template “${p.template}” is gone: started without it` : `Couldn't read the template: ${e.message}`); }
     }
     try { await api('POST', '/api/file', { path, content }); } catch (e) { if (e.status !== 409) return toast(e.status ? e.message : 'Offline: a new daily note needs the server'); }
     await loadTree();
     await open(findFile(path)?.path || path);
   }
-  /** The first time (or Settings → Editor → Change…): which folder and template. Resolves to the saved choice, or null. */
+  /** The first time (or Settings → Editor → Change…): which folder, name and template. Resolves to the saved choice, or null. */
+  const NEW_FOLDER = '//new'; // no folder starts with a slash
+  /** Folders a daily note can go in: every folder but Templates (and what's in it) and hidden ones. */
+  const dailyFolders = () => (S.folders || []).filter((f) => !/^templates(\/|$)/i.test(f) && !f.split('/').some((x) => x.startsWith('.')))
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+  function renderDailyDlg() {
+    $('#daily-newfolder-row').hidden = $('#daily-folder-pick').value !== NEW_FOLDER;
+    const folder = $('#daily-folder-pick').value === NEW_FOLDER ? cleanFolder($('#daily-folder').value) : $('#daily-folder-pick').value;
+    $('#daily-name-eg').textContent = `Today's would be ${dailyPath(folder, today(), $('#daily-name').value)}`;
+  }
+  $('#daily-folder-pick').addEventListener('input', () => { renderDailyDlg(); if ($('#daily-folder-pick').value === NEW_FOLDER) $('#daily-folder').focus(); });
+  $('#daily-folder').addEventListener('input', renderDailyDlg);
+  $('#daily-name').addEventListener('input', renderDailyDlg);
   function setupDaily() {
     const dlg = $('#dlg-daily'), p = dailyPref();
-    $('#daily-folder').value = p ? p.folder : 'Journal';
-    $('#daily-folders').innerHTML = (S.folders || []).map((f) => `<option value="${esc(f)}">`).join('');
+    const folders = dailyFolders();
+    if (p?.folder && !folders.some((f) => f.toLowerCase() === p.folder.toLowerCase())) folders.unshift(p.folder);
+    $('#daily-folder-pick').innerHTML = `<option value="${NEW_FOLDER}">New folder…</option><option value="">Top of your notes</option>`
+      + folders.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+    $('#daily-folder-pick').value = p ? folders.find((f) => f.toLowerCase() === p.folder.toLowerCase()) ?? '' : NEW_FOLDER;
+    $('#daily-folder').value = 'Journal';
+    $('#daily-name').value = p?.name || '';
+    renderDailyDlg();
     const names = templates().map((f) => templateName(f.path));
     $('#daily-template').innerHTML = `<option value="">None (just the date as a heading)</option>` + names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     $('#daily-template').value = p && names.includes(p.template) ? p.template : (names.find((n) => /daily|journal/i.test(n)) || '');
@@ -348,8 +365,17 @@ export function initWriting(ctx) {
       const form = $('#daily-form');
       form.onsubmit = async (e) => {
         e.preventDefault();
-        const daily = { folder: cleanFolder($('#daily-folder').value), template: $('#daily-template').value };
+        const isNew = $('#daily-folder-pick').value === NEW_FOLDER;
+        let folder = isNew ? cleanFolder($('#daily-folder').value) : $('#daily-folder-pick').value;
+        if (isNew) {
+          if (!folder) { $('#daily-msg').textContent = 'Name the new folder'; $('#daily-folder').focus(); return; }
+          if (/^templates(\/|$)/i.test(folder)) { $('#daily-msg').textContent = 'Daily notes can\'t go in the Templates folder'; $('#daily-folder').focus(); return; }
+          // A name that's already a folder means that folder.
+          folder = (S.folders || []).find((f) => f.toLowerCase() === folder.toLowerCase()) || folder;
+        }
+        const daily = { folder, template: $('#daily-template').value, name: $('#daily-name').value.trim() };
         try {
+          if (isNew && !(S.folders || []).includes(folder)) { await api('POST', '/api/folder', { path: folder }); await loadTree(); }
           S.config = await api('PUT', '/api/config', { prefs: { daily } });
           store.set('config', S.config);
           dlg.close('ok');
@@ -364,7 +390,7 @@ export function initWriting(ctx) {
   function renderDailySetting() {
     const box = $('#daily-set'), p = dailyPref();
     box.hidden = !on();
-    $('#daily-set-text').innerHTML = p ? `Daily notes go in <b>${esc(p.folder || 'the top of your notes')}</b>${p.template ? `, made from the template <b>${esc(p.template)}</b>` : ', with the date as a heading'}.`
+    $('#daily-set-text').innerHTML = p ? `Daily notes go in <b>${esc(p.folder || 'the top of your notes')}</b>${p.name ? `, named like <b>${esc(dailyName(p.name, today()))}</b>` : ''}${p.template ? `, made from the template <b>${esc(p.template)}</b>` : ', with the date as a heading'}.`
       : 'Daily notes: not set up yet (the first Today\'s note asks).';
     $('#btn-daily-set').textContent = p ? 'Change…' : 'Set up…';
   }
@@ -373,12 +399,12 @@ export function initWriting(ctx) {
   /** ‹ Today › beside a daily note's name: the nearest daily notes before and after it. */
   function renderDailyNav() {
     const nav = $('#daily-nav'), p = dailyPref();
-    const day = on() && p && S.mode === 'note' ? dailyDay(p.folder, S.path) : null;
+    const day = on() && p && S.mode === 'note' ? dailyDay(p.folder, S.path, p.name) : null;
     nav.hidden = !day;
     if (!day) return;
     const paths = S.files.map((f) => f.path), t = today();
-    const prev = nearbyDaily(p.folder, paths, day, -1);
-    let next = nearbyDaily(p.folder, paths, day, 1);
+    const prev = nearbyDaily(p.folder, paths, day, -1, p.name);
+    let next = nearbyDaily(p.folder, paths, day, 1, p.name);
     if (!next && day < t) next = t;
     const [bp, bt, bn] = nav.querySelectorAll('button');
     bp.disabled = !prev; bp.dataset.day = prev || '';

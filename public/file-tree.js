@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
+  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, pickTemplate, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -473,7 +473,7 @@ export function initFileTree(ctx) {
   $('#btn-more').onclick = (e) => {
     if (S.mode !== 'note') return;
     showMenu(e.currentTarget, [
-      { label: 'Apply template…', expand: (b) => expandTemplatePicker(b) },
+      { label: 'Apply template…', run: () => setTimeout(() => pickTemplate($('#btn-more'))) },
       { label: 'Attach file…', run: () => pickAttachment() },
       { label: 'Attachments…', run: () => openAttachments() },
       { label: 'Calendar…', feature: 'calendar', run: () => openCalendar({ note: S.path }) },

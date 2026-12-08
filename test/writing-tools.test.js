@@ -159,9 +159,13 @@ test('index: goals in the note list, mentions and writing stats', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('prefs: daily note folder and template are checked', () => {
-  assert.deepEqual(cleanPrefs({}, { daily: { folder: '/Journal/', template: 'Daily' } }).daily, { folder: 'Journal', template: 'Daily' });
-  assert.deepEqual(cleanPrefs({}, { daily: { folder: '', template: '' } }).daily, { folder: '', template: '' });
+test('prefs: daily note folder, template and name are checked', () => {
+  assert.deepEqual(cleanPrefs({}, { daily: { folder: '/Journal/', template: 'Daily' } }).daily, { folder: 'Journal', template: 'Daily', name: '' });
+  assert.deepEqual(cleanPrefs({}, { daily: { folder: '', template: '' } }).daily, { folder: '', template: '', name: '' });
+  assert.equal(cleanPrefs({}, { daily: { folder: 'J', name: ' Log {{date:DD/MM/YYYY}} ' } }).daily.name, 'Log {{date:DD/MM/YYYY}}');
+  assert.throws(() => cleanPrefs({}, { daily: { folder: 'J', name: 'a/b' } }), /Daily note name/);
+  assert.throws(() => cleanPrefs({}, { daily: { folder: 'J', name: '.hidden {{date}}' } }), /Daily note name/);
+  assert.throws(() => cleanPrefs({}, { daily: { folder: 'J', name: 'x'.repeat(121) } }), /Daily note name/);
   assert.throws(() => cleanPrefs({}, { daily: { folder: '../x' } }), /Daily note folder/);
   assert.throws(() => cleanPrefs({}, { daily: 'x' }), /Daily note/);
 });

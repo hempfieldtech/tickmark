@@ -3,9 +3,11 @@
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
+import { fillVars } from './shared/template-vars.js';
+
 export function initTemplates(ctx) {
-  const { $, api, applyEdit, ask, basename, cmp, confirmDlg, el, enc, esc, flushSave, hideMenu, loadTree,
-    localDate, md, placeMenu, replaceRange, S, setDlg, toast } = ctx;
+  const { $, api, applyEdit, ask, basename, cmp, confirmDlg, el, enc, esc, flushSave, loadTree,
+    md, replaceRange, S, searchMenu, setDlg, toast } = ctx;
 
   // ---- note templates: notes in the Templates folder (their checklist items never sync)
   const TEMPLATES = 'Templates';
@@ -63,8 +65,7 @@ export function initTemplates(ctx) {
     box.hidden = !on; ta.closest('label').hidden = on;
     b.setAttribute('aria-pressed', on); b.textContent = on ? 'Edit' : 'Preview';
     if (on) {
-      const vars = templateVars();
-      const text = ta.value.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '').replace(TPL_VARS, (_, k) => vars[k.toLowerCase()]);
+      const text = fillVars(ta.value.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, ''), { title: 'Note title' });
       box.innerHTML = md(text, '#tpl-preview') || '<p class="note">Nothing in it yet.</p>';
       box.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.disabled = true));
     }
@@ -93,54 +94,17 @@ export function initTemplates(ctx) {
   // Esc on Settings with an unsaved template: ask first (the dialog can't wait for the answer, so it stays open and closes after).
   setDlg.addEventListener('cancel', (e) => { if (!$('#tpl-edit').hidden) { e.preventDefault(); closeTemplateEditor().then((ok) => ok && setDlg.close()); } });
   setDlg.addEventListener('close', () => { $('#tpl-edit').hidden = true; tpl.editing = null; });
-  /** {{date}}, {{time}}, {{datetime}} and {{title}}, as they'd be filled in now (in a template itself, the title is a placeholder). */
-  function templateVars() {
-    const now = new Date();
-    return {
-      date: localDate(now), time: now.toTimeString().slice(0, 5),
-      title: S.path && !isTemplate(S.path) ? basename(S.path) : 'Note title',
-      datetime: `${localDate(now)} ${now.toTimeString().slice(0, 5)}`,
-    };
-  }
-  const TPL_VARS = /\{\{\s*(date|time|datetime|title)\s*\}\}/gi;
   /** A wikilink's target with {{date}} and friends filled in (in a template they stay as typed until it's applied). */
-  const linkVars = (target) => (isTemplate(S.path) ? target : target.replace(TPL_VARS, (_, k) => templateVars()[k.toLowerCase()]));
-  function fillTemplate(text) {
-    const vars = { ...templateVars(), title: basename(S.path || '') };
-    return text.replace(/\{\{\s*(date|time|datetime|title)\s*\}\}/gi, (_, k) => vars[k.toLowerCase()]);
-  }
-  /** ⋯ → Apply template…: the menu item opens into a search box and the matching templates, in the menu itself. */
-  function expandTemplatePicker(btn) {
-    const list = templates();
-    const box = document.createElement('div');
-    box.className = 'menu-pick';
-    if (!list.length) {
-      box.innerHTML = `<p class="note">No templates yet. Make one in Settings → Templates.</p>`;
-      btn.replaceWith(box);
-      return;
-    }
-    box.innerHTML = `<input type="search" placeholder="Search templates" aria-label="Search templates" autocomplete="off" spellcheck="false"><div class="menu-pick-list" role="listbox"></div>`;
-    btn.replaceWith(box);
-    const input = box.querySelector('input'), out = box.querySelector('.menu-pick-list');
-    let shown = [], sel = 0;
-    const render = () => {
-      const q = input.value.trim().toLowerCase();
-      shown = list.filter((f) => templateName(f.path).toLowerCase().includes(q));
-      sel = Math.min(sel, Math.max(0, shown.length - 1));
-      out.innerHTML = shown.length ? shown.map((f, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === sel}">${esc(templateName(f.path))}</button>`).join('')
-        : '<p class="note">No match</p>';
-      placeMenu();
-    };
-    const pick = (i) => { const f = shown[i]; if (f) { hideMenu(); applyTemplate(f.path); } };
-    input.addEventListener('input', () => { sel = 0; render(); });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % Math.max(1, shown.length); render(); }
-      else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); hideMenu(); }
+  const linkVars = (target) => (isTemplate(S.path) ? target : fillVars(target, { title: basename(S.path || '') }));
+  const fillTemplate = (text) => fillVars(text, { title: basename(S.path || '') });
+  /** ⋯ → Apply template…: just a search box and the templates, in place of the ⋯ menu. */
+  function pickTemplate(anchor) {
+    searchMenu(anchor, 'Search templates', (q) => {
+      const list = templates();
+      if (!list.length) return [{ label: 'No templates yet', sub: 'Make one in Settings → Templates', disabled: true }];
+      return list.filter((f) => templateName(f.path).toLowerCase().includes(q.toLowerCase()))
+        .map((f) => ({ label: templateName(f.path), run: () => applyTemplate(f.path) }));
     });
-    out.addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) pick(+b.dataset.i); });
-    render();
-    input.focus();
   }
   async function applyTemplate(path) {
     let text;
@@ -169,9 +133,9 @@ export function initTemplates(ctx) {
       try { await api('PUT', `/api/file?path=${enc(path)}`, { content: el.editor.value }); } catch (e2) { return toast(e2.message); }
     }
     await loadTree();
-    toast(`Saved as template “${name.trim()}” (Settings → Templates). Use {{date}}, {{time}} or {{title}} in it to fill those in.`);
+    toast(`Saved as template “${name.trim()}” (Settings → Templates). Use {{date}}, {{time}} or {{title}} in it to fill those in; {{date:DD.MM.YYYY}} picks a format.`);
   }
 
-  return { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars, renderTemplates,
+  return { applyTemplate, pickTemplate, isTemplate, isTemplateDir, linkVars, renderTemplates,
     templateName, templates };
 }
