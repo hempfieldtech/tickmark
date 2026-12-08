@@ -22,6 +22,11 @@ tags it, which publishes `:latest` and the version tags.
 - **The left pane's arrow only on sections that list something**: Single sign-on (single-user), Public links (admins) and Backup (non-admins) showed an arrow with nothing under it.
 
 ### Fixes
+- **No Offline flash from one dropped request**: a single request that didn't make it (a dropped connection, the server restarting) turned the app Offline for a moment, with its notice. The app now asks the server (`/api/version`) before saying Offline, and tries a read once more; a real outage still shows within a second or two.
+- **Trash and the other view-only dialogs close on a click outside** (Deleted tasks, Help, Keybindings, Sync history, Attachments, Note history, the switcher), like Settings already did. Dialogs with a form to fill in stay open.
+- **Habits → Edit habit… finds the habit after a sync gave it its ^id** (or changed it) while the dialog was open, instead of "changed in its note meanwhile". The same lookup is used by Done and Skip.
+- **Don't sync on a synced habit keeps it in its note**: the note picker showed the last note used for a new habit, so turning syncing off moved the habit there.
+- **The app page and manifest use quick compression**: they differ per request (theme colour), so anyone could make the server compress a new copy at the highest level on every request (security pass, Low).
 - **The card editor on an embedded board closes as soon as Save is pressed**: it waited for the upload with nothing to show, so a first press looked like it did nothing and a second ran the save again. A second press while saving is ignored.
 - **Two quick changes to one note no longer lose the first** (Calendar date changes, ticks in embeds, board moves): a second change made before the first was saved started from the same old copy and replaced it, with a false Offline notice. Changes to a note now apply one after another; only the uploads overlap.
 - **Remove checks it's still the same item**: in the Calendar and on boards, Remove starts from the server's current copy and refuses ("That item changed meanwhile") if that line was changed elsewhere, instead of deleting the changed item.

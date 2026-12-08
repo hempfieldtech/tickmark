@@ -304,26 +304,28 @@ function eventUrl(a, href) {
 // links), and compressing such a mix can leak the private part (BREACH), so they stay as they are.
 const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
 const packed = new Map();
-function packFor(req, body, type) {
+function packFor(req, body, type, fast = false) {
   if (body.length < 1024 || !COMPRESSIBLE.test(type || '')) return null;
   const accept = String(req.headers['accept-encoding'] || '');
   const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
   if (!enc) return null;
-  const key = enc + ':' + crypto.createHash('sha1').update(body).digest('hex');
+  const key = enc + (fast ? 'f:' : ':') + crypto.createHash('sha1').update(body).digest('hex');
   let out = packed.get(key);
   if (!out) {
     out = enc === 'br'
-      ? zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } })
-      : zlib.gzipSync(body, { level: 9 });
+      ? zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: fast ? 4 : 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } })
+      : zlib.gzipSync(body, { level: fast ? 5 : 9 });
     if (packed.size > 300) packed.clear(); // one build's files are far fewer; an old build's go
     packed.set(key, out);
   }
   return { enc, out };
 }
-/** Send an app file, compressed when the browser takes it (see packFor). */
-function sendFile(req, res, headers, body) {
+/** Send an app file, compressed when the browser takes it (see packFor). `fast`: for a file that
+ *  differs per request (the app page painted in a cookie's colour, the themed manifest), so anyone can
+ *  ask for new copies without signing in: quick compression (about 1 ms, not 5) keeps that cheap. */
+function sendFile(req, res, headers, body, { fast = false } = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
-  const p = packFor(req, buf, headers['Content-Type']);
+  const p = packFor(req, buf, headers['Content-Type'], fast);
   res.writeHead(200, { ...headers, Vary: 'Accept-Encoding', ...(p ? { 'Content-Encoding': p.enc } : {}), 'Content-Length': (p ? p.out : buf).length });
   res.end(req.method === 'HEAD' ? undefined : p ? p.out : buf);
 }
@@ -344,7 +346,7 @@ function serveStatic(req, res, pathname) {
       if (err) return json(res, 404, { error: 'Not found' });
       const out = rel === '/index.html' ? paintedIndex(branding.html(src), req.headers.cookie).replace('content="dev"', `content="${BUILD}"`).replace(/(href|src)="\/(style\.css|app\.js|theme\.js)"/g, `$1="/$2?v=${BUILD}"`)
         : themedManifest(branding.manifest(src), new URL(req.url, 'http://x').searchParams, req.headers.cookie);
-      sendFile(req, res, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' }, out);
+      sendFile(req, res, { 'Content-Type': MIME[path.extname(rel)], 'Cache-Control': 'no-cache', ...(rel === '/index.html' ? APP_HEADERS : {}), 'X-Content-Type-Options': 'nosniff' }, out, { fast: true });
     });
   }
   // The service worker's cache is named after the build, so a new version replaces the old cache.

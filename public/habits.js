@@ -266,6 +266,23 @@ export function initHabits(ctx) {
   // (Overview's tiles say data-ti: the habit's row below is its [data-hi] entry.)
   const habitOf = (node) => { const e = node.closest('[data-hi], [data-ti]'); const i = e?.dataset.hi ?? e?.dataset.ti; return i == null ? null : hb.list[+i]; };
 
+  /**
+   * Where habit `h` is in `lines` now: its own line, else the same text elsewhere, else (a sync may
+   * have added or changed the task app's ^id since Habits loaded) the line with its ^id, or with the
+   * same text once the ^id is set aside. -1: it really changed (or is gone).
+   */
+  const BLOCK_ID = /\s+\^[A-Za-z0-9-]+[ \t]*$/;
+  function habitLine(lines, h) {
+    if (lines[h.line] === h.raw) return h.line;
+    let at = lines.indexOf(h.raw);
+    if (at >= 0) return at;
+    const id = h.raw.match(/\s\^([A-Za-z0-9-]+)[ \t]*$/)?.[1];
+    if (id) { at = lines.findIndex((l) => l.endsWith(' ^' + id)); if (at >= 0) return at; }
+    const bare = h.raw.replace(BLOCK_ID, '');
+    const near = lines.map((l, i) => (l.replace(BLOCK_ID, '') === bare ? i : -1)).filter((i) => i >= 0);
+    return near.length ? near.reduce((a, i) => (Math.abs(i - h.line) < Math.abs(a - h.line) ? i : a)) : -1;
+  }
+
   /** Show a tick (or skip) at once, before the server has it: the reload after the save settles it. */
   function assume(h, source) {
     h.log = [...(h.log || []), { occ: h.due ? h.due.slice(0, 10) : hb.today, day: hb.today, source }];
@@ -285,9 +302,9 @@ export function initHabits(ctx) {
     assume(h, 'note');
     // The server logs the completion while it saves the note, so the reload right after has it.
     await editBoard(h.path, (text) => {
-      const lines = text.split('\n');
-      if (lines[h.line] !== h.raw) { toast('That task changed meanwhile: try again'); return text; }
-      const next = toggleTask(text, h.line);
+      const at = habitLine(text.split('\n'), h);
+      if (at < 0) { toast('That task changed meanwhile: try again'); return text; }
+      const next = toggleTask(text, at);
       changed = next !== text;
       return next;
     });
@@ -311,9 +328,9 @@ export function initHabits(ctx) {
     try { await api('POST', '/api/habits/skip', { key: h.key, occ }); } catch (e) { hb.busy.delete(h.key); toast(e.message); load(); return; }
     let changed = false;
     await editBoard(h.path, (text) => {
-      const lines = text.split('\n');
-      if (lines[h.line] !== h.raw) { toast('That task changed meanwhile: try again'); return text; }
-      const next = toggleTask(text, h.line);
+      const at = habitLine(text.split('\n'), h);
+      if (at < 0) { toast('That task changed meanwhile: try again'); return text; }
+      const next = toggleTask(text, at);
       changed = next !== text;
       return next;
     });
@@ -476,7 +493,8 @@ export function initHabits(ctx) {
     $('#hb-new-prio').value = prioOf(h.raw);
     const acct = accountOf(h);
     $('#hb-new-sync').value = acct ? acct.id : '';
-    if (!acct) $('#hb-new-note').value = S.files.some((f) => f.path === h.path) ? h.path : NEW_NOTE;
+    // Its own note, so turning syncing off leaves a synced habit where it is.
+    $('#hb-new-note').value = S.files.some((f) => f.path === h.path) ? h.path : NEW_NOTE;
     // The description: the lines under the item in its note.
     notesOf(h).then((n) => { if (editing === h) { $('#hb-new-desc').value = n; $('#hb-new-desc').mdReset?.(); } });
     setKind(h.goal ? 'goal' : 'tick');
@@ -486,7 +504,7 @@ export function initHabits(ctx) {
     try {
       const { content } = await api('GET', `/api/file?path=${encodeURIComponent(h.path)}`);
       const lines = content.split('\n');
-      const at = lines[h.line] === h.raw ? h.line : lines.indexOf(h.raw);
+      const at = habitLine(lines, h);
       return at < 0 ? '' : itemNotes(lines, at).text;
     } catch { return ''; }
   }
@@ -506,7 +524,7 @@ export function initHabits(ctx) {
     try {
       await editBoard(h.path, (text) => {
         const lines = text.split('\n');
-        const at = lines[h.line] === h.raw ? h.line : lines.indexOf(h.raw);
+        const at = habitLine(lines, h);
         if (at < 0) { err = 'That habit changed in its note meanwhile: close this and try again'; return text; }
         const r = editHabitLine(lines[at], { title, goal, rule, due, priority, tags });
         if (r.error) { err = r.error; return text; }

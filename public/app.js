@@ -95,19 +95,27 @@ function mediaKind(href) {
 // with it, so the tab doesn't download what it just wrote (see the 'file' and 'tree' events).
 const TAB = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 async function api(method, url, body) {
-  let r;
-  try {
-    r = await fetch(url, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json', 'X-Tickmark-Tab': TAB } : { 'X-Tickmark-Tab': TAB },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch { // no network: callers tell this apart by the missing status (offline queue)
-    setOffline(true);
-    const e = new Error(OFFLINE_NEEDS_SERVER); e.offline = true; throw e;
-  }
+  const send = () => fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json', 'X-Tickmark-Tab': TAB } : { 'X-Tickmark-Tab': TAB },
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => null);
   // The service worker answers some reads from its saved copy when the server can't be reached, and says so.
-  setOffline(r.headers.get('X-Tickmark-Offline') === '1');
+  const missed = (x) => !x || x.headers.get('X-Tickmark-Offline') === '1';
+  let r = await send();
+  // One request that didn't make it while online is often just that one (a dropped connection, the
+  // server restarting): ask the server before saying offline, and try a read once more.
+  let blip = false;
+  if (missed(r) && !S.offline && await serverAnswers()) {
+    blip = true;
+    if (method === 'GET') r = (await send()) || r;
+  }
+  if (!r) { // no answer: callers tell this apart by the missing status (offline queue)
+    if (blip) setTimeout(() => flushPending(), 1000); // a save kept on the device goes up after all
+    else setOffline(true);
+    const e = new Error(blip ? 'The connection to the server dropped for a moment: try again' : OFFLINE_NEEDS_SERVER); e.offline = true; throw e;
+  }
+  setOffline(missed(r) && !blip);
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && S.me?.mode === 'multi' && !url.startsWith('/api/auth/')) showLogin('Your session ended. Please sign in again.');
   if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
@@ -164,9 +172,15 @@ function setOffline(on) {
   if (!on && Object.keys(prefQueue).length) sendPrefs(); // theme or editor changes made offline
   if (!on) { flushPending(); if (syncConfigured() && S.booted) scheduleSync(1500); } // back: upload what waited, then sync
 }
-/** Is the server there? (/api/version always goes to the network, never to the saved copy.) */
+/** Does the server answer? (/api/version always goes to the network, never to the saved copy.) */
+async function serverAnswers() {
+  try { return (await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; }
+}
+/** Is the server there? Asked twice, a moment apart, so one dropped request doesn't flash Offline. */
 async function checkOnline() {
-  try { const r = await fetch('/api/version', { cache: 'no-store' }); setOffline(r.status >= 500); } catch { setOffline(true); }
+  let up = await serverAnswers();
+  if (!up && !S.offline) { await new Promise((res) => setTimeout(res, 1000)); up = await serverAnswers(); }
+  setOffline(!up);
   return !S.offline;
 }
 addEventListener('offline', () => setOffline(true));
@@ -3059,6 +3073,12 @@ setDlg.addEventListener('cancel', (e) => { if (setWrap.classList.contains('nav-o
 setDlg.addEventListener('close', () => setDrawer(false));
 // A click outside Settings (on the dimmed backdrop) closes it, the way Esc does (the template editor's unsaved check runs).
 closeOnBackdrop(setDlg);
+// The dialogs that only show things (lists, help, history) close on a click outside too. Ones with a
+// form to fill in (new habit/event, theme, share link, board column) don't: a stray click would lose it.
+for (const id of ['dlg-trash', 'dlg-deleted', 'dlg-help', 'dlg-keys', 'dlg-synclog', 'dlg-attach', 'dlg-history', 'dlg-switcher']) {
+  const d = document.getElementById(id);
+  if (d) closeOnBackdrop(d);
+}
 setDlg.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showSection(g.dataset.goto); } });
 
 function openSettings(sec) {
