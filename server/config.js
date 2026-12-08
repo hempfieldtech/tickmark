@@ -79,7 +79,8 @@ function cleanPinned(v) {
   }
   return out;
 }
-/** The daily note's folder (relative, may be '' for the vault's root) and template name ('' for none). */
+/** The daily note's folder (relative, may be '' for the vault's root), template name ('' for none) and name
+ *  pattern ('' for the date alone; see public/shared/template-vars.js). */
 function cleanDaily(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Daily note settings must be an object');
   const folder = String(v.folder ?? '').trim().replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
@@ -87,7 +88,10 @@ function cleanDaily(v) {
   const badPath = (s) => s.length > 200 || /[\x00-\x1f\\]/.test(s) || s.split('/').some((p) => p === '..' || p === '.' || p.startsWith('.'));
   if (folder && badPath(folder)) throw bad('Daily note folder must be a folder in your notes (no .., no leading dot)');
   if (template && (badPath(template) || template.includes('/'))) throw bad('Daily note template must be a template name');
-  return { folder, template };
+  const name = String(v.name ?? '').trim();
+  const plain = name.replace(/\{\{[^{}]*\}\}/g, 'x'); // a variable's format may hold a "/": it comes out as "-"
+  if (name.length > 120 || /[\x00-\x1f]/.test(name) || /[\\/]/.test(plain) || plain.startsWith('.')) throw bad('Daily note name must be a note name, without / or a leading dot');
+  return { folder, template, name };
 }
 
 /** Where Habits looks for repeating tasks (Settings → Features): note paths and folders ending in "/";

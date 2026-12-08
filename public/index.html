@@ -920,11 +920,13 @@
   <dialog id="dlg-daily" class="dlg small" aria-labelledby="daily-h">
     <form id="daily-form" class="card-form">
       <h3 id="daily-h">Daily note</h3>
-      <p class="note">Each day gets its own note, named by its date (for example 2026-12-06), in one folder. Pick where they go and what a new one starts with.</p>
-      <label>Folder <input id="daily-folder" autocomplete="off" spellcheck="false" placeholder="Journal" list="daily-folders"></label>
-      <datalist id="daily-folders"></datalist>
+      <p class="note">Each day gets its own note, named by its date (for example 2026-12-06), in one folder. Pick where they go, what they're called and what a new one starts with.</p>
+      <label>Folder <select id="daily-folder-pick"></select></label>
+      <label id="daily-newfolder-row">New folder's name <input id="daily-folder" autocomplete="off" spellcheck="false" placeholder="Journal"></label>
+      <label><span>Note name <span class="note">(optional)</span></span> <input id="daily-name" autocomplete="off" spellcheck="false" placeholder="{{date}}"></label>
+      <p class="note" id="daily-name-eg"></p>
       <label>Template <select id="daily-template"><option value="">None (an empty note with the date as its heading)</option></select></label>
-      <p class="note">Templates are notes in the Templates folder (Settings → Templates); <code>{{date}}</code> and <code>{{title}}</code> in one become the day's date.</p>
+      <p class="note">Templates are notes in the Templates folder (Settings → Templates); in one, <code>{{date}}</code> becomes the day's date and <code>{{title}}</code> the note's name. A format after a colon picks how a date looks, in a template or the note name: <code>{{date:dddd D MMMM YYYY}}</code> gives Tuesday 8 December 2026 (Help lists the letters).</p>
       <p class="note err" id="daily-msg"></p>
       <div class="dlg-actions">
         <span class="grow"></span>

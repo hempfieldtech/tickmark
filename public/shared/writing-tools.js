@@ -3,6 +3,7 @@
 // test/writing.test.js. Nothing here touches the page or the disk.
 
 import { countWords } from './words.js';
+import { dailyName, dailyDayOf } from './template-vars.js';
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -152,21 +153,22 @@ export function goalProgress(words, goal, today) {
 // ---------------------------------------------------------------- daily note
 
 export const addDay = (d, n) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n)).toISOString().slice(0, 10);
-/** Where the daily note for `day` lives: <folder>/<YYYY-MM-DD>.md (the folder may be empty: the vault's root). */
+/** Where the daily note for `day` lives: <folder>/<name>.md, the name from the pattern (2026-12-06 by
+ *  default; see template-vars.js). The folder may be empty: the vault's root. */
 export const cleanFolder = (f) => String(f || '').trim().replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
-export const dailyPath = (folder, day) => (cleanFolder(folder) ? `${cleanFolder(folder)}/${day}.md` : `${day}.md`);
-/** The day a path is the daily note of (with this folder), or null. */
-export function dailyDay(folder, path) {
+export const dailyPath = (folder, day, name = '') => (cleanFolder(folder) ? `${cleanFolder(folder)}/` : '') + `${dailyName(name, day)}.md`;
+/** The day a path is the daily note of (with this folder and name pattern), or null. */
+export function dailyDay(folder, path, name = '') {
   const f = cleanFolder(folder);
-  const m = String(path || '').match(/^(?:(.*)\/)?(\d{4}-\d{2}-\d{2})\.md$/i);
+  const m = String(path || '').match(/^(?:(.*)\/)?([^/]+)\.md$/i);
   if (!m || (m[1] || '').toLowerCase() !== f.toLowerCase()) return null;
-  return m[2];
+  return dailyDayOf(name, m[2]);
 }
 /** The nearest existing daily note before (dir -1) or after (dir 1) `day`, from the note paths, or null. */
-export function nearbyDaily(folder, paths, day, dir) {
+export function nearbyDaily(folder, paths, day, dir, name = '') {
   let best = null;
   for (const p of paths) {
-    const d = dailyDay(folder, p);
+    const d = dailyDay(folder, p, name);
     if (!d || (dir < 0 ? d >= day : d <= day)) continue;
     if (!best || (dir < 0 ? d > best : d < best)) best = d;
   }

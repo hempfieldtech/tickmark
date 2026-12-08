@@ -3345,16 +3345,16 @@ const { exportAs, printNote } = initExport({ api, basename, cmp, drawStates, el,
 // public/file-tree.js
 const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({
   $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline,
-  debounce, dirname, effectiveView, el, enc, esc, expandTemplatePicker: (...a) => expandTemplatePicker(...a), exportAs,
+  debounce, dirname, effectiveView, el, enc, esc, pickTemplate: (...a) => pickTemplate(...a), exportAs,
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
   openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker,
   openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved,
   sizeTitle, store, toast, toggleOutline: () => W?.toggleOutline(), treeBadge: (p) => W?.treeBadge(p) || '', updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
 // public/templates.js
-const { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars, renderTemplates, templateName, templates } = initTemplates({
-  $, api, applyEdit, ask, basename, cmp, confirmDlg, el, enc, esc, flushSave, hideMenu, loadTree, localDate, md,
-  placeMenu, replaceRange, S, setDlg, toast });
+const { applyTemplate, pickTemplate, isTemplate, isTemplateDir, linkVars, renderTemplates, templateName, templates } = initTemplates({
+  $, api, applyEdit, ask, basename, cmp, confirmDlg, el, enc, esc, flushSave, loadTree, md,
+  replaceRange, S, searchMenu, setDlg, toast });
 // public/boards.js
 const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S, api, applyEdit, atPointer, basename,
   changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview,
