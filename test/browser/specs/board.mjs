@@ -28,7 +28,11 @@ export default async function () {
     ok('adding a column writes kanban-columns', file().includes('  - "Needs review | doing | review | #c9a227"'));
     ok('it shows after In progress, coloured', JSON.stringify(await cols()) === '["To do","In progress","Needs review","Done","Cancelled"]' &&
       await ev(`[...document.querySelectorAll('#preview .kb-col')][2].classList.contains('kb-colored')`));
-    await cardMenu('Buy milk'); await menu('Needs review'); await sleep(500);
+    ok('a card\'s ⋯ says Options', (await ev(`document.querySelector('#preview .kb-card .kb-more').title`)) === 'Options');
+    await cardMenu('Buy milk');
+    const labels = await ev(`[...document.querySelectorAll('#menu button')].map(b => b.textContent)`);
+    ok('its menu names the columns without "Move to"', labels.includes('Needs review') && !labels.some((l) => /^Move to/.test(l)), JSON.stringify(labels));
+    await menu('Needs review'); await sleep(500);
     ok('a to-do card moved there becomes in progress with the tag', /^- \[\/\] Buy milk #review$/m.test(file()));
     await cardMenu('Fix login'); await menu('Needs review'); await sleep(500);
     ok('both cards are in that column', JSON.stringify((await inCol('Needs review')).map((x) => x.split(' #')[0])) === '["Fix login","Buy milk"]');
