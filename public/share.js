@@ -68,8 +68,8 @@ marked.use({
       renderer(t) {
         // ![[Note|kanban]]: that note's checklist as a board, when the note is part of this share.
         if (t.raw.startsWith('!') && /^kanban$/i.test(t.label)) return `<span class="embed kanban-embed" data-board="${esc(t.target)}"><span class="embed-body kanban"></span></span>`;
-        // Other embedded notes aren't part of a public page: say so rather than leave a gap.
-        if (t.raw.startsWith('!')) return `<span class="embed-note" title="Embedded notes aren't shown on public pages">Embedded note “${esc(t.label)}” isn't shown here.</span>`;
+        // Other embedded notes aren't part of a public page: left out without a trace.
+        if (t.raw.startsWith('!')) return '<span class="embed-gone"></span>';
         const f = resolve(t.target);
         return f ? `<a href="${esc(hrefFor(f))}" class="wikilink" data-file="${esc(f)}">${esc(t.label)}</a>`
           : `<span class="wikilink missing" title="Not part of this share">${esc(t.label)}</span>`;
@@ -99,6 +99,12 @@ const doc = { content: '', base: '', name: '', sub: '', edit: false, editing: fa
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** `kanban: true` in the frontmatter: the note shows as a board. */
 const isBoard = (content) => { const fm = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)/.exec(content); return !!fm && /^kanban\s*:\s*["']?(true|yes|on)["']?\s*$/im.test(fm[1]); };
+/** Take an embed off the page, with the paragraph it leaves empty. */
+function dropEmbed(box) {
+  const p = box.parentElement;
+  box.remove();
+  if (p && p.nodeName === 'P' && !p.textContent.trim() && !p.querySelector('img, video, input, iframe')) p.remove();
+}
 /** Fill in the page's ![[…|kanban]] boards: this note's own sections, or another note of the shared folder. */
 async function fillBoards(content) {
   for (const box of $('#doc').querySelectorAll('[data-board]')) {
@@ -116,9 +122,10 @@ async function fillBoards(content) {
         } catch {}
       }
     }
-    if (text == null) { body.innerHTML = `<p class="note">The board of “${esc(name)}” isn't part of this share.</p>`; continue; }
-    const range = heading ? sectionRange(text, heading) : null;
-    body.innerHTML = heading && !range ? `<p class="note">No heading “${esc(heading)}”.</p>` : staticBoardHTML(text, range, today());
+    const range = text != null && heading ? sectionRange(text, heading) : null;
+    // A board of a note outside this share (or of a heading that isn't there) is left out without a trace.
+    if (text == null || (heading && !range)) { dropEmbed(box); continue; }
+    body.innerHTML = staticBoardHTML(text, range, today());
   }
 }
 
@@ -146,6 +153,7 @@ function render(content, name) {
     if (m[1] === '-') { cb.checked = true; li.classList.add('cancelled-item'); } else cb.indeterminate = true;
     host.insertBefore(cb, host.firstChild);
   });
+  $('#doc').querySelectorAll('.embed-gone').forEach(dropEmbed);
   splitItemNotes($('#doc'));
   drawFootnotes($('#doc'));
   const lines = checkboxLines(content);
