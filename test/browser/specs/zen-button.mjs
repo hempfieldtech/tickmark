@@ -40,9 +40,18 @@ export default async function () {
     await t.key('Escape'); await sleep(250);
     ok('Esc leaves Zen', !(await zen()));
 
+    // Being in Zen stays on this device: nothing goes to the server, and a zen value from it is ignored.
+    await shortcut(); await sleep(1500);
+    ok('entering Zen saves nothing to the account', (await srv.api('GET', '/api/config')).prefs?.zen !== true, JSON.stringify((await srv.api('GET', '/api/config')).prefs));
+    ok('…while the Zen mode setting is saved', (await srv.api('GET', '/api/config')).prefs?.zenAvail === true);
+    await t.key('Escape'); await sleep(250);
+    await srv.api('PUT', '/api/config', { prefs: { zen: true } }); await sleep(1200);
+    ok('another device\'s Zen doesn\'t switch this one', !(await zen()));
+
     await shortcut();
     await setAvail(false); await sleep(250);
     ok('switching it off leaves Zen and hides the button', !(await zen()) && !(await btnShown()));
+    await sleep(1500); // the setting reaches the server
     await t.goto(srv.url + '/'); await sleep(500);
     ok('stays off after a reload', !(await btnShown()));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));

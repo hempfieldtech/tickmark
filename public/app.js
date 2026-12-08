@@ -1658,8 +1658,7 @@ function zenButton() {
 }
 function setZen(on) {
   S.zen = !!on && S.zenAvail;
-  store.set('zen', S.zen);
-  savePref('zen', S.zen);
+  store.set('zen', S.zen); // being in Zen stays on this device (the Zen mode setting follows the account)
   el.app.classList.toggle('zen', S.zen);
   el.app.classList.remove('sidebar-open');
   zenButton();
@@ -3251,7 +3250,7 @@ document.addEventListener('keydown', (e) => {
 function applyPrefs(p) {
   if (!p || !Object.keys(p).length) {
     if (!S.config) return;
-    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zen: S.zen, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, wide: S.wide } })
+    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, wide: S.wide } })
       .then((c) => { S.config = c; store.set('config', c); }).catch(() => {});
     return;
   }
@@ -3261,7 +3260,6 @@ function applyPrefs(p) {
     if (p.vim !== undefined && p.vim !== S.vim) setVim(p.vim);
     if (p.lineNumbers !== undefined && p.lineNumbers !== S.lineNumbers) setLineNumbers(p.lineNumbers);
     if (p.zenAvail !== undefined && p.zenAvail !== S.zenAvail) setZenAvail(p.zenAvail);
-    if (p.zen !== undefined && p.zen !== S.zen) setZen(p.zen);
     if (p.zeroCounts !== undefined && p.zeroCounts !== S.zeroCounts) setZeroCounts(p.zeroCounts);
     if (p.wide !== undefined && p.wide !== S.wide) setWide(p.wide);
   } finally { prefsFromServer = false; }
