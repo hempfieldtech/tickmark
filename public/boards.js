@@ -8,7 +8,7 @@ import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
 import { KB_ITEM, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL, moveColumn } from './shared/kanban.js';
 
 export function initBoards(ctx) {
-  const { $, S, api, applyEdit, atPointer, basename, changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview, showMenu, store, tagOpts, toast, today, toggleTask } = ctx;
+  const { $, S, api, applyEdit, atPointer, basename, changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview, showMenu, store, syncMarkTitle, tagOpts, toast, today, toggleTask } = ctx;
 
   // ---- kanban boards: ![[Note|kanban]] (or ![[Note#Heading|kanban]]), or a note's own checklist when its
   // frontmatter says `kanban: true`, shows checklist items as cards in To do / In progress / Done /
@@ -18,8 +18,9 @@ export function initBoards(ctx) {
   // on their card and can be ticked there. "+ Add" writes a new item after the board's open items;
   // finished cards can be archived (moved under an "Archive" heading, see archiveItem) to keep the board
   // clean, and the Archived button shows them again. Columns can be resized by dragging their edge.
-  /** Lines of a note whose items are linked to a CalDAV task (synced, with their ^id): they get the calendar mark. */
-  const syncedLines = (path, text) => (isTemplate(path) ? new Set() : new Set(parseTasks(text, tagOpts()).filter((t) => t.synced && t.blockId).map((t) => t.line)));
+  /** Lines of a note whose items are linked to a CalDAV task (synced, with their ^id), each with its
+   *  mark's tooltip ("Syncs with <account>"): they get the calendar mark. */
+  const syncedLines = (path, text) => (isTemplate(path) ? new Map() : new Map(parseTasks(text, tagOpts()).filter((t) => t.synced && t.blockId).map((t) => [t.line, syncMarkTitle(t)])));
   const kbShowArchived = new Set(); // boards showing their Archived column (this visit)
   let kbAdding = null; // { key, ch, text, at } while an "Add" box is open, so it (and what's typed in it) survives the board re-rendering
   const kbWidthKey = (key) => 'kbw:' + key;
@@ -36,20 +37,20 @@ export function initBoards(ctx) {
     if (range) { body.dataset.from = range.from; body.dataset.to = range.to; } else { delete body.dataset.from; delete body.dataset.to; }
     const linked = syncedLines(path, text);
     const cols = boardColumns(text);
-    const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line), linked });
+    const card = (c, col) => cardHTML(c, col, { today, synced: linked.has(c.line), linked, syncTitle: (line) => linked.get(line) });
     const column = (id, name, list, { add = false, state = id, col = null } = {}) => {
       const w = widths[id];
       const style = (w ? `flex: 0 0 ${Math.round(w)}px;` : '') + (col ? colStyle(col) : '');
       return `<section class="kb-col${w ? ' kb-sized' : ''}${col?.color ? ' kb-colored' : ''}" data-ch="${esc(id)}" data-state="${state}" aria-label="${esc(name)}"${style ? ` style="${esc(style)}"` : ''}>` +
-        `<h6${col ? ' draggable="true" title="Drag to reorder columns"' : ''}>${col ? `<button type="button" class="kb-col-name" title="Rename, colour, add a column…">${esc(name)}</button>` : `<span class="kb-col-name">${esc(name)}</span>`} <b>${list.length}</b></h6><div class="kb-cards">` +
+        `<h6${col ? ' draggable="true"' : ''}>${col ? `<button type="button" class="kb-col-name" title="${esc(name)} Settings">${esc(name)}</button>` : `<span class="kb-col-name">${esc(name)}</span>`} <b>${list.length}</b></h6><div class="kb-cards">` +
         list.map((c) => card(c, col ? col.ch : id)).join('') + '</div>' +
         (add ? `<button type="button" class="kb-add" data-ch="${esc(id)}">+ Add</button>` : '') +
-        `<span class="kb-resize" title="Drag to resize (double-click resets)" aria-hidden="true"></span></section>`;
+        `<span class="kb-resize" aria-hidden="true"></span></section>`;
     };
     const bar = `<div class="kb-bar">` +
       (finished ? `<button type="button" class="kb-archive-all" title="Move every done and cancelled card under an Archive heading in the note">Archive finished (${finished})</button>` : '') +
       (archived.length ? `<button type="button" class="kb-show-arch" aria-pressed="${showArch}">${showArch ? 'Hide' : 'Show'} archived (${archived.length})</button>` : '') +
-      (Object.keys(widths).length ? `<button type="button" class="kb-reset-w" title="Back to equal column widths">Reset widths</button>` : '') + '</div>';
+      (Object.keys(widths).length ? `<button type="button" class="kb-reset-w">Reset widths</button>` : '') + '</div>';
     body.innerHTML = bar + '<div class="kb-board">' + cols.map((col) => {
       const id = colId(col);
       return column(id, col.name, cards.filter((c) => columnOf(c, cols) === col), { add: col.ch === ' ' || col.ch === '/', state: col.ch === ' ' ? 'todo' : col.ch, col });
@@ -567,7 +568,7 @@ export function initBoards(ctx) {
       const widths = store.get(kbWidthKey(board.dataset.key), {}) || {};
       widths[col.dataset.ch] = col.getBoundingClientRect().width;
       store.set(kbWidthKey(board.dataset.key), widths);
-      if (!board.querySelector('.kb-reset-w')) board.querySelector('.kb-bar')?.insertAdjacentHTML('beforeend', '<button type="button" class="kb-reset-w" title="Back to equal column widths">Reset widths</button>');
+      if (!board.querySelector('.kb-reset-w')) board.querySelector('.kb-bar')?.insertAdjacentHTML('beforeend', '<button type="button" class="kb-reset-w">Reset widths</button>');
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', up, { once: true });

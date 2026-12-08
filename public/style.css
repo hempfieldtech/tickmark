@@ -126,8 +126,11 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width
 #app.no-sidebar { grid-template-columns: 0 1fr; }
 #app.no-sidebar #sidebar { visibility: hidden; }
 /* Zen mode: only the text. The top bar slides back while the pointer (or focus) is on it; the bottom bar stays away. */
-#btn-zen-exit { display: none; }
-#app.zen #btn-zen-exit { display: inline-flex; }
+#btn-zen { display: none; }
+#app.zen-avail #btn-zen { display: inline-flex; }
+#btn-zen .zen-out, #app.zen #btn-zen .zen-in { display: none; }
+#app.zen #btn-zen .zen-out { display: inline; }
+.check.sub:has(input:disabled) { opacity: .5; }
 #app.zen { grid-template-columns: 0 1fr; }
 #app.zen #sidebar, #app.zen #side-resize { visibility: hidden; }
 #app.zen #main { position: relative; }
@@ -1465,8 +1468,10 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
 .hv-tiles.mini .hv-ring { width: 52px; height: 52px; margin-bottom: 2px; font-size: 13px; }
 .hv-tiles.mini .hv-ring svg { width: 26px; height: 26px; }
 .hv-tiles.mini .hb-title { font-size: 14px; }
-.hv-mixweek { max-width: none; width: 100%; }
-.hv-mixweek .hv-row, .hv-mixhead { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px) auto; gap: 4px; align-items: center; justify-items: center; }
+/* One grid for the heading and every row (each a subgrid of it), so a day's circles always sit under its
+   heading, whatever the streak and menu at the end of each row take. */
+.hv-mixweek { max-width: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px) auto; column-gap: 4px; }
+.hv-mixweek .hv-row, .hv-mixhead { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: 4px; align-items: center; justify-items: center; }
 .hv-mixweek .hv-name, .hv-mixhead > span:first-child { justify-self: stretch; }
 .hv-mixhead { padding: 8px 12px 4px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .hv-mixhead > span:first-child { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; align-items: flex-start; }
@@ -1475,11 +1480,12 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
 .hv-mixhead .is-today { color: var(--accent); font-weight: 600; }
 .hv-mixweek .hv-mixhead + .hv-row { border-top: 0; }
 .hb-cell.round { width: 20px; height: 20px; border-radius: 50%; }
-.hv-tail { display: flex; align-items: center; gap: 2px; min-width: 70px; justify-content: flex-end; }
+.hv-tail { display: flex; align-items: center; gap: 2px; min-width: 70px; justify-content: flex-end; justify-self: end; }
 .hv-mixweek .hb-streak svg { width: 14px; height: 14px; }
 .hv-mixweek .hb-streak b { font-size: 14px; }
 @media (max-width: 560px) {
-  .hv-mixweek .hv-row, .hv-mixhead { grid-template-columns: minmax(0, 1fr) repeat(7, 22px) auto; gap: 2px; padding-left: 8px; padding-right: 4px; }
+  .hv-mixweek { grid-template-columns: minmax(0, 1fr) repeat(7, 22px) auto; column-gap: 2px; }
+  .hv-mixweek .hv-row, .hv-mixhead { gap: 2px; padding-left: 8px; padding-right: 4px; }
   .hb-cell.round { width: 17px; height: 17px; }
   .hv-mixweek .hv-name .hv-sub { display: none; }
   .hv-tail { min-width: 0; }

@@ -138,17 +138,18 @@ export function kbInline(s) {
  * `linked` (a Set of line numbers) marks each sub-item linked to a CalDAV task too: a quick way to see
  * which items sync and that sync has picked them up.
  */
-export function cardHTML(c, col, { today, synced = false, linked = null, interactive = true } = {}) {
+export function cardHTML(c, col, { today, synced = false, linked = null, interactive = true, syncTitle = () => null } = {}) {
+  const markTitle = (line) => esc(syncTitle(line) || 'Syncs with your CalDAV task list');
   const b = cardBits(c.body);
   const doneSubs = c.subs.filter((x) => 'xX-'.includes(x.ch)).length;
   const overdue = b.due && b.due.slice(0, 10) < today && (c.ch === ' ' || c.ch === '/');
   return `<article class="kb-card"${interactive ? ' draggable="true" tabindex="0"' : ''} data-line="${c.line}" data-st="${c.ch === ' ' ? 'todo' : c.ch}"${c.archived ? ' data-archived' : ''}>` +
     `<div class="kb-top"><span class="kb-title">${kbInline(b.title || '(empty)')}</span>` +
-    (synced ? `<span class="sync-mark" title="Syncs with your CalDAV task list">${SYNC_ICON}</span>` : '') +
+    (synced ? `<span class="sync-mark" title="${markTitle(c.line)}">${SYNC_ICON}</span>` : '') +
     (interactive ? `<button type="button" class="kb-more" aria-label="Move or open" title="Move to…">⋯</button>` : '') + '</div>' +
     ((b.due || b.prio || b.recur || c.subs.length || col === 'archived') ? `<div class="kb-meta">${col === 'archived' ? `<span>${c.ch === '-' ? 'Cancelled' : 'Done'}</span>` : ''}${b.prio ? `<span>${b.prio}</span>` : ''}${b.due ? `<span class="${overdue ? 'overdue' : ''}">📅 ${esc(b.due)}</span>` : ''}` +
       `${b.recur ? '<span title="Repeats">🔁</span>' : ''}${c.subs.length ? `<span class="kb-progress" title="Sub-items done">${doneSubs}/${c.subs.length}</span>` : ''}</div>` : '') +
-    (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''}${interactive ? '' : ' disabled'} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span>${linked?.has(x.line) ? `<span class="sync-mark" title="Syncs with your CalDAV task list">${SYNC_ICON}</span>` : ''}</li>`).join('')}</ul>` : '') +
+    (c.subs.length ? `<ul class="kb-subs">${c.subs.map((x) => `<li class="${x.ch === '-' ? 'cancelled' : 'xX'.includes(x.ch) ? 'done' : ''}"><input type="checkbox" class="kb-sub" data-line="${x.line}"${'xX-'.includes(x.ch) ? ' checked' : ''}${x.ch === '/' ? ' data-progress' : ''}${interactive ? '' : ' disabled'} aria-label="${esc(cardBits(x.text).title)}"><span>${kbInline(cardBits(x.text).title)}</span>${linked?.has(x.line) ? `<span class="sync-mark" title="${markTitle(x.line)}">${SYNC_ICON}</span>` : ''}</li>`).join('')}</ul>` : '') +
     '</article>';
 }
 

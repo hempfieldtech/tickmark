@@ -115,7 +115,7 @@ export function initPalette(ctx) {
       ] : []),
       { id: 'editor-focus', label: `Editor: ${writing.zenExtras().focus ? 'Turn off' : 'Turn on'} focus mode`, detail: 'in Zen mode: dims all but the paragraph you are in', run: () => writing.setFocusMode(!writing.zenExtras().focus) },
       { id: 'editor-typewriter', label: `Editor: ${writing.zenExtras().type ? 'Turn off' : 'Turn on'} typewriter mode`, detail: 'in Zen mode: the line you type on stays in the middle', run: () => writing.setTypewriter(!writing.zenExtras().type) },
-      { id: 'editor-zen', label: `Editor: ${S.zen ? 'Leave' : 'Enter'} zen mode`, hint: 'Ctrl+Shift+Enter', run: () => setZen(!S.zen) },
+      ...(S.zenAvail ? [{ id: 'editor-zen', label: `Editor: ${S.zen ? 'Exit' : 'Enter'} Zen Mode`, hint: 'Ctrl+Shift+Enter', run: () => setZen(!S.zen) }] : []),
       { id: 'sync-now', label: 'Sync: Sync now', run: () => runSync({ manual: true }) },
       ...(S.config?.accounts || []).filter((a) => a.id).map((a) => ({ id: 'sync-log-' + a.id, label: `Sync: History of ${a.name}…`, run: () => openSyncLog(a.id, a.name) })),
       { id: 'trash', label: 'Trash…', run: () => openTrash() },

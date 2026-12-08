@@ -149,8 +149,8 @@ async function cdpTab(browser, { width = 1300, height = 850, onEvent, mobile = f
     },
     mouse: (type, x, y) => send('Input.dispatchMouseEvent', { type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[type], x, y, button: 'left', clickCount: 1 }),
     type: (text) => send('Input.insertText', { text }),
-    key: async (name, { shift = false } = {}) => {
-      const k = { key: name, code: name, windowsVirtualKeyCode: KEYS[name] || 0, modifiers: shift ? 8 : 0 };
+    key: async (name, { shift = false, ctrl = false } = {}) => {
+      const k = { key: name, code: name, windowsVirtualKeyCode: KEYS[name] || 0, modifiers: (shift ? 8 : 0) | (ctrl ? 2 : 0) };
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, ...(name === 'Enter' ? { text: '\r' } : {}) });
       if (name === 'Enter') await send('Input.dispatchKeyEvent', { type: 'char', ...k, text: '\r' });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });

@@ -56,7 +56,7 @@ export function cleanFeatures(prev, patch) {
   return out;
 }
 
-const PREF_BOOLS = ['vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide'];
+const PREF_BOOLS = ['vim', 'lineNumbers', 'zen', 'zenAvail', 'zeroCounts', 'wide'];
 /** What the app opens on (Settings → Editor → Start on): last | none | calendar | habits | note:<path>. */
 function cleanHome(v) {
   const s = String(v);

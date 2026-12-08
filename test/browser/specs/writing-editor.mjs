@@ -145,7 +145,8 @@ export default async function () {
     await t.openNote('Long'); await t.view('edit');
     await ev(`(()=>{for(const id of ['opt-zen-focus','opt-zen-type']){const c=document.querySelector('#'+id);c.checked=true;c.dispatchEvent(new Event('change'))}})()`);
     ok('the switches are remembered', await ev(`localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('zenFocus')))==='true'`));
-    await ev(`(()=>{const c=document.querySelector('#opt-zen');c.checked=true;c.dispatchEvent(new Event('change'))})()`); await sleep(300);
+    await ev(`(()=>{const c=document.querySelector('#opt-zen');c.checked=true;c.dispatchEvent(new Event('change'))})()`);
+    await ev(`document.querySelector('#btn-zen').click()`); await sleep(300);
     const at = (await val()).indexOf('Paragraph 40');
     await setSel(at + 3);
     await t.key('ArrowDown'); await sleep(300);

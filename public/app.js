@@ -55,7 +55,7 @@ const enc = encodeURIComponent;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 // Per-user keys (notes cache, unsaved edits, settings) are namespaced by the signed-in user, so two
 // people sharing a browser never see, or save into, each other's notes. View prefs are per device.
-const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zeroCounts', 'wide', 'sideWidth', 'tabs']);
+const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zenAvail', 'zeroCounts', 'wide', 'sideWidth', 'tabs']);
 // Theme and editor options are also saved on the server (config.prefs), so they follow you between devices
 // and survive a cleared cache; the copies in localStorage just make them apply before the server answers.
 let prefsFromServer = false;
@@ -400,7 +400,7 @@ marked.use({
         const m = /^(?:📅|due:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/u.exec(src);
         if (m) return { type: 'due', raw: m[0], date: m[1], time: m[2] };
       },
-      renderer(t) { return `<span class="due ${dueClass(t.date)}" title="Due ${esc(t.date)}${t.time ? ' ' + esc(t.time) : ''}">📅 ${esc(fmtDue(t.date, t.time))}</span>`; },
+      renderer(t) { return `<span class="due ${dueClass(t.date)}">📅 ${esc(fmtDue(t.date, t.time))}</span>`; },
     },
     {
       name: 'recur', level: 'inline',
@@ -411,7 +411,7 @@ marked.use({
         // Rules Tickmark doesn't understand render as plain text, the same way they sync.
         if (rule) return { type: 'recur', raw: m[0], rule };
       },
-      renderer(t) { const d = describeRecurrence(t.rule); return `<span class="due recur" title="Repeats ${esc(d)}">🔁 ${esc(d)}</span>`; },
+      renderer(t) { const d = describeRecurrence(t.rule); return `<span class="due recur">🔁 ${esc(d)}</span>`; },
     },
     {
       name: 'blockid', level: 'inline',
@@ -462,7 +462,6 @@ function mdToggle(ta) {
   const view = document.createElement('div');
   view.className = 'md md-desc';
   view.dataset.scope = 'd' + ++descSeq;
-  view.title = 'Click to edit';
   view.hidden = true;
   (label || ta).after(view);
   const set = (m) => {
@@ -825,7 +824,6 @@ async function fillEmbeds(root, chain) {
         if (lines[i] == null) { cb.disabled = true; return; }
         cb.dataset.epath = f.path;
         cb.dataset.line = lines[i];
-        cb.title = `In ${basename(f.path)}`;
         if (cb.dataset.state === 'progress') { cb.indeterminate = true; li?.classList.add('progress-item'); }
         if (cb.dataset.state === 'cancelled') li?.classList.add('cancelled-item');
         if (cb.checked) li?.classList.add('done-item');
@@ -950,7 +948,7 @@ function renderWordCount() {
   const shown = TASK_STATES.filter(([ch, cls]) => count[ch] || S.taskFilter.has(cls) || (any && S.zeroCounts && (cls === 'todo' || cls === 'progress')));
   const tasks = $('#wc-tasks');
   tasks.hidden = !shown.length;
-  tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? `Showing ${name} items: click to show all` : `Show only ${name} items (click more to add them)`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
+  tasks.innerHTML = shown.map(([ch, cls, name]) => `<button type="button" class="st-count${S.taskFilter.has(cls) ? ' on' : ''}" data-st="${cls}" aria-pressed="${S.taskFilter.has(cls)}" title="${S.taskFilter.has(cls) ? 'Click to show all items' : `Click to filter by ${name}`}"><span class="st st-${cls}"></span>${count[ch]} ${name}</button>`).join('');
   tasks.title = 'Checklist items in this note: click a state to filter';
   renderShareBadge();
 }
@@ -1644,19 +1642,43 @@ function setLineNumbers(on) {
 }
 el.app.classList.toggle('line-numbers', S.lineNumbers);
 
-// ---- zen mode (Settings → Editor, command palette): just the text; the top bar comes back when you point at it
+// ---- zen mode: just the text; the top bar comes back when you point at it. Settings → Editor → Zen mode
+// makes it available (S.zenAvail): a button at the top right, Ctrl+Shift+Enter and the command palette
+// then switch it. Off, there's no button and Zen can't be entered. Devices from before the switch, that
+// were in Zen, start with it available.
 S.zen = !!store.get('zen', false);
+S.zenAvail = !!store.get('zenAvail', S.zen);
+if (!S.zenAvail) S.zen = false;
+function zenButton() {
+  const b = $('#btn-zen');
+  const t = S.zen ? `Exit Zen Mode (${S.vim ? 'Ctrl+Shift+Enter' : 'Esc'})` : 'Enter Zen Mode (Ctrl+Shift+Enter)';
+  b.title = t;
+  b.setAttribute('aria-label', t.replace(/ \(.*/, ''));
+  b.setAttribute('aria-pressed', String(S.zen));
+}
 function setZen(on) {
-  S.zen = !!on;
+  S.zen = !!on && S.zenAvail;
   store.set('zen', S.zen);
   savePref('zen', S.zen);
   el.app.classList.toggle('zen', S.zen);
   el.app.classList.remove('sidebar-open');
-  if ($('#opt-zen')) $('#opt-zen').checked = S.zen;
+  zenButton();
   requestAnimationFrame(() => { renderGutter(); renderCursors(); });
 }
+function setZenAvail(on) {
+  S.zenAvail = !!on;
+  store.set('zenAvail', S.zenAvail);
+  savePref('zenAvail', S.zenAvail);
+  el.app.classList.toggle('zen-avail', S.zenAvail);
+  if ($('#opt-zen')) $('#opt-zen').checked = S.zenAvail;
+  for (const id of ['#opt-zen-focus', '#opt-zen-type']) if ($(id)) $(id).disabled = !S.zenAvail;
+  if (!S.zenAvail && S.zen) setZen(false);
+}
 el.app.classList.toggle('zen', S.zen);
-$('#btn-zen-exit').onclick = () => setZen(false);
+el.app.classList.toggle('zen-avail', S.zenAvail);
+for (const id of ['#opt-zen-focus', '#opt-zen-type']) if ($(id)) $(id).disabled = !S.zenAvail;
+zenButton();
+$('#btn-zen').onclick = () => setZen(!S.zen);
 // Esc leaves zen mode, unless Vim mode wants Esc or something else already used it.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !S.zen || e.defaultPrevented || S.vim || document.querySelector('dialog[open]')) return;
@@ -1756,6 +1778,7 @@ function setVim(on) {
   if ($('#opt-vim')) $('#opt-vim').checked = S.vim;
   if (S.vim) vim.enable(); else vim.disable();
   if (!S.vim) $('#vim-mode').hidden = true;
+  zenButton();
 }
 /** The : and / line of Vim mode, in the bottom bar. Resolves with what was typed, or null for Esc. */
 function vimPrompt(prefix, value = '') {
@@ -2972,7 +2995,7 @@ function showSection(sec) {
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zen; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
+  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zenAvail; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -3052,7 +3075,7 @@ accountsEl.addEventListener('input', (e) => { if (e.target.dataset.f === 'name')
 new MutationObserver(() => { if (setDlg.open) renderSubnav(); }).observe(accountsEl, { childList: true });
 $('#opt-vim').onchange = (e) => setVim(e.target.checked);
 $('#opt-lines').onchange = (e) => setLineNumbers(e.target.checked);
-$('#opt-zen').onchange = (e) => setZen(e.target.checked);
+$('#opt-zen').onchange = (e) => setZenAvail(e.target.checked);
 $('#opt-zero').onchange = (e) => setZeroCounts(e.target.checked);
 $('#opt-wide').onchange = (e) => setWide(e.target.checked);
 $('#opt-tabs').onchange = (e) => setTabs(e.target.checked);
@@ -3221,7 +3244,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'e') { e.preventDefault(); cycleView(); }
   else if (k === 'n' && !e.shiftKey) { e.preventDefault(); newNote(); }
   else if (k === '\\') { e.preventDefault(); toggleSidebar(); }
-  else if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); setZen(!S.zen); }
+  else if (e.key === 'Enter' && e.shiftKey) { if (S.zenAvail) { e.preventDefault(); setZen(!S.zen); } }
   else if (k === 'f' && e.shiftKey) { e.preventDefault(); if (mobile.matches) el.app.classList.add('sidebar-open'); el.search.focus(); }
 });
 
@@ -3229,7 +3252,7 @@ document.addEventListener('keydown', (e) => {
 function applyPrefs(p) {
   if (!p || !Object.keys(p).length) {
     if (!S.config) return;
-    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zen: S.zen, zeroCounts: S.zeroCounts, wide: S.wide } })
+    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zen: S.zen, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, wide: S.wide } })
       .then((c) => { S.config = c; store.set('config', c); }).catch(() => {});
     return;
   }
@@ -3238,6 +3261,7 @@ function applyPrefs(p) {
     if (p.theme && p.theme !== window.tickmarkTheme?.get()) { window.tickmarkTheme?.set(p.theme, { quiet: true }); if ($("#themes")?.childElementCount) renderThemes(); }
     if (p.vim !== undefined && p.vim !== S.vim) setVim(p.vim);
     if (p.lineNumbers !== undefined && p.lineNumbers !== S.lineNumbers) setLineNumbers(p.lineNumbers);
+    if (p.zenAvail !== undefined && p.zenAvail !== S.zenAvail) setZenAvail(p.zenAvail);
     if (p.zen !== undefined && p.zen !== S.zen) setZen(p.zen);
     if (p.zeroCounts !== undefined && p.zeroCounts !== S.zeroCounts) setZeroCounts(p.zeroCounts);
     if (p.wide !== undefined && p.wide !== S.wide) setWide(p.wide);
@@ -3334,7 +3358,7 @@ const { applyTemplate, expandTemplatePicker, isTemplate, isTemplateDir, linkVars
 // public/boards.js
 const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S, api, applyEdit, atPointer, basename,
   changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview,
-  showMenu, store, tagOpts, toast, today, toggleTask });
+  showMenu, store, syncMarkTitle, tagOpts, toast, today, toggleTask });
 // public/calendar.js
 const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
   atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,

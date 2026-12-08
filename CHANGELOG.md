@@ -11,17 +11,21 @@ tags it, which publishes `:latest` and the version tags.
 - **Leaving a note you typed in asks Save, Discard or Keep editing** (another note, the Calendar, Habits). Typing still saves as you pause; Discard puts back the note as it was before the typing (merged on the server, so a change made elsewhere meanwhile stays). Clicks never ask. The three-way merge moved to `public/shared/merge.js` so the app can carry other changes into the copy Discard restores.
 - **Notes kept in due-date order re-sort when a due date changes anywhere**: Habits, the Calendar, board cards (one place: `editBoard`), `PUT /api/v1/task`, and typed dates on Save or leaving the note (`sortAfterDueChange` in shared/tasks.js). Sync already did.
 
+- **Zen mode is a button now**: Settings → Editor → Zen mode makes Zen available (`prefs.zenAvail`) with a button at the top right ("Enter Zen Mode (Ctrl+Shift+Enter)" / "Exit Zen Mode (Esc)"); turning the setting on no longer enters Zen. Off, there's no button, Ctrl+Shift+Enter and the palette command do nothing, and Focus and Typewriter are greyed out. Devices that were in Zen start with it on.
+
 ### Sidebar
 - **Pin to top**: the pin button on a note's or folder's row in the file tree (shown on hover, beside New note / New folder and ⋯) keeps it above everything else in its folder, folders included, so Inbox can sit at the top. A pinned row keeps a filled pin; clicking it again puts the row back in name order. Used by touch (no hover), Pin to top / Unpin are in the row's ⋯ menu instead, and only pinned rows show the pin. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
 
 ### Tooltips
 - From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
+- Second round: no tooltips on due and repeat chips, a checkbox in an embedded note, a task description's preview, a board column's header and edge, or Reset widths. A board column's name says "<name> Settings"; a card's sync mark names its account like the one in a note does; each state count in the bottom bar says "Click to filter by <state>".
 
 ### Settings
 - **Settings → Features laid out like the other pages**: add-ons are in three groups (Task management, Writing, Customising and sharing), each a heading with a line under it, and the left pane lists the groups under Features like CalDAV's headings; no folds. An add-on's options (Habits: where it looks; Writing tools: the daily note setup) show under its switch while it's on. Live collaboration is its own switch in Writing. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
 - **The left pane's arrow only on sections that list something**: Single sign-on (single-user), Public links (admins) and Backup (non-admins) showed an arrow with nothing under it.
 
 ### Fixes
+- **Habits → Overview: This week's circles sit under their days**: each row was its own grid, so the streak and menu at its end moved its circles (by a different amount per row on phones, 70 px on computers). The heading and rows are now subgrids of one grid.
 - **No Offline flash from one dropped request**: a single request that didn't make it (a dropped connection, the server restarting) turned the app Offline for a moment, with its notice. The app now asks the server (`/api/version`) before saying Offline, and tries a read once more; a real outage still shows within a second or two.
 - **Trash and the other view-only dialogs close on a click outside** (Deleted tasks, Help, Keybindings, Sync history, Attachments, Note history, the switcher), like Settings already did. Dialogs with a form to fill in stay open.
 - **Habits → Edit habit… finds the habit after a sync gave it its ^id** (or changed it) while the dialog was open, instead of "changed in its note meanwhile". The same lookup is used by Done and Skip.

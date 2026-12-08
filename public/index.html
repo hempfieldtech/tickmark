@@ -97,8 +97,9 @@
           <button data-view="split" class="split-only">Split</button>
           <button data-view="read">Preview</button>
         </div>
-        <button class="icon-btn" id="btn-zen-exit" aria-label="Leave zen mode" title="Leave zen mode (Ctrl+Shift+Enter)">
-          <svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+        <button class="icon-btn" id="btn-zen" aria-label="Enter Zen Mode" title="Enter Zen Mode (Ctrl+Shift+Enter)" aria-pressed="false">
+          <svg viewBox="0 0 24 24" class="zen-in"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          <svg viewBox="0 0 24 24" class="zen-out"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
         <button class="icon-btn" id="btn-help" aria-label="Help">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg></button>
         <button class="icon-btn" id="btn-more" aria-label="Note actions">
@@ -326,7 +327,7 @@
           <label class="check"><input type="checkbox" id="opt-zero"><span><span class="check-title">Zero task counts</span>
             <span class="note">(in a note with checklist items, the bar under the note always shows "to do" and "in progress", even at 0, so you can click them to filter; off shows only the states a note has)</span></span></label>
           <label class="check"><input type="checkbox" id="opt-zen"><span><span class="check-title">Zen mode</span>
-            <span class="note">(hides the sidebar and both bars so only the text is left; point at the top edge for the bar again. Ctrl+Shift+Enter or Esc leaves it, as does the command palette)</span></span></label>
+            <span class="note">(adds a Zen button at the top right; Zen hides the sidebar and both bars so only the text is left, and pointing at the top edge brings the bar back. The button, Ctrl+Shift+Enter or the command palette switch it; Esc leaves it)</span></span></label>
           <label class="check sub"><input type="checkbox" id="opt-zen-focus"><span><span class="check-title">Focus</span>
             <span class="note">(in Zen mode, dims everything but the paragraph you're in; this device)</span></span></label>
           <label class="check sub"><input type="checkbox" id="opt-zen-type"><span><span class="check-title">Typewriter</span>
