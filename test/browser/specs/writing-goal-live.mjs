@@ -39,6 +39,9 @@ export default async function () {
     srv.write('Other.md', '---\nword-goal: 300\n---\n# Other\n');
     await sleep(2500);
     ok('a goal added elsewhere shows its ring', await ring('Other.md'));
+    srv.write('Other.md', '# Other\n');
+    await sleep(2500);
+    ok('…and taken out elsewhere, it goes', !(await ring('Other.md')));
     ok('no errors', !t.errors.length, t.errors.join('\n'));
   } finally {
     await t.close(); await br.close?.(); await srv.stop();
