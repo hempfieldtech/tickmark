@@ -77,7 +77,8 @@ export default async function () {
       ok('the streak grew to 4', (await ev(`${stretch}.querySelector('.hb-streak b').textContent`)) === '4');
       ok('the row says done today', /Done today/.test(await ev(`${stretch}.querySelector('.hb-state').textContent`)));
       ok('in due order: Stretch (tomorrow) before Long walk (in 3 days)', (await order()) === 'Stretch,Long walk', await order());
-      ok('no Done button once done', !(await ev(`!!${tileOf('Stretch')}.querySelector('.hb-done')`)));
+      ok('overview: a habit done today leaves the tiles', !(await ev(`!!${tileOf('Stretch')}`)));
+      ok('overview: with nothing left it says all done', /All done for today/.test(await ev(`document.querySelector('.hv-combo .hv-none')?.textContent || ''`)));
       ok('the summary says all done', /Today 1 of 1/.test(await ev(`document.querySelector('#habit-summary').textContent`)));
       await shot(t, 'habits-done');
 
