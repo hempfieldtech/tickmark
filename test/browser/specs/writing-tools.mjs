@@ -161,7 +161,9 @@ export default async function () {
     // ---- phone: the outline is a drawer that closes on a pick
     const p = await tab(br, { mobile: true, width: 390, height: 844 });
     await p.goto(srv.url + '/#Story.md'); await sleep(800);
-    ok('phone: the outline stays open from before (this device)', await p.ev(`!document.querySelector('#outline').hidden`));
+    // Over CDP both tabs share one profile, so the outline is still open; Playwright gives each tab its own.
+    if (!p.page) ok('phone: the outline stays open from before (this device)', await p.ev(`!document.querySelector('#outline').hidden`));
+    else { await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'O',code:'KeyO',ctrlKey:true,shiftKey:true,bubbles:true}))`); await sleep(300); }
     ok('phone: it is a drawer over the note', await p.ev(`getComputedStyle(document.querySelector('#outline')).position==='fixed'`));
     await p.ev(`document.querySelectorAll('#outline .ol-go')[1].click()`); await sleep(400);
     ok('phone: picking a heading closes it', await p.ev(`document.querySelector('#outline').hidden`));

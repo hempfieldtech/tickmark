@@ -89,7 +89,8 @@ export default async function () {
     const early = await ev(`/BigPQ/.test(document.querySelector('#preview h1').textContent)`);
     await waitFor(() => ev(`/BigPQ/.test(document.querySelector('#preview h1').textContent)`), 5000).catch(() => {});
     if (t.send && !t.page) await t.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    ok('a slow preview waits for a pause in typing', !early);
+    // Only Chromium can slow its CPU down; elsewhere the note draws fast enough not to wait.
+    if (t.send && !t.page) ok('a slow preview waits for a pause in typing', !early);
     ok('… then shows the typed text', await ev(`/BigPQ/.test(document.querySelector('#preview h1').textContent)`));
     ok('no page errors', !t.errors.length, t.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }
