@@ -16,6 +16,10 @@ The browser is the first of chromium, google-chrome, brave and friends on your P
 default `test`) pointing at a test CalDAV server with no password, such as Radicale with
 `auth=none`; each run makes a new task list there. Never point it at a real account.
 
+`TICKMARK_FAKE_DAYS=<n>` runs everything as if it were n days later (negative: earlier), in the spec,
+the server and the pages alike, for checks that depend on the day of the week (Habits streaks, say):
+`TICKMARK_FAKE_DAYS=-2 node test/browser/run.mjs habit`.
+
 ### Firefox and WebKit (Safari's engine)
 
 ```sh

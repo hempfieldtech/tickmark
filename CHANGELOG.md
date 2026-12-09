@@ -4,51 +4,17 @@ What changed in each release, newest first. Development happens on feature branc
 `develop` (published as the `:dev` image for testing); a release merges `develop` into `master` and
 tags it, which publishes `:latest` and the version tags.
 
-## Unreleased
+## 0.29.0
 
 ### Editing
 - **Tabs** (Settings → Editor, per device, not on phones): open notes in a row above the note. Opening a note replaces the current tab unless it has typed changes (then a new tab); middle-click or Open in new tab opens another. Switching keeps each tab's place, cursor and typed changes without asking; closing one with typed changes asks Save / Discard / Keep editing. Restored on reopen (`openTabs`), follow renames; Calendar and Habits stay outside. Drag a tab to reorder the row (a line shows where it lands; the order is kept).
 - **Leaving a note you typed in asks Save, Discard or Keep editing** (another note, the Calendar, Habits). Typing still saves as you pause; Discard puts back the note as it was before the typing (merged on the server, so a change made elsewhere meanwhile stays). Clicks never ask. The three-way merge moved to `public/shared/merge.js` so the app can carry other changes into the copy Discard restores.
 - **Notes kept in due-date order re-sort when a due date changes anywhere**: Habits, the Calendar, board cards (one place: `editBoard`), `PUT /api/v1/task`, and typed dates on Save or leaving the note (`sortAfterDueChange` in shared/tasks.js). Sync already did.
-
 - **Zen mode is a button now**: Settings → Editor → Zen mode makes Zen available (`prefs.zenAvail`) with a button at the top right ("Enter Zen Mode (Ctrl+Shift+Enter)" / "Exit Zen Mode (Esc)"); turning the setting on no longer enters Zen. Off, there's no button, Ctrl+Shift+Enter and the palette command do nothing, and Focus and Typewriter are greyed out. Devices that were in Zen start with it on. Being in Zen stays on the device you're using (only the Zen mode setting follows your account), so entering Zen on one device doesn't on the others.
-
-### Sidebar
-- **Pin to top**: the pin button on a note's or folder's row in the file tree (shown on hover, beside New note / New folder and ⋯) keeps it above everything else in its folder, folders included, so Inbox can sit at the top. A pinned row keeps a filled pin; clicking it again puts the row back in name order. Used by touch (no hover), Pin to top / Unpin are in the row's ⋯ menu instead, and only pinned rows show the pin. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
-
-### Tooltips
-- From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
-- Second round: no tooltips on due and repeat chips, a checkbox in an embedded note, a task description's preview, a board column's header and edge, or Reset widths. A board column's name says "<name> Settings"; a card's sync mark names its account like the one in a note does; each state count in the bottom bar says "Click to filter by <state>".
-- Third round: no tooltips on the bottom bar's checklist counts as a whole, a card's repeat mark, the Calendar's note and account filters and + New, the Habits view picker, + New habit, ⋯ and goal line, the New habit kinds, the phone Settings menu button, every dialog's close button, offline-greyed Settings sections (About says why), the template Preview button or a Sync history entry's time. The sync timers say "0 is off"; a task's sync mark in Settings → Tasks names its account. The Calendar's account filter starts at All accounts, and the New habit kinds are Habits and Goal. A card's ⋯ says Options and its menu lists the columns by name (no "Move to").
-- Fourth round: no tooltip on a user's SSO mark in Settings → Users, and no ".env" tag with a tooltip on every Single sign-on field (see Settings).
-
-### Templates and daily notes
-- **Date formats in template variables**: `{{date:DD.MM.YYYY}}`, `{{date:dddd, D MMMM}}`, `{{time:h:mm A}}` (tokens as in Obsidian; plain `{{date}}` stays YYYY-MM-DD). Works in templates, `[[{{date:…}}]]` links and daily note names (`public/shared/template-vars.js`; README → Template variables).
-- **⋯ → Apply template… is just a search box and the templates**, in place of the ⋯ menu, instead of opening inside it.
-- **Daily note dialog**: the folder is a dropdown of your folders (not Templates or hidden ones) with New folder… first, which makes the folder on Save; a **note name** with variables (a name without a date gets the date added: `Journal` → `Journal 2026-12-08`); the dialog shows today's name as you type. `{{title}}` in the daily template is the note's name. Saved as `prefs.daily.name`; the ‹ › arrows and Calendar day numbers read names back with the same pattern.
-
-### Public links
-- **Embedded notes leave no trace on public pages**: no "isn't shown here" notice; a board of a note outside the share (or of a missing heading) is left out the same way, with the paragraph it leaves empty.
-
-### Settings
-- **Settings → Features laid out like the other pages**: add-ons are in three groups (Task management, Writing, Customising and sharing), each a heading with a line under it, and the left pane lists the groups under Features like CalDAV's headings; no folds. An add-on's options (Habits: where it looks; Writing tools: the daily note setup) show under its switch while it's on. Live collaboration is its own switch in Writing. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
-- **Single sign-on set up in the environment is read-only in Settings**: when `TICKMARK_OIDC_ISSUER` comes from the environment, a banner at the top of Single sign-on says so and every field is greyed out (no Save or Turn off); Copy on the redirect URI and Test on the issuer still work. The server refuses changes then too (409). Without it, the page works as before; a single field set in the environment is just greyed out, with one note at the bottom instead of a ".env" tag on each.
-- **The left pane's arrow only on sections that list something**: Single sign-on (single-user), Public links (admins) and Backup (non-admins) showed an arrow with nothing under it.
-
-### Fixes
-- **A word goal's ring follows the frontmatter at once**: taking `word-goal` out of a note left its ring in the sidebar until a reload, and a goal added, changed or removed in a note that isn't open (another device, another editor) only showed after one. A note's change notice now carries its goal (`Index.goalOf`), and the ring follows it.
-- **Habits → Overview: This week's circles sit under their days**: each row was its own grid, so the streak and menu at its end moved its circles (by a different amount per row on phones, 70 px on computers). The heading and rows are now subgrids of one grid.
-- **No Offline flash from one dropped request**: a single request that didn't make it (a dropped connection, the server restarting) turned the app Offline for a moment, with its notice. The app now asks the server (`/api/version`) before saying Offline, and tries a read once more; a real outage still shows within a second or two.
-- **Trash and the other view-only dialogs close on a click outside** (Deleted tasks, Help, Keybindings, Sync history, Attachments, Note history, the switcher), like Settings already did. Dialogs with a form to fill in stay open.
-- **Habits → Edit habit… finds the habit after a sync gave it its ^id** (or changed it) while the dialog was open, instead of "changed in its note meanwhile". The same lookup is used by Done and Skip.
-- **Don't sync on a synced habit keeps it in its note**: the note picker showed the last note used for a new habit, so turning syncing off moved the habit there.
-- **The app page and manifest use quick compression**: they differ per request (theme colour), so anyone could make the server compress a new copy at the highest level on every request (security pass, Low).
-- **The card editor on an embedded board closes as soon as Save is pressed**: it waited for the upload with nothing to show, so a first press looked like it did nothing and a second ran the save again. A second press while saving is ignored.
-- **Two quick changes to one note no longer lose the first** (Calendar date changes, ticks in embeds, board moves): a second change made before the first was saved started from the same old copy and replaced it, with a false Offline notice. Changes to a note now apply one after another; only the uploads overlap.
-- **Remove checks it's still the same item**: in the Calendar and on boards, Remove starts from the server's current copy and refuses ("That item changed meanwhile") if that line was changed elsewhere, instead of deleting the changed item.
-- **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.
-- **Custom themes from the first frame**: a custom theme's colours lost to the stylesheet's light defaults until the page had finished loading, so a dark custom theme flashed the app in light on every open (Firefox on Android and installed desktop apps showed it most). Its rules now win from the start.
-- **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
+- **Edit / Preview for descriptions.** The card editor's description and a new event's description have a switch to see the Markdown drawn. It opens on Preview when there is a description and on Edit when there's none; a click on the preview edits it.
+- **Start page** (Settings → Editor → Start on this device): the note open last (as before, the default), nothing, a chosen note, the Calendar or Habits. Each device has its own choice, so a phone can start on Habits and the computer on a note (saved on the server per browser; a device that hasn't picked uses the first, shared choice). A chosen note that's renamed or moved stays chosen, and one that's gone falls back to the note open last.
+- **Save shows where you type.** In Preview a tick or a new task saves at once, so the Save button only shows in Source and Split view (and in Preview only while typed changes are still waiting to go out).
+- **No task counts on notes without tasks.** The bar under the note showed "0 to do · 0 in progress" on every note; it now shows the task states only on notes that have checklist items.
 
 ### Writing
 - **Formatting keys**: Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strikethrough, Ctrl+K link, Ctrl+1 … 6 headings (Ctrl+Alt+1 … 6 too); each wraps the selection or the word under the cursor, and again takes it off. Vim mode keeps its own keys.
@@ -57,27 +23,6 @@ tags it, which publishes `:latest` and the version tags.
 - **Tables**: Tab / Shift+Tab move between cells and line the columns up, Tab in the last cell adds a row, Enter starts a new row; palette commands to tidy a table, add a row or a column.
 - **Smarter paste**: a link over selected words makes a Markdown link; rich text from a web page or document becomes Markdown (cleaned by the note sanitiser first); Ctrl+Shift+V pastes plain text.
 - **Focus and typewriter modes** for Zen (Settings → Editor, per device): dim all but the current paragraph; keep the typing line in the middle.
-
-### Repeating tasks
-- **Done late lands after today.** A repeating task checked off when overdue moves to its first date after today, like tasks.org, instead of one step from its old date (a daily task three days late is due tomorrow, not still overdue). Habits counts both that and a task app's single step as done.
-- **Repeat from: The due date / When it's done**, a clear choice in the card editor and the habit dialogs, instead of the "Count from when it's done" box. Each task picks its own.
-
-### Habits
-- **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
-- **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
-- **Skip** (⋯ → Skip this one, every view): moves the task on to its next date, in its note and the task app, without counting it as done. A skipped day shows striped and counts against the streak like a missed one (it starts again), and as not kept.
-- **Done and Skip show at once**: Habits shows the tick, the next date and the new order before the save is back, then checks with the server right after it (it used to wait almost a second, then reload).
-- **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
-- **Only real habits and days in reach** can be marked, skipped or hidden (security pass 0.29.0): the server took any name and any date, so a demo visitor could keep growing their sandbox's database.
-- **The View dropdown follows the theme** instead of the browser's own white box.
-- **New habit** (+ New habit in the header; just + on a phone): name, how often (or a custom rule), first due day and time, priority and an optional description, like a task. With a CalDAV account picked it goes in that account's note from Settings with its tag, so it syncs; otherwise in a note you pick, or a new one.
-- **Goal habits** (New habit → Goal): ticked for you when a measure from your notes reaches a goal on a day it's due: words written that day, or checklist items finished that day, across all notes or in notes and folders you pick. Written in the note as `🎯 500 words in Writing/` before the 🔁 rule; Habits shows today's progress ("🎯 312/500 words today"). A due day that ends short of the goal counts as missed and moves on. Words count as you add them (a note's growth that day; deleting text takes none off, a note copied in from outside doesn't count). No sync option for these yet.
-- **The view dropdown stands on its own**, without the word "View" next to it.
-- **Edit habit… has every option New habit has**, for plain habits too (it was Edit goal…, for goal habits only, with name, goal and rule): Tick or Goal, how often and Repeat from, due date and time, priority, description, CalDAV account and note. Another note or account moves the item there with its description and sub-items; its days and streak follow it.
-- **Where Habits looks** (Settings → Features, under Habits): all notes, or the notes and folders you pick. Goal habits show wherever they are. Picked notes and folders follow renames.
-- **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
-
-### Writing
 - **Footnotes** (`text[^1]` and `[^1]: the note`): numbered in reading order in the preview, gathered at the end with a link back; in embeds and public links too.
 - **Callouts**: a quote starting with `[!note]`, `[!tip]`, `[!warning]`, `[!danger]` and the other Obsidian and GitHub types is a coloured box with an icon and title, in the theme's colours; `[!type]-` starts folded, `[!type]+` can fold.
 - **Print or save as PDF** (⋯ menu, palette, or the browser's own print with a note open): only the note, on white, a new page before each later top heading, links' addresses written out, folded callouts open.
@@ -91,6 +36,37 @@ tags it, which publishes `:latest` and the version tags.
 - **Reading time and selection count** in the bar under the note (for everyone): the reading time, the words in a selection (editor or preview), and a click on the word count shows sentences, paragraphs and the average sentence length.
 - Ctrl+Shift+O no longer opens the quick switcher (Ctrl+O still does).
 
+### Templates and daily notes
+- **Date formats in template variables**: `{{date:DD.MM.YYYY}}`, `{{date:dddd, D MMMM}}`, `{{time:h:mm A}}` (tokens as in Obsidian; plain `{{date}}` stays YYYY-MM-DD). Works in templates, `[[{{date:…}}]]` links and daily note names (`public/shared/template-vars.js`; README → Template variables).
+- **⋯ → Apply template… is just a search box and the templates**, in place of the ⋯ menu, instead of opening inside it.
+- **Daily note dialog**: the folder is a dropdown of your folders (not Templates or hidden ones) with New folder… first, which makes the folder on Save; a **note name** with variables (a name without a date gets the date added: `Journal` → `Journal 2026-12-08`); the dialog shows today's name as you type. `{{title}}` in the daily template is the note's name. Saved as `prefs.daily.name`; the ‹ › arrows and Calendar day numbers read names back with the same pattern.
+
+### Habits
+- **Habits, a new add-on** (Settings → Features, off until you switch it on): every repeating task as a habit with its streak and its days. Done checks the task in its note; ticking it anywhere else (its note, a board, the Calendar, a task app) counts too. Days can be ticked or unticked by hand, and repeating tasks that aren't habits can be hidden from any view (⋯ → Hide from Habits). The server keeps a log of completions, since a repeating task leaves no completed copy behind.
+- **Four views**, picked from the View dropdown in the header (kept per device): Overview (the default: a year-long heatmap of all habits across the top, today's Done tiles, then this week as quiet rows), List (one row per habit with the last 7 days), Week (a table of this week's days, like a paper tracker) and Today (big tiles for what's due now, then what's coming up). Habits are in due-date order, soonest first, so one moves the same way whether it was ticked in Tickmark or in a task app. Empty day boxes are coloured from the theme's text colour, so they show on every theme, and a due time shows with the rule: "every day @ 15:30".
+- **Skip** (⋯ → Skip this one, every view): moves the task on to its next date, in its note and the task app, without counting it as done. A skipped day shows striped and counts against the streak like a missed one (it starts again), and as not kept.
+- **Done habits leave Overview's tiles**: a habit done today no longer stays among today's tiles with a green circle; when none are left it says All done for today. Its row in This week still shows Done today.
+- **Done and Skip show at once**: Habits shows the tick, the next date and the new order before the save is back, then checks with the server right after it (it used to wait almost a second, then reload).
+- **Year or Month heatmap.** Overview's heatmap has a range picker: a year of weeks (the default) or this month as a calendar with the day numbers. Kept per device.
+- **Only real habits and days in reach** can be marked, skipped or hidden (security pass 0.29.0): the server took any name and any date, so a demo visitor could keep growing their sandbox's database.
+- **The View dropdown follows the theme** instead of the browser's own white box.
+- **New habit** (+ New habit in the header; just + on a phone): name, how often (or a custom rule), first due day and time, priority and an optional description, like a task. With a CalDAV account picked it goes in that account's note from Settings with its tag, so it syncs; otherwise in a note you pick, or a new one.
+- **Goal habits** (New habit → Goal): ticked for you when a measure from your notes reaches a goal on a day it's due: words written that day, or checklist items finished that day, across all notes or in notes and folders you pick. Written in the note as `🎯 500 words in Writing/` before the 🔁 rule; Habits shows today's progress ("🎯 312/500 words today"). A due day that ends short of the goal counts as missed and moves on. Words count as you add them (a note's growth that day; deleting text takes none off, a note copied in from outside doesn't count). No sync option for these yet.
+- **The view dropdown stands on its own**, without the word "View" next to it.
+- **Edit habit… has every option New habit has**, for plain habits too (it was Edit goal…, for goal habits only, with name, goal and rule): Tick or Goal, how often and Repeat from, due date and time, priority, description, CalDAV account and note. Another note or account moves the item there with its description and sub-items; its days and streak follow it.
+- **Where Habits looks** (Settings → Features, under Habits): all notes, or the notes and folders you pick. Goal habits show wherever they are. Picked notes and folders follow renames.
+- **New add-ons start off on existing setups.** A setup that already has its Settings → Features switches gets later add-ons switched off, so nothing new appears unasked.
+
+### Repeating tasks
+- **Done late lands after today.** A repeating task checked off when overdue moves to its first date after today, like tasks.org, instead of one step from its old date (a daily task three days late is due tomorrow, not still overdue). Habits counts both that and a task app's single step as done.
+- **Repeat from: The due date / When it's done**, a clear choice in the card editor and the habit dialogs, instead of the "Count from when it's done" box. Each task picks its own.
+
+### Sidebar
+- **Pin to top**: the pin button on a note's or folder's row in the file tree (shown on hover, beside New note / New folder and ⋯) keeps it above everything else in its folder, folders included, so Inbox can sit at the top. A pinned row keeps a filled pin; clicking it again puts the row back in name order. Used by touch (no hover), Pin to top / Unpin are in the row's ⋯ menu instead, and only pinned rows show the pin. Pins are saved with your settings (`prefs.pinned`), so they show on your other devices at once, and follow renames and moves.
+
+### Calendar
+- **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
+
 ### Embeds
 - **Embedded notes and boards follow their note.** When a note shown as an embed (text or `|kanban`) changed on the server, from a CalDAV sync, another device or another editor, the note holding it kept showing the old copy until it was reopened. It now redraws as soon as the change arrives (after a drag in progress finishes), and catches up after time in the background.
 
@@ -99,17 +75,19 @@ tags it, which publishes `:latest` and the version tags.
 - **Wrapped tasks line up.** When a task's title, tags, rule and date wrap (on a phone), the next line starts under the title instead of under the checkbox, where it looked like another item. Sub-items and notes start under the title too.
 - **A blank line between tasks no longer turns titles into notes.** With a blank line anywhere in a list, every task's title moved onto a greyed line under its checkbox, looking like a sub-item.
 
-### Descriptions
-- **Edit / Preview for descriptions.** The card editor's description and a new event's description have a switch to see the Markdown drawn. It opens on Preview when there is a description and on Edit when there's none; a click on the preview edits it.
+### Public links
+- **Embedded notes leave no trace on public pages**: no "isn't shown here" notice; a board of a note outside the share (or of a missing heading) is left out the same way, with the paragraph it leaves empty.
 
-### Small fixes
-- **A checkbox's state menu works in Safari and on touch screens.** Safari on a Mac sends a click after a Control-click's menu, which ticked the box under the menu; that click is now ignored. iPhone and iPad Safari never open a menu on a held checkbox, so holding one for half a second now opens it (on any touch screen).
-- **Calendar: just + on phones.** The New button is a bare + on phones, so it stays on the row with the filters.
-- **Board Add box lets go on a tap outside it.** On phones (iOS above all) a tap on the board kept the focus and the keyboard in the box. Now an empty box closes; one with text keeps it, keyboard down.
-- **Settings' Save bar sits flush at the bottom.** It stopped 18 px above it, so fields scrolling past showed underneath, as if the bar floated over them.
-- **Calendar and Habits tooltips** no longer say "(click again to close)".
-- **New note and New folder follow the pointer in the file tree.** Over a folder, or a note inside one, the two buttons sit on that folder's row and create inside it; over a note at the top of the vault they stay on the Vault row as before. With a finger (no hover) the Vault row's buttons and each folder's ⋯ menu (New note here, New folder here) do it.
-- **A repository map** with a diagram, in docs/REPO_MAP.md (linked from the README).
+### Settings
+- **Settings → Features laid out like the other pages**: add-ons are in three groups (Task management, Writing, Customising and sharing), each a heading with a line under it, and the left pane lists the groups under Features like CalDAV's headings; no folds. An add-on's options (Habits: where it looks; Writing tools: the daily note setup) show under its switch while it's on. Live collaboration is its own switch in Writing. Vim mode is only in Settings → Editor now. The file tree's Vault name has no tooltip any more.
+- **Single sign-on set up in the environment is read-only in Settings**: when `TICKMARK_OIDC_ISSUER` comes from the environment, a banner at the top of Single sign-on says so and every field is greyed out (no Save or Turn off); Copy on the redirect URI and Test on the issuer still work. The server refuses changes then too (409). Without it, the page works as before; a single field set in the environment is just greyed out, with one note at the bottom instead of a ".env" tag on each.
+- **The left pane's arrow only on sections that list something**: Single sign-on (single-user), Public links (admins) and Backup (non-admins) showed an arrow with nothing under it.
+
+### Tooltips
+- From the tooltip review (Features/Tooltips): tooltips that only repeated a button's label or icon are gone (Calendar, Habits, Trash, Settings, sidebar edge, sidebar toggle, Source, Save, Help, Note actions, Set up CalDAV sync, the demo's sync button). Offline is now a notice at the top of the sidebar with Check now, instead of the sync button's tooltip. A synced item's mark names its account ("Syncs with Work"); the checkbox itself has no tooltip. Live collaboration's people row just says Also editing this note.
+- Second round: no tooltips on due and repeat chips, a checkbox in an embedded note, a task description's preview, a board column's header and edge, or Reset widths. A board column's name says "<name> Settings"; a card's sync mark names its account like the one in a note does; each state count in the bottom bar says "Click to filter by <state>".
+- Third round: no tooltips on the bottom bar's checklist counts as a whole, a card's repeat mark, the Calendar's note and account filters and + New, the Habits view picker, + New habit, ⋯ and goal line, the New habit kinds, the phone Settings menu button, every dialog's close button, offline-greyed Settings sections (About says why), the template Preview button or a Sync history entry's time. The sync timers say "0 is off"; a task's sync mark in Settings → Tasks names its account. The Calendar's account filter starts at All accounts, and the New habit kinds are Habits and Goal. A card's ⋯ says Options and its menu lists the columns by name (no "Move to").
+- Fourth round: no tooltip on a user's SSO mark in Settings → Users, and no ".env" tag with a tooltip on every Single sign-on field (see Settings).
 
 ### Speed
 - **The app's files go out compressed** (Brotli or gzip, whichever the browser takes): a first start or the first after an update downloads about 280 KB instead of 920 KB, about 0.4 s faster on a phone. Only the app's own files: API answers stay uncompressed, since compressing private data next to text others can influence can leak it.
@@ -130,13 +108,33 @@ tags it, which publishes `:latest` and the version tags.
 - **The Calendar follows changes made elsewhere** (a sync, another device): it reloads its tasks after a burst of change notices, waits while you drag, and redraws only if they differ.
 - **Habits downloads once after Done or Skip**, ignoring the notice from its own save.
 
-### Calendar
-- **Picking one note keeps the events.** With Show events on, choosing a note in the Calendar's note filter hid every event; events belong to no note, so the filter now narrows only the tasks.
+### Fixes
+- **A word goal's ring follows the frontmatter at once**: taking `word-goal` out of a note left its ring in the sidebar until a reload, and a goal added, changed or removed in a note that isn't open (another device, another editor) only showed after one. A note's change notice now carries its goal (`Index.goalOf`), and the ring follows it.
+- **Habits → Overview: This week's circles sit under their days**: each row was its own grid, so the streak and menu at its end moved its circles (by a different amount per row on phones, 70 px on computers). The heading and rows are now subgrids of one grid.
+- **No Offline flash from one dropped request**: a single request that didn't make it (a dropped connection, the server restarting) turned the app Offline for a moment, with its notice. The app now asks the server (`/api/version`) before saying Offline, and tries a read once more; a real outage still shows within a second or two.
+- **Trash and the other view-only dialogs close on a click outside** (Deleted tasks, Help, Keybindings, Sync history, Attachments, Note history, the switcher), like Settings already did. Dialogs with a form to fill in stay open.
+- **Habits → Edit habit… finds the habit after a sync gave it its ^id** (or changed it) while the dialog was open, instead of "changed in its note meanwhile". The same lookup is used by Done and Skip.
+- **Don't sync on a synced habit keeps it in its note**: the note picker showed the last note used for a new habit, so turning syncing off moved the habit there.
+- **The app page and manifest use quick compression**: they differ per request (theme colour), so anyone could make the server compress a new copy at the highest level on every request (security pass, Low).
+- **The card editor on an embedded board closes as soon as Save is pressed**: it waited for the upload with nothing to show, so a first press looked like it did nothing and a second ran the save again. A second press while saving is ignored.
+- **Two quick changes to one note no longer lose the first** (Calendar date changes, ticks in embeds, board moves): a second change made before the first was saved started from the same old copy and replaced it, with a false Offline notice. Changes to a note now apply one after another; only the uploads overlap.
+- **Remove checks it's still the same item**: in the Calendar and on boards, Remove starts from the server's current copy and refuses ("That item changed meanwhile") if that line was changed elsewhere, instead of deleting the changed item.
+- **Theme at start** in Settings → About → diagnostics: the system scheme the browser reported, the theme picked and any change in the first seconds of the last few opens, to track down a white flash on open.
+- **Custom themes from the first frame**: a custom theme's colours lost to the stylesheet's light defaults until the page had finished loading, so a dark custom theme flashed the app in light on every open (Firefox on Android and installed desktop apps showed it most). Its rules now win from the start.
+- **No white flash when the installed app opens on a dark theme**: the server paints the page in the theme's background (from the `tm_bg` cookie the manifest already uses) from its first frame, before any script has run.
 
-### Editor
-- **Start page** (Settings → Editor → Start on this device): the note open last (as before, the default), nothing, a chosen note, the Calendar or Habits. Each device has its own choice, so a phone can start on Habits and the computer on a note (saved on the server per browser; a device that hasn't picked uses the first, shared choice). A chosen note that's renamed or moved stays chosen, and one that's gone falls back to the note open last.
-- **Save shows where you type.** In Preview a tick or a new task saves at once, so the Save button only shows in Source and Split view (and in Preview only while typed changes are still waiting to go out).
-- **No task counts on notes without tasks.** The bar under the note showed "0 to do · 0 in progress" on every note; it now shows the task states only on notes that have checklist items.
+### Small fixes
+- **A checkbox's state menu works in Safari and on touch screens.** Safari on a Mac sends a click after a Control-click's menu, which ticked the box under the menu; that click is now ignored. iPhone and iPad Safari never open a menu on a held checkbox, so holding one for half a second now opens it (on any touch screen).
+- **Calendar: just + on phones.** The New button is a bare + on phones, so it stays on the row with the filters.
+- **Board Add box lets go on a tap outside it.** On phones (iOS above all) a tap on the board kept the focus and the keyboard in the box. Now an empty box closes; one with text keeps it, keyboard down.
+- **Settings' Save bar sits flush at the bottom.** It stopped 18 px above it, so fields scrolling past showed underneath, as if the bar floated over them.
+- **Calendar and Habits tooltips** no longer say "(click again to close)".
+- **New note and New folder follow the pointer in the file tree.** Over a folder, or a note inside one, the two buttons sit on that folder's row and create inside it; over a note at the top of the vault they stay on the Vault row as before. With a finger (no hover) the Vault row's buttons and each folder's ⋯ menu (New note here, New folder here) do it.
+- **A repository map** with a diagram, in docs/REPO_MAP.md (linked from the README).
+
+### Build and tests
+- **GitHub build steps on Node 24**: setup-qemu v4, setup-buildx v4, login v4, metadata v6 and build-push v7 (none of the inputs used here changed).
+- **Browser checks on any weekday**: `TICKMARK_FAKE_DAYS=<n>` moves the clock n days in the spec, the server and every page (test/browser/fake-date.mjs), for checks that depend on the day of the week.
 
 ## 0.28.0
 

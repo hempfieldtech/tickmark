@@ -231,7 +231,7 @@ A rule Tickmark doesn't understand stays in the task's text and isn't treated as
 
 With the Habits add-on on (Settings → Features), **sidebar → Habits** shows every open repeating task as a habit, with its current streak, soonest due first. **View** (top right, remembered per device) picks how:
 
-- **Overview** (the default): a heatmap of the last year for all your habits together (darker is more of that day's habits done; a phone shows the last 20 weeks), a Done tile for each habit due today, then this week as one row per habit.
+- **Overview** (the default): a heatmap of the last year for all your habits together (darker is more of that day's habits done; a phone shows the last 20 weeks), a Done tile for each habit still due today (a habit leaves them once it's done; with none left it says All done for today), then this week as one row per habit.
 - **List**: one quiet row per habit, with a round check for Done and the last 7 days as dots.
 - **Week**: this week as a table, like a paper tracker.
 - **Today**: big tiles for what's due now, then a short Coming up list.
