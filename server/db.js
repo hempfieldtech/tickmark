@@ -279,6 +279,12 @@ export class Index {
 
   // ---- writing tools (the "writing" add-on; see public/shared/writing-tools.js)
   /** Notes with a word goal in their frontmatter: { path: { goal, due, words } }, for the sidebar's rings. */
+  /** One note's word goal with its word count, or null (sent with each note's change notice). */
+  goalOf(rel) {
+    const r = this.db.prepare('SELECT goal, words FROM files WHERE path = ?').get(rel);
+    if (!r?.goal) return null;
+    try { return { ...JSON.parse(r.goal), words: Number(r.words) || 0 }; } catch { return null; }
+  }
   goals() {
     const out = {};
     for (const r of this.db.prepare("SELECT path, goal, words FROM files WHERE goal IS NOT NULL AND goal != ''").all()) {

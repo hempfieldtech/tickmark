@@ -3193,6 +3193,8 @@ function connectEvents() {
     const d = JSON.parse(e.data);
     // This tab's own save: the save's reply already brought what changed (and Habits and the Calendar
     // reload after their own saves).
+    // A word goal added, changed or taken out (the open note's own follows as you type).
+    if ('goal' in d && d.path !== S.path) W?.goalChanged(d.path, d.goal);
     if (d.by === TAB) return;
     loadHabits(); // a note changed: maybe a habit was ticked there
     followCalendar();

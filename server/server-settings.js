@@ -65,6 +65,9 @@ export class ServerSettings {
   /** Keys set in the real environment (they override, and the UI shows them as locked). */
   locked() { return SSO_FIELDS.map((f) => f.key).filter((k) => (this.env[k] ?? '') !== ''); }
 
+  /** SSO itself is set up in the environment (its issuer is there): the whole page is read-only then. */
+  fromEnv() { return (this.env.TICKMARK_OIDC_ISSUER ?? '') !== ''; }
+
   /** The environment as the rest of Tickmark sees it: real env first, then values saved here. */
   effectiveEnv() {
     const out = { ...this.env };
@@ -90,6 +93,7 @@ export class ServerSettings {
       values,
       secretSet: (this.env.TICKMARK_OIDC_CLIENT_SECRET ?? '') !== '' || this.raw('TICKMARK_OIDC_CLIENT_SECRET') != null,
       locked: this.locked(),
+      fromEnv: this.fromEnv(),
       masterKey: this.hasMasterKey,
     };
   }
@@ -99,6 +103,7 @@ export class ServerSettings {
    * and the one it replaces is kept as the previous secret so encrypted CalDAV settings can be re-keyed.
    */
   save(patch) {
+    if (this.fromEnv()) throw Object.assign(new Error('Single sign-on is set up in Tickmark’s environment, so it is changed there, not here.'), { status: 409 });
     const locked = new Set(this.locked());
     const writes = [];
     for (const [key, value] of Object.entries(patch)) {
