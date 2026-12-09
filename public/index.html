@@ -501,6 +501,7 @@
             <p class="note">Single sign-on needs sign-in to be on. Create an admin account first, under <a href="#" data-goto="users">Users</a>.</p>
           </div>
           <div id="sso-body" hidden>
+            <p class="filter-banner" id="sso-env-banner" hidden>Single sign-on is set up in Tickmark’s environment, so this page is read-only. Change it there and restart Tickmark.</p>
             <p class="status-line" id="sso-status"></p>
             <p class="note err" id="sso-problem" hidden></p>
             <div class="card">
@@ -544,7 +545,7 @@
                 <label>Groups claim <input data-k="TICKMARK_OIDC_GROUPS_CLAIM" placeholder="groups"></label>
               </div>
             </details>
-            <p class="note" id="sso-locked-note" hidden>🔒 Fields marked “.env” are set in Tickmark’s environment, which takes priority. Change them there.</p>
+            <p class="note" id="sso-locked-note" hidden>🔒 Greyed-out fields are set in Tickmark’s environment, which takes priority. Change them there.</p>
           </div>
           <footer class="set-foot" id="sso-foot" hidden>
             <button type="button" id="btn-sso-off" class="btn danger">Turn off SSO</button>

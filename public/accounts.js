@@ -58,7 +58,7 @@ export function initAccounts(ctx) {
     for (const u of list) {
       const li = document.createElement('li');
       li.innerHTML = `<span class="who">${esc(u.name)}${u.admin ? '<span class="badge">admin</span>' : ''}` +
-        `${u.sso ? `<span class="badge" title="${esc(u.ssoLabel ? 'Signs in with SSO as ' + u.ssoLabel : 'Signs in with SSO')}">SSO</span>` : ''}` +
+        `${u.sso ? `<span class="badge">SSO</span>` : ''}` +
         `${u.ssoPending ? `<span class="badge pending" title="Will be paired with the SSO account ${esc(u.ssoPending)} when it first signs in">SSO: ${esc(u.ssoPending)}?</span>` : ''}` +
         `${u.sso && u.ssoLabel ? ` <span class="note">${esc(u.ssoLabel)}</span>` : ''}` +
         `${!u.hasPassword && !u.sso ? ' <span class="note">(no password)</span>' : ''}</span>` +
@@ -162,6 +162,10 @@ export function initAccounts(ctx) {
     $('#sso-problem').hidden = !st.problem;
     $('#sso-problem').textContent = st.problem || '';
     $('#sso-redirect').value = st.redirectUri;
+    // Set up in the environment: one banner, every field read-only (Copy and Test still work).
+    const fromEnv = !!st.fromEnv;
+    $('#sso-env-banner').hidden = !fromEnv;
+    $('#sso-foot').hidden = fromEnv || !isAdmin();
     $('#btn-sso-off').hidden = !st.enabled || locked.has('TICKMARK_OIDC_ISSUER');
     for (const el of ssoFields()) {
       const k = el.dataset.k;
@@ -176,13 +180,10 @@ export function initAccounts(ctx) {
         el.value = st.values[k] || '';
       }
       if (k === 'TICKMARK_PUBLIC_URL') el.placeholder = st.suggestedPublicUrl;
-      el.disabled = isLocked || (k === 'TICKMARK_OIDC_CLIENT_SECRET' && !st.masterKey);
-      const label = el.closest('label');
-      label.querySelector('.locked-tag')?.remove();
-      if (isLocked) label.insertAdjacentHTML(el.type === 'checkbox' ? 'beforeend' : 'afterbegin', '<span class="locked-tag" title="Set in Tickmark’s environment (.env)">.env</span>');
+      el.disabled = fromEnv || isLocked || (k === 'TICKMARK_OIDC_CLIENT_SECRET' && !st.masterKey);
     }
-    $('#sso-locked-note').hidden = !locked.size;
-    $('#sso-secret-note').textContent = locked.has('TICKMARK_OIDC_CLIENT_SECRET') ? ''
+    $('#sso-locked-note').hidden = fromEnv || !locked.size;
+    $('#sso-secret-note').textContent = fromEnv || locked.has('TICKMARK_OIDC_CLIENT_SECRET') ? ''
       : st.masterKey ? 'Stored encrypted in Tickmark’s database, with TICKMARK_SECRET_KEY from .env as the key. It also becomes the key for everyone’s CalDAV settings.'
       : 'To save a client secret here, first set TICKMARK_SECRET_KEY in .env (for example the output of: openssl rand -base64 32) and restart Tickmark.';
     $('#sso-test-msg').textContent = '';

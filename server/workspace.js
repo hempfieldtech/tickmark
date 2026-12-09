@@ -53,7 +53,7 @@ export class Workspace {
         // and rebuild the whole list for every save.
         if (rel && content != null) {
           const isNew = !this.hashOf(rel);
-          if (this.index.indexFile(rel, content, { fresh: true })) this.broadcast('file', { path: rel, hash: this.hashOf(rel), ...this.statOf(rel), ...by });
+          if (this.index.indexFile(rel, content, { fresh: true })) this.broadcast('file', { path: rel, hash: this.hashOf(rel), ...this.statOf(rel), goal: this.index.goalOf(rel), ...by });
           this.scheduleGoals();
           if (isNew) this.broadcast('tree', by);
         } else {
@@ -229,7 +229,7 @@ export class Workspace {
     this.scanTimer = setTimeout(() => {
       const before = new Set(this.index.db.prepare('SELECT path FROM files').all().map((r) => r.path));
       const { changed, removed } = this.index.scan(this.vault);
-      for (const p of changed) this.broadcast('file', { path: p, hash: this.hashOf(p), ...this.statOf(p) });
+      for (const p of changed) this.broadcast('file', { path: p, hash: this.hashOf(p), ...this.statOf(p), goal: this.index.goalOf(p) });
       if (changed.length || removed.length) {
         if (removed.length || changed.some((p) => !before.has(p))) this.broadcast('tree', {});
         this.history.changed();

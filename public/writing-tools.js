@@ -74,7 +74,7 @@ export function initWriting(ctx) {
     const b = $('#wc-goal');
     const g = on() && S.mode === 'note' ? noteGoal(text) : null;
     b.hidden = !g;
-    if (!g) return;
+    if (!g) { if (on() && S.mode === 'note') goalChanged(S.path, null); return; }
     const p = goalProgress(n, g, today());
     b.innerHTML = `<span class="wg-bar" aria-hidden="true"><i></i></span><span>${num(n)} of ${num(g.goal)} words${p.met ? ' · reached' : p.late ? ` · was due ${esc(fmtDay(p.due))}` : p.perDay != null ? ` · ${num(p.perDay)} a day to ${esc(fmtDay(p.due))}` : ''}</span>`;
     b.querySelector('i').style.width = `${Math.round(p.pct * 100)}%`;
@@ -82,15 +82,21 @@ export function initWriting(ctx) {
     b.classList.toggle('late', p.late);
     b.title = `Word goal for this note: ${num(g.goal)} words${p.due ? ` by ${fmtDay(p.due, { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}${p.met ? ' (reached)' : `, ${num(p.left)} to go`}. Click to change it in Properties.`;
     // The note's ring in the sidebar follows as you type (the server's copy catches up when it saves).
-    if (S.goals) {
-      const before = S.goals[S.path];
-      S.goals[S.path] = { ...g, words: n };
-      const row = el.tree.querySelector(`.t-row.file[data-path="${CSS.escape(S.path)}"]`);
-      if (row && (!before || Math.round(goalProgress(before.words, before, today()).pct * 40) !== Math.round(p.pct * 40) || before.goal !== g.goal)) {
-        row.querySelector('.wg-ring')?.remove();
-        row.querySelector('.name')?.insertAdjacentHTML('afterend', ring(p));
-      }
-    }
+    goalChanged(S.path, { ...g, words: n });
+  }
+  /** A note's goal (or null: none) changed, here or elsewhere: keep S.goals and its sidebar ring in step. */
+  function goalChanged(path, g) {
+    if (!S.goals || !on()) return;
+    const before = S.goals[path];
+    if (!g && !before) return;
+    if (g) S.goals[path] = g; else delete S.goals[path];
+    const row = el.tree.querySelector(`.t-row.file[data-path="${CSS.escape(path)}"]`);
+    if (!row) return;
+    const same = before && g && before.goal === g.goal && before.due === g.due
+      && Math.round(goalProgress(before.words, before, today()).pct * 40) === Math.round(goalProgress(g.words, g, today()).pct * 40);
+    if (same && row.querySelector('.wg-ring')) return;
+    row.querySelector('.wg-ring')?.remove();
+    if (g) row.querySelector('.name')?.insertAdjacentHTML('afterend', ring(goalProgress(g.words, g, today())));
   }
   $('#wc-goal').onclick = () => openProps();
   /** A small progress ring for a note with a word goal (beside its name in the sidebar). */
@@ -548,5 +554,5 @@ export function initWriting(ctx) {
     else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyD' && on()) { e.preventDefault(); openDaily(); }
   });
 
-  return { wordBar, loadMentions, applyWriting, treeBadge, toggleOutline, openDaily, hasDaily, openStats, setGoal, commands, outlineOpen: () => ol.open && on() };
+  return { wordBar, goalChanged, loadMentions, applyWriting, treeBadge, toggleOutline, openDaily, hasDaily, openStats, setGoal, commands, outlineOpen: () => ol.open && on() };
 }

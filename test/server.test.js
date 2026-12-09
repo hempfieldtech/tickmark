@@ -512,6 +512,18 @@ test('SSO configured from Settings', async (t) => {
       assert.equal(s.values.TICKMARK_OIDC_LABEL, 'From env');
       await c.call('PUT', '/api/admin/sso', { TICKMARK_OIDC_LABEL: 'ignored' });
       assert.equal((await client(srv.base).call('GET', '/api/auth/me')).data.sso.label, 'From env');
+      assert.equal(s.fromEnv, false, 'only the issuer in .env makes the page read-only');
+    });
+
+    await t.test('SSO set up in .env: Settings can read it but not change it', async () => {
+      const issuer = (await c.call('GET', '/api/admin/sso')).data.values.TICKMARK_OIDC_ISSUER;
+      await restart({ TICKMARK_SECRET_KEY: 'master-key-one', TICKMARK_OIDC_ISSUER: issuer });
+      const s = (await c.call('GET', '/api/admin/sso')).data;
+      assert.equal(s.fromEnv, true);
+      const r = await c.call('PUT', '/api/admin/sso', { TICKMARK_OIDC_LABEL: 'changed' });
+      assert.equal(r.status, 409);
+      assert.match(r.data.error, /environment/);
+      await restart({ TICKMARK_SECRET_KEY: 'master-key-one' });
     });
 
     await t.test('a missing master key is reported, not silently ignored', async () => {
