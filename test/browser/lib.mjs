@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { FAKE_DATE_JS } from './fake-date.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -46,7 +47,8 @@ export async function startServer({ notes = {}, config = null, env = {} } = {}) 
   const url = `http://127.0.0.1:${port}`;
   const launch = async () => {
     proc = spawn(process.execPath, ['server/index.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1', ...env } });
+      env: { ...process.env, PORT: String(port), TICKMARK_DATA: data, TICKMARK_VAULT: vault, TICKMARK_UPDATE_CHECK: 'off', TICKMARK_FEATURES: 'all', TICKMARK_ALLOW_PRIVATE_CALDAV: '1',
+        ...(process.env.TICKMARK_FAKE_DAYS ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${path.join(import.meta.dirname, 'fake-date.mjs')}`.trim() } : {}), ...env } });
     proc.stdout.on('data', (d) => (log += d)); proc.stderr.on('data', (d) => (log += d));
     await waitFor(async () => (await fetch(url + '/api/version')).ok);
   };
@@ -101,6 +103,7 @@ export async function tab(browser, opts = {}) {
 
 async function pwTab(b, { width = 1300, height = 850, mobile = false } = {}) {
   const ctx = await b.newContext({ viewport: { width, height }, hasTouch: mobile, ...(mobile && b.browserType().name() !== 'firefox' ? { isMobile: true } : {}) });
+  if (process.env.TICKMARK_FAKE_DAYS) await ctx.addInitScript(FAKE_DATE_JS(process.env.TICKMARK_FAKE_DAYS));
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.stack || e.message));
   const ev = (expr) => page.evaluate(expr);
@@ -136,6 +139,7 @@ async function cdpTab(browser, { width = 1300, height = 850, onEvent, mobile = f
     return r.result.result?.value;
   };
   await send('Runtime.enable');
+  if (process.env.TICKMARK_FAKE_DAYS) { await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_DATE_JS(process.env.TICKMARK_FAKE_DAYS) }); }
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   api = {
