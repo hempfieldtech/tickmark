@@ -213,14 +213,16 @@ export function initHabits(ctx) {
     for (const h of shown) statsOf(h);
     const range = heatRange();
     const { cells, wkDone, wkDue } = heatmap(shown, range);
-    const now = shown.filter(dueNow);
+    // Only what's still due: a habit done today moves on to its next date and leaves the tiles.
+    const now = shown.filter((h) => h.due && h.due.slice(0, 10) <= hb.today);
+    const allDone = !now.length && shown.some((h) => h.st.doneToday);
     const days = Array.from({ length: 7 }, (_, i) => addDays(addDays(gridFrom(hb.today), 7 * (WEEKS - 1)), i));
     const head = days.map((d) => `<span class="${d === hb.today ? 'is-today' : ''}"><small>${esc(fmtDay(d, { weekday: 'narrow' }))}</small>${+d.slice(8)}</span>`).join('');
     return `<div class="hv-combo">
       <div class="hv-heatbox wide${range === 'month' ? ' month' : ''}"><div class="hv-heatmap" aria-label="${range === 'month' ? `All habits, ${esc(fmtDay(hb.today, { month: 'long', year: 'numeric' }))}` : `All habits, last ${YEAR_WEEKS} weeks`}">${cells.join('')}</div>
         <div class="hv-mixfoot"><select class="cal-filter hv-range" aria-label="How much the heatmap shows">${Object.entries(RANGES).map(([v, n]) => `<option value="${v}"${v === range ? ' selected' : ''}>${n}</option>`).join('')}</select>
           <span class="hv-sub">${wkDue ? `${Math.round((wkDone / wkDue) * 100)}% kept this week` : 'Nothing due this week yet'}</span>${heatLegend}</div></div>
-      ${now.length ? `<div class="hv-tiles mini">${now.map((h) => tile(h).replace(/ data-hi="/, ' data-ti="')).join('')}</div>` : `<p class="hv-none">${CHECK} Nothing due today.</p>`}
+      ${now.length ? `<div class="hv-tiles mini">${now.map((h) => tile(h).replace(/ data-hi="/, ' data-ti="')).join('')}</div>` : `<p class="hv-none">${CHECK} ${allDone ? 'All done for today.' : 'Nothing due today.'}</p>`}
       <div class="hv-list hv-mixweek"><div class="hv-mixhead"><span>This week</span>${head}<span></span></div>
       ${shown.map((h) => `<div class="hv-row${h.hidden ? ' is-hidden' : ''}${h.st.doneToday ? ' done-today' : ''}" data-hi="${hi(h)}">
         <div class="hv-name"><a href="#" class="hb-title">${esc(h.title || '(untitled)')}</a><span class="hv-sub">${ruleText(h)} · <span class="hb-state ${stateLine(h, h.st).cls}">${esc(stateLine(h, h.st).text)}</span></span></div>
