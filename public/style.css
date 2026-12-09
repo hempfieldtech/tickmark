@@ -486,6 +486,8 @@ h1 .sync-mark, h2 .sync-mark, h3 .sync-mark, h4 .sync-mark, h5 .sync-mark, h6 .s
 .row > label { flex: 1 1 180px; align-content: end; }
 /* Settings → Editor → Start on: the dropdown and the note field side by side at the same height. */
 .home-row > label > select, .home-row > label > input { height: 36px; box-sizing: border-box; }
+/* Dropdowns and boxes side by side in the New task / habit dialogs line up: a select has no line height of its own (3 px short in Chrome, 5 in Firefox). */
+.cal-new-body .row > label:not(.check) > :is(select, input:not([type=checkbox]):not([type=radio])) { height: 36px; box-sizing: border-box; }
 .home-row select option { background: var(--surface); color: var(--text); }
 .row.end { align-items: flex-end; }
 .grow { flex: 1; }

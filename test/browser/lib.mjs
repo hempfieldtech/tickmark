@@ -110,12 +110,13 @@ async function pwTab(b, { width = 1300, height = 850, mobile = false } = {}) {
   return {
     page, ev, errors, engine,
     send: () => { throw new Error('raw CDP needs a Chromium-family browser (use cdpOnly to skip)'); },
-    goto: async (url) => { await page.goto(url); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
+    // The same address again reloads, as it does over CDP (Firefox would only move to the #hash).
+    goto: async (url) => { if (page.url() === url) await page.reload(); else await page.goto(url); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
     click: (x, y) => page.mouse.click(x, y),
     tap: (x, y) => (mobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)),
     mouse: async (type, x, y) => { await page.mouse.move(x, y); if (type === 'down') await page.mouse.down(); if (type === 'up') await page.mouse.up(); },
-    type: (text) => page.keyboard.insertText(text),
-    key: (name, { shift = false } = {}) => page.keyboard.press((shift ? 'Shift+' : '') + name),
+    type: (text) => (text ? page.keyboard.insertText(text) : Promise.resolve()), // Firefox refuses an empty insert
+    key: (name, { shift = false, ctrl = false } = {}) => page.keyboard.press((ctrl ? 'Control+' : '') + (shift ? 'Shift+' : '') + name),
     openNote: async (name) => { await ev(`[...document.querySelectorAll('#tree *')].find(e=>e.textContent.trim()===${JSON.stringify(name)})?.click()`); await sleep(1000); },
     view: async (v) => { await ev(`[...document.querySelectorAll('#topbar .seg button')].find(b=>b.dataset.view===${JSON.stringify(v)})?.click()`); await sleep(400); },
     close: () => ctx.close(),

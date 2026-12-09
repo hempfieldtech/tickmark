@@ -28,6 +28,7 @@ export default async function () {
     const failed = [];
     for (const label of labels) {
       if (SKIP.test(label)) continue;
+      if (t.page && /^Note: Print/.test(label)) continue; // headless Firefox under Playwright drops the page at print()
       if ((await ev(`document.querySelector('#title')?.value`)) !== 'Smoke') { await t.openNote('Smoke'); }
       const before = t.errors.length;
       await palette();
@@ -36,6 +37,7 @@ export default async function () {
       const ran = await ev(`(()=>{const li=[...document.querySelectorAll('#switcher-list li[data-i]')].find(l=>l.querySelector('.lbl')?.textContent===${JSON.stringify(label)});if(!li)return false;li.click();return true})()`);
       await sleep(700);
       await closeAll(); await sleep(150);
+      if (t.page?.isClosed()) { ok(`the page is still open after ${label}`, false); break; }
       if (!ran || t.errors.length > before) failed.push(label + (ran ? '' : ' (not found)'));
     }
     ok('every command runs', !failed.length, failed.join(', '));

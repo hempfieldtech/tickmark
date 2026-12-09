@@ -36,8 +36,11 @@ export default async function () {
     await t.goto(srv.url + '/'); await t.openNote('List'); await t.view('preview');
     const cbAt = (i) => ev(`(()=>{const b=document.querySelectorAll('#preview input.task-cb')[${i}].getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`);
     let [x, y] = await cbAt(0);
-    await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', clickCount: 1 });
-    await t.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', clickCount: 1 });
+    if (t.page) await t.page.mouse.click(x, y, { button: 'right' });
+    else {
+      await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', clickCount: 1 });
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', clickCount: 1 });
+    }
     await sleep(300);
     ok('right-click on a checkbox opens the state menu', await ev(`!document.querySelector('#menu').hidden && /In progress/.test(document.querySelector('#menu').textContent)`));
     await ev(`document.querySelectorAll('#preview input.task-cb')[0].dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}))`);
@@ -60,13 +63,16 @@ export default async function () {
     // Hold a checkbox: the state menu opens, and letting go doesn't tick it.
     await t.goto(srv.url + '/'); await t.openNote('List'); await t.view('preview');
     [x, y] = await cbAt(1);
-    await t.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    await sleep(700);
-    ok('phone: holding a checkbox opens the state menu', await ev(`!document.querySelector('#menu').hidden && /Cancelled/.test(document.querySelector('#menu').textContent)`));
-    await t.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await sleep(1200);
-    ok('phone: letting go does not tick it', srv.read('List.md').includes('- [ ] Beta'), srv.read('List.md'));
-    await ev(`document.querySelector('#menu').hidden = true`);
+    // A held finger needs raw touch events (Chromium only); Playwright can only tap.
+    if (!t.page) {
+      await t.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await sleep(700);
+      ok('phone: holding a checkbox opens the state menu', await ev(`!document.querySelector('#menu').hidden && /Cancelled/.test(document.querySelector('#menu').textContent)`));
+      await t.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(1200);
+      ok('phone: letting go does not tick it', srv.read('List.md').includes('- [ ] Beta'), srv.read('List.md'));
+      await ev(`document.querySelector('#menu').hidden = true`);
+    }
     await tapOn(t, '#preview input.task-cb:not(:checked)'); await sleep(1500);
     ok('phone: a plain tap still ticks', /- \[x\] (Alpha|Beta)/.test(srv.read('List.md')), srv.read('List.md'));
 
