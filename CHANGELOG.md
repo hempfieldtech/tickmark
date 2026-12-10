@@ -132,8 +132,11 @@ tags it, which publishes `:latest` and the version tags.
 - **New note and New folder follow the pointer in the file tree.** Over a folder, or a note inside one, the two buttons sit on that folder's row and create inside it; over a note at the top of the vault they stay on the Vault row as before. With a finger (no hover) the Vault row's buttons and each folder's ⋯ menu (New note here, New folder here) do it.
 - **A repository map** with a diagram, in docs/REPO_MAP.md (linked from the README).
 
+- **Dropdowns line up with the boxes beside them** in the New task, New event and New habit dialogs (a dropdown was 3 px short in Chrome and 5 px in Firefox, so its top sat lower).
+
 ### Build and tests
 - **GitHub build steps on Node 24**: setup-qemu v4, setup-buildx v4, login v4, metadata v6 and build-push v7 (none of the inputs used here changed).
+- **Browser checks run again on Firefox and WebKit** (Playwright): a same-address goto reloads, Ctrl works in key presses, and the few Chromium-only checks (a held finger, a slowed CPU, two tabs sharing one profile) are skipped there.
 - **Browser checks on any weekday**: `TICKMARK_FAKE_DAYS=<n>` moves the clock n days in the spec, the server and every page (test/browser/fake-date.mjs), for checks that depend on the day of the week.
 
 ## 0.28.0
