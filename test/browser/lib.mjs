@@ -110,8 +110,9 @@ async function pwTab(b, { width = 1300, height = 850, mobile = false } = {}) {
   return {
     page, ev, errors, engine,
     send: () => { throw new Error('raw CDP needs a Chromium-family browser (use cdpOnly to skip)'); },
-    // The same address again reloads, as it does over CDP (Firefox would only move to the #hash).
-    goto: async (url) => { if (page.url() === url) await page.reload(); else await page.goto(url); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
+    // The same address again loads the page anew, as it does over CDP (Firefox would only move to the
+    // #hash); via a blank page, as WebKit's test browser crashed on page.reload() there.
+    goto: async (url) => { if (page.url() === url) await page.goto('about:blank'); await page.goto(url); await waitFor(() => ev('!!window.tickmarkStarted'), 20000); await sleep(500); },
     click: (x, y) => page.mouse.click(x, y),
     tap: (x, y) => (mobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)),
     mouse: async (type, x, y) => { await page.mouse.move(x, y); if (type === 'down') await page.mouse.down(); if (type === 'up') await page.mouse.up(); },
