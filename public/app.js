@@ -1046,11 +1046,11 @@ function setEditorText(text) {
 const setTaskStateFiled = (text, lineNo, ch) => changeTask(text, lineNo, ch);
 
 /** Check or uncheck an item; with "move completed" on, it also moves under/out of the "Complete" heading. */
-const toggleTask = (text, lineNo) => changeTask(text, lineNo, null);
+const toggleTask = (text, lineNo, opts) => changeTask(text, lineNo, null, opts);
 
-function changeTask(text, lineNo, ch) {
+function changeTask(text, lineNo, ch, opts = {}) {
   // An item can't be completed while it has unchecked sub-items; cancelling it cancels them too.
-  const r = changeItem(text, lineNo, ch, { moveCompleted: S.config?.moveCompleted !== false });
+  const r = changeItem(text, lineNo, ch, { ...opts, moveCompleted: S.config?.moveCompleted !== false });
   if (r.open) toast(`Finish its ${r.open} sub-item${r.open === 1 ? '' : 's'} first`);
   return r.text;
 }

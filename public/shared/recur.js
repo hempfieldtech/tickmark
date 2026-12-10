@@ -247,7 +247,7 @@ function nextDate(r, base, anchorDay) {
  * rule updated (COUNT counts down), or null when the series is over or the rule can't be computed.
  * A rule that repeats from the due date skips on past `today` (overdue done late → next date after today).
  */
-export function nextOccurrence(rule, { due = null, doneDate = null, today, stepOnce = false }) {
+export function nextOccurrence(rule, { due = null, doneDate = null, today, stepOnce = false, landToday = false }) {
   const r = parseRRule(rule);
   if (!UNIT_OF[r.FREQ] || Object.keys(r).some((k) => !KNOWN.has(k))) return null;
   if (r.COUNT && +r.COUNT <= 1) return null;
@@ -260,9 +260,10 @@ export function nextOccurrence(rule, { due = null, doneDate = null, today, stepO
   if (!next) return null;
   // An overdue task done late lands on its first date after today, like task apps do, instead of
   // one step on from the old date (which would often still be overdue). Pass `stepOnce` for the old step.
+  // `landToday`: today counts as well (skipping an overdue one leaves today's occurrence due).
   if (!fromDone && today && !stepOnce) {
     const t = toD(today);
-    for (let k = 0; next && next <= t && k < 5000; k++) next = nextDate(r, next, anchorDay);
+    for (let k = 0; next && (landToday ? next < t : next <= t) && k < 5000; k++) next = nextDate(r, next, anchorDay);
     if (!next) return null;
   }
   if (r.UNTIL && fromD(next).replace(/-/g, '') > r.UNTIL.slice(0, 8)) return null;

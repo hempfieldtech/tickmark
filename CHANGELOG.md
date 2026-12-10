@@ -4,6 +4,12 @@ What changed in each release, newest first. Development happens on feature branc
 `develop` (published as the `:dev` image for testing); a release merges `develop` into `master` and
 tags it, which publishes `:latest` and the version tags.
 
+## Unreleased
+
+### Habits
+
+- Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.
+
 ## 0.29.0
 
 ### Editing

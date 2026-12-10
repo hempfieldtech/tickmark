@@ -130,7 +130,8 @@ export class Index {
    *  on to its next date) finds the occurrence taken and isn't counted as done. `undo` takes it back. */
   habitSkip(key, occ, undo = false) {
     if (undo) this.db.prepare("DELETE FROM habit_log WHERE key = ? AND occ = ? AND source = 'skip'").run(key, occ);
-    else this.habitDone(key, occ, this.today(), 'skip');
+    // A late skip (the day already passed, e.g. after midnight) is logged for that day, not today.
+    else { const today = this.today(); this.habitDone(key, occ, occ < today ? occ : today, 'skip'); }
   }
   habitHide(key, hidden) {
     this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(key, this.today());
