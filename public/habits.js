@@ -287,9 +287,11 @@ export function initHabits(ctx) {
 
   /** Show a tick (or skip) at once, before the server has it: the reload after the save settles it. */
   function assume(h, source) {
-    h.log = [...(h.log || []), { occ: h.due ? h.due.slice(0, 10) : hb.today, day: hb.today, source }];
+    const occ = h.due ? h.due.slice(0, 10) : hb.today, late = source === 'skip' && occ < hb.today;
+    // A late skip (an overdue one, say after midnight) is for its own day, and leaves today's due.
+    h.log = [...(h.log || []), { occ, day: late ? occ : hb.today, source }];
     // Its next date, as checking the line off will set it (the time of day, if any, stays).
-    const next = changeItem(h.raw.replace(/^\s+/, ''), 0).text.match(/📅\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+    const next = changeItem(h.raw.replace(/^\s+/, ''), 0, null, { landToday: late }).text.match(/📅\s*(\d{4}-\d{2}-\d{2})/)?.[1];
     if (next && h.due) h.due = next + h.due.slice(10);
     h.st = null; h.stLong = null;
     render();
@@ -332,7 +334,8 @@ export function initHabits(ctx) {
     await editBoard(h.path, (text) => {
       const at = habitLine(text.split('\n'), h);
       if (at < 0) { toast('That task changed meanwhile: try again'); return text; }
-      const next = toggleTask(text, at);
+      // Skipping an overdue one only skips that day: today's stays due (a done one jumps past today).
+      const next = toggleTask(text, at, { landToday: occ < hb.today });
       changed = next !== text;
       return next;
     });

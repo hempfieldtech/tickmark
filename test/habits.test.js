@@ -137,6 +137,28 @@ test('the index logs completions when a note changes, and remembers when each ha
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
 });
 
+test('a late skip (an overdue one, after midnight) is for its own day, and today stays due', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-habits-'));
+  const ix = new Index(path.join(dir, 'index.sqlite'));
+  ix.today = () => '2026-12-10';
+  const line = '- [ ] Run 🔁 every day 📅 2026-12-09 ^aa\n';
+  ix.indexFile('Daily.md', line);
+  ix.habitSkip('aa', '2026-12-09');
+  const moved = toggleLine(line, 0, { today: '2026-12-10', landToday: true });
+  assert.ok(moved.includes('📅 2026-12-10'), 'the date moves to today, not past it: ' + moved);
+  assert.ok(toggleLine(line, 0, { today: '2026-12-10' }).includes('📅 2026-12-11'), 'a done one still jumps past today');
+  ix.indexFile('Daily.md', moved);
+  const [h] = ix.habits();
+  assert.deepEqual(h.log.map((e) => [e.occ, e.day, e.source]), [['2026-12-09', '2026-12-09', 'skip']], 'logged for the 9th, and the date move is not a completion');
+  const s = habitStats(h, '2026-12-10', { from: '2026-12-05' });
+  assert.equal(s.days['2026-12-09'], 'skip');
+  assert.equal(s.days['2026-12-10'], 'due');
+  assert.ok(!s.skippedToday);
+  // Skipping today's or a coming one still logs today.
+  ix.habitSkip('aa', '2026-12-10');
+  assert.equal(ix.habits()[0].log.find((e) => e.occ === '2026-12-10').day, '2026-12-10');
+});
+
 test('goals: the 🎯 token, its scope, and what a word count and the rule parser make of it', () => {
   const line = 'Write 🎯 500 words in Writing/, Journal.md 🔁 every day 📅 2026-12-04';
   const t = parseTaskBody(line);
