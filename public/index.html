@@ -684,13 +684,14 @@
             <option value="every week">Every week</option>
             <option value="every 2 weeks">Every 2 weeks</option>
             <option value="every month">Every month</option>
+            <optgroup label="On a day of the month" data-monthly></optgroup>
             <option value="custom">Custom…</option>
           </select></label>
           <label>Priority <select id="hb-new-prio">
             <option value="">None</option><option value="🔺">Highest</option><option value="⏫">High</option><option value="🔼">Medium</option><option value="🔽">Low</option><option value="⏬">Lowest</option>
           </select></label>
         </div>
-        <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every week on monday, friday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
+        <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every month on the 1st and 3rd monday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
         <label class="tick-only">Repeat from <select id="hb-new-whendone"><option value="due">The due date</option><option value="done">When it's done</option></select></label>
         <div class="row">
           <label><span id="hb-new-date-l">First due</span> <input id="hb-new-date" type="date"></label>
@@ -868,10 +869,11 @@
           <option value="every week">Every week</option>
           <option value="every 2 weeks">Every 2 weeks</option>
           <option value="every month">Every month</option>
+          <optgroup label="On a day of the month" data-monthly></optgroup>
           <option value="every year">Every year</option>
           <option value="custom">Custom…</option>
         </select></label>
-        <label class="grow" id="card-repeat-custom" hidden><span>Rule <span class="note">(e.g. every 2 weeks on monday, friday)</span></span> <input id="card-repeat-text" autocomplete="off" spellcheck="false"></label>
+        <label class="grow" id="card-repeat-custom" hidden><span>Rule <span class="note">(e.g. every 2 weeks on monday, every month on the last friday)</span></span> <input id="card-repeat-text" autocomplete="off" spellcheck="false"></label>
         <label id="card-repeat-done-row">Repeat from <select id="card-repeat-done"><option value="due">The due date</option><option value="done">When it's done</option></select></label>
       </div>
       <p class="note" id="card-repeat-hint"></p>

@@ -7,7 +7,7 @@
 // a task app completes one. Every entry is { occ, day }: the occurrence it was for (the 📅 date it
 // had) and the day it was done.
 
-import { parseRRule, nextOccurrence, describeRecurrence } from './recur.js';
+import { parseRRule, nextOccurrence, describeRecurrence, fallsOn } from './recur.js';
 import { TASK_LINE, parseTaskBody, setBodyField } from './tasks.js';
 
 /** A task's identity in the log: its block id, or, for a task without one, its note and title. */
@@ -50,48 +50,12 @@ const D = (s) => new Date(`${s}T00:00:00Z`);
 const S = (d) => d.toISOString().slice(0, 10);
 export const addDays = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return S(d); };
 const diffDays = (a, b) => Math.round((D(b) - D(a)) / 86400000);
-const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-const lastDom = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 
 /** Does the rule fall on `day`? `anchor` is a date the rule is known to fall on (the task's 📅 date). */
 export function scheduledOn(rule, anchor, day) {
   const r = parseRRule(rule);
   if (r.UNTIL && day.replace(/-/g, '') > r.UNTIL.slice(0, 8)) return false;
-  const n = Math.max(1, +(r.INTERVAL || 1));
-  const a = D(anchor), d = D(day);
-  const byday = r.BYDAY ? r.BYDAY.split(',') : [];
-  const plainDays = byday.filter((x) => /^[A-Z]{2}$/.test(x));
-  const dom = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map(Number) : [];
-  const domMatch = (x) => dom.some((m) => m === x.getUTCDate() || (m < 0 && lastDom(x) + m + 1 === x.getUTCDate()));
-  const nthMatch = (x) => byday.some((b) => {
-    const m = b.match(/^([+-]?\d+)([A-Z]{2})$/);
-    if (!m || WD[x.getUTCDay()] !== m[2]) return false;
-    const k = +m[1];
-    return k > 0 ? Math.ceil(x.getUTCDate() / 7) === k : Math.ceil((lastDom(x) - x.getUTCDate() + 1) / 7) === -k;
-  });
-  const months = (a.getUTCFullYear() - d.getUTCFullYear()) * 12 + a.getUTCMonth() - d.getUTCMonth();
-  switch (r.FREQ) {
-    case 'DAILY': return ((diffDays(anchor, day) % n) + n) % n === 0;
-    case 'WEEKLY': {
-      const days = plainDays.length ? plainDays : [WD[a.getUTCDay()]];
-      if (!days.includes(WD[d.getUTCDay()])) return false;
-      const wk = (x) => { const m = new Date(x); m.setUTCDate(m.getUTCDate() - ((m.getUTCDay() + 6) % 7)); return m; }; // Monday
-      const w = Math.round((wk(d) - wk(a)) / (7 * 86400000));
-      return ((w % n) + n) % n === 0;
-    }
-    case 'MONTHLY':
-      if (((months % n) + n) % n !== 0) return false;
-      if (dom.length) return domMatch(d);
-      if (byday.length) return nthMatch(d);
-      return d.getUTCDate() === Math.min(a.getUTCDate(), lastDom(d));
-    case 'YEARLY': {
-      if ((((d.getUTCFullYear() - a.getUTCFullYear()) % n) + n) % n !== 0) return false;
-      const mon = r.BYMONTH ? r.BYMONTH.split(',').map(Number) : [a.getUTCMonth() + 1];
-      if (!mon.includes(d.getUTCMonth() + 1)) return false;
-      return dom.length ? domMatch(d) : d.getUTCDate() === Math.min(a.getUTCDate(), lastDom(d));
-    }
-    default: return false;
-  }
+  return fallsOn(rule, anchor, day); // the same dates the task itself moves along
 }
 
 /** "When done" rules have no fixed days: the next one counts from each completion. */
@@ -109,7 +73,8 @@ export function streakUnit(rule) {
   const r = parseRRule(rule);
   if (r.FREQ === 'DAILY' && !(+r.INTERVAL > 1) && !isFlexible(rule)) return 'day';
   if (r.FREQ === 'WEEKLY' && !(+r.INTERVAL > 1) && !r.BYDAY && !isFlexible(rule)) return 'week';
-  if (r.FREQ === 'MONTHLY' && !(+r.INTERVAL > 1) && !isFlexible(rule)) return 'month';
+  const several = r.BYSETPOS ? /,/.test(r.BYSETPOS) : /,/.test(r.BYMONTHDAY || r.BYDAY || ''); // the 1st and 15th: two times a month
+  if (r.FREQ === 'MONTHLY' && !(+r.INTERVAL > 1) && !several && !isFlexible(rule)) return 'month';
   return 'time';
 }
 

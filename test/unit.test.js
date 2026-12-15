@@ -162,7 +162,89 @@ test('recurrence: next occurrence', async () => {
   assert.equal(next('FREQ=WEEKLY;UNTIL=20261125', '2026-11-21'), null);
   assert.deepEqual(nextOccurrence('FREQ=WEEKLY;COUNT=2', { due: '2026-11-21', today: '2026-11-21' }), { due: '2026-11-28', rule: 'FREQ=WEEKLY;COUNT=1' });
   assert.equal(next('FREQ=WEEKLY;COUNT=1', '2026-11-21'), null);
-  assert.equal(next('FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1', '2026-11-02'), null, "can't compute → stop, never guess");
+  assert.equal(next('FREQ=YEARLY;BYWEEKNO=20', '2026-11-02'), null, "can't compute → stop, never guess");
+  assert.equal(next('FREQ=YEARLY;X-WHEN=DONE', '2026-03-03', '2026-06-20'), '2027-06-03', 'when done: its month is the one it was done in');
+});
+
+test('recurrence: places in the month and year, in words and as RRULEs', async () => {
+  const { parseRecurrence: P, describeRecurrence: D, normalizeRRule: N } = await import('../public/shared/recur.js');
+  // [what you type, the rule, the words Tickmark writes]
+  const cases = [
+    ['every month on the last friday of the month', 'FREQ=MONTHLY;BYDAY=-1FR', 'every month on the last Friday'],
+    ['every last Friday', 'FREQ=MONTHLY;BYDAY=-1FR', 'every month on the last Friday'],
+    ['every last Friday of the month', 'FREQ=MONTHLY;BYDAY=-1FR', 'every month on the last Friday'],
+    // "Every second Tuesday" is every other one; the 2nd of the month says so.
+    ['every second Tuesday', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', 'every 2 weeks on Tuesday'],
+    ['every other Tuesday', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', 'every 2 weeks on Tuesday'],
+    ['every 2nd Tuesday', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', 'every 2 weeks on Tuesday'],
+    ['every 2nd Tuesday and Thursday', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH', 'every 2 weeks on Tuesday, Thursday'],
+    ['every third week', 'FREQ=WEEKLY;INTERVAL=3', 'every 3 weeks'],
+    ['every 2nd day', 'FREQ=DAILY;INTERVAL=2', 'every 2 days'],
+    ['every second Tuesday of the month', 'FREQ=MONTHLY;BYDAY=2TU', 'every month on the 2nd Tuesday'],
+    ['every month on the second tuesday', 'FREQ=MONTHLY;BYDAY=2TU', 'every month on the 2nd Tuesday'],
+    ['every 1st and 3rd Monday', 'FREQ=MONTHLY;BYDAY=1MO,3MO', 'every month on the 1st and 3rd Monday'],
+    ['every month on the 1st and last Monday', 'FREQ=MONTHLY;BYDAY=-1MO,1MO', 'every month on the 1st and last Monday'],
+    ['every month on the 1st Monday and the 3rd Friday', 'FREQ=MONTHLY;BYDAY=1MO,3FR', 'every month on the 1st Monday and 3rd Friday'],
+    ['every 3 months on the first Monday', 'FREQ=MONTHLY;INTERVAL=3;BYDAY=1MO', 'every 3 months on the 1st Monday'],
+    ['every month on the last weekday', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'every month on the last weekday'],
+    ['every first weekday of the month', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1', 'every month on the 1st weekday'],
+    ['every month on the first weekend day', 'FREQ=MONTHLY;BYDAY=SA,SU;BYSETPOS=1', 'every month on the 1st weekend day'],
+    ['every month on the 15th and last day', 'FREQ=MONTHLY;BYMONTHDAY=-1,15', 'every month on the 15th and last day'],
+    ['every month on the second to last day', 'FREQ=MONTHLY;BYMONTHDAY=-2', 'every month on the 2nd-to-last day'],
+    ['every 15th of the month', 'FREQ=MONTHLY;BYMONTHDAY=15', 'every month on the 15th'],
+    ['every year on the 4th Thursday of November', 'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH', 'every year on the 4th Thursday of November'],
+    ['every last Monday of May', 'FREQ=YEARLY;BYMONTH=5;BYDAY=-1MO', 'every year on the last Monday of May'],
+    ['every year on the last weekday of December', 'FREQ=YEARLY;BYMONTH=12;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'every year on the last weekday of December'],
+    ['every year on the 1st of March and September', 'FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=1', 'every year on the 1st of March and September'],
+    ['every 2 years on the last Friday of the year', 'FREQ=YEARLY;INTERVAL=2;BYDAY=-1FR', 'every 2 years on the last Friday of the year'],
+    ['every year on 3 march', 'FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=3', 'every year on March 3'],
+    ['every month on the last weekday until 2027-06-01', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;UNTIL=20270601', 'every month on the last weekday until 2027-06-01'],
+  ];
+  for (const [text, rule, words] of cases) {
+    assert.equal(P(text), rule, text);
+    assert.equal(D(rule), words, rule);
+    assert.equal(P(words), rule, words);
+  }
+  for (const bad of ['every month on the 6th Monday', 'every first day', 'every month on the 1st weekday and 2nd Monday', 'every year on the last weekday of March and June',
+    'every month on monday', 'every year on the 4th Thursday', 'every month on the 0th', 'every last', 'every 2nd weekday']) assert.equal(P(bad), null, bad);
+  // Other apps' spellings of the same rule come out as the one Tickmark has words for.
+  assert.equal(N('FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1'), 'FREQ=MONTHLY;BYDAY=-1FR');
+  assert.equal(N('FREQ=MONTHLY;BYDAY=+2TU;WKST=SU'), 'FREQ=MONTHLY;BYDAY=2TU');
+  assert.equal(N('FREQ=MONTHLY;BYSETPOS=-1;BYDAY=SU,MO,TU,WE,TH,FR,SA'), 'FREQ=MONTHLY;BYMONTHDAY=-1');
+  assert.equal(N('FREQ=YEARLY;BYMONTH=11;BYDAY=TH;BYSETPOS=4'), 'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH');
+  // A rule with no words stays the rule, whatever it is (a week starting on Sunday matters here).
+  for (const raw of ['FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;WKST=SU', 'FREQ=YEARLY;BYDAY=MO;BYWEEKNO=20', 'FREQ=YEARLY;BYYEARDAY=100',
+    'FREQ=MONTHLY;BYMONTH=1,6;BYMONTHDAY=1', 'FREQ=DAILY;BYMONTH=1', 'FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=2', 'FREQ=WEEKLY;BYDAY=MO,WE;BYSETPOS=1', 'FREQ=YEARLY;BYMONTH=3,6;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1']) {
+    assert.equal(D(raw), raw);
+    assert.equal(P(D(raw)), raw);
+  }
+});
+
+test('recurrence: next dates of places in the month, and combined parts', async () => {
+  const { nextOccurrence, fallsOn, canCompute, monthlyChoices, describeRecurrence } = await import('../public/shared/recur.js');
+  const run = (rule, due, n) => { const out = []; for (let i = 0; i < n; i++) { due = nextOccurrence(rule, { due, today: '2026-01-01' })?.due; out.push(due); } return out; };
+  const WK = 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1';
+  assert.deepEqual(run(WK, '2026-12-31', 3), ['2027-01-29', '2027-02-26', '2027-03-31'], 'last weekday');
+  assert.deepEqual(run('FREQ=MONTHLY;BYDAY=1MO,3MO', '2026-12-07', 3), ['2026-12-21', '2027-01-04', '2027-01-18']);
+  assert.deepEqual(run('FREQ=MONTHLY;BYDAY=5FR', '2026-10-30', 2), ['2027-01-29', '2027-04-30'], 'months without a 5th Friday are passed over');
+  assert.deepEqual(run('FREQ=YEARLY;BYMONTH=11;BYDAY=4TH', '2026-11-26', 2), ['2027-11-25', '2028-11-23']);
+  assert.deepEqual(run('FREQ=YEARLY;BYDAY=-1FR', '2026-12-25', 2), ['2027-12-31', '2028-12-29']);
+  assert.deepEqual(run('FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR', '2026-11-13', 1), ['2027-08-13'], 'Friday the 13th');
+  assert.deepEqual(run('FREQ=DAILY;BYMONTH=1', '2027-01-31', 1), ['2028-01-01'], 'every day in January');
+  assert.deepEqual(run('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;WKST=SU', '2026-12-13', 2), ['2026-12-14', '2026-12-27'], 'a week that starts on Sunday');
+  assert.deepEqual(run('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU', '2026-12-13', 2), ['2026-12-21', '2026-12-27'], 'and one that starts on Monday');
+  assert.equal(nextOccurrence(WK, { due: '2026-10-30', today: '2026-12-15' }).due, '2026-12-31', 'overdue: on past today');
+  for (const bad of ['FREQ=DAILY;INTERVAL=0', 'FREQ=MONTHLY;BYDAY=XX', 'FREQ=MONTHLY;BYSETPOS=1', 'FREQ=MONTHLY;BYMONTHDAY=x', 'FREQ=YEARLY;BYMONTH=13', 'FREQ=HOURLY', 'FREQ=YEARLY;BYWEEKNO=1']) {
+    assert.equal(canCompute(bad), false, bad);
+    assert.equal(nextOccurrence(bad, { due: '2026-12-01', today: '2026-12-01' }), null, bad);
+  }
+  assert.equal(nextOccurrence('FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=31', { due: '2026-02-01', today: '2026-02-01' }), null, 'a date that never comes');
+  assert.equal(fallsOn(WK, '2026-12-31', '2027-01-29'), true);
+  assert.equal(fallsOn(WK, '2026-12-31', '2027-01-31'), false);
+  // What the Repeats menus offer for a date: the words are the ones the rule is written in.
+  assert.deepEqual(monthlyChoices('2026-12-25').map((c) => c.value), ['every month on the 4th Friday', 'every month on the last Friday', 'every month on the last weekday', 'every month on the last day']);
+  assert.deepEqual(monthlyChoices('2026-12-30').map((c) => c.label), ['Every month on the last Wednesday', 'Every month on the last weekday', 'Every month on the last day']);
+  assert.equal(monthlyChoices('').length, 2);
 });
 
 test('recurrence: an overdue task done late lands on its first date after today', async () => {

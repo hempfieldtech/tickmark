@@ -493,6 +493,44 @@ test('recurring tasks', { skip: !URL_ && 'set CALDAV_TEST_URL to run' }, async (
     assert.match(read('Inbox.md'), /- \[ \] Standup #task 🔁 every weekday 📅 2026-11-23 09:30 \^t/);
   });
 
+  await t.test('places in the month, however the other app writes them: worded, moved on, and never rewritten', async () => {
+    const put = async (title, due, rrule) => {
+      const uid = 'nth-' + title.replace(/\W/g, '') + Date.now();
+      // As another app wrote it: its own part order and spelling.
+      const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//other//EN\r\nBEGIN:VTODO\r\nUID:${uid}\r\nDTSTAMP:20261101T080000Z\r\nSUMMARY:${title}\r\nDTSTART;VALUE=DATE:${due}\r\nDUE;VALUE=DATE:${due}\r\nRRULE:${rrule}\r\nEND:VTODO\r\nEND:VCALENDAR\r\n`;
+      await client.put(calUrl + uid + '.ics', ics, { create: true });
+    };
+    const cases = [
+      ['Close books', '20261130', 'FREQ=MONTHLY;BYSETPOS=-1;BYDAY=MO,TU,WE,TH,FR', 'every month on the last weekday', '2026-12-31'],
+      ['Team lunch', '20261127', 'FREQ=MONTHLY;WKST=SU;BYDAY=FR;BYSETPOS=-1', 'every month on the last Friday', '2026-12-25'],
+      ['Bins', '20261124', 'FREQ=MONTHLY;BYDAY=+2TU,4TU', 'every month on the 2nd and 4th Tuesday', '2026-12-08'],
+      ['Turkey', '20261126', 'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH', 'every year on the 4th Thursday of November', '2027-11-25'],
+      ['Spooky', '20261113', 'FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR', '2027-08-13'],
+      ['Week 20', '20261124', 'FREQ=YEARLY;BYWEEKNO=20', 'FREQ=YEARLY;BYWEEKNO=20', null],
+    ];
+    for (const [title, due, rrule] of cases) await put(title, due, rrule);
+    await engine.run();
+    for (const [title, , , words] of cases) assert.ok(read('Inbox.md').includes(`- [ ] ${title} #task 🔁 ${words} 📅 `), `${title}\n${read('Inbox.md')}`);
+    assert.equal((await engine.run()).pushed, 0, 'nothing to send back');
+    for (const [title, , rrule] of cases) assert.ok((await byTitle(title)).ics.includes(`RRULE:${rrule}\r\n`), `${title}: the rule stays as the app wrote it`);
+    // Ticked in the note: moved on here and there. The one it can't work out is simply done.
+    write('Inbox.md', cases.reduce((text, [title]) => text.replace(`- [ ] ${title} `, `- [x] ${title} `), read('Inbox.md')));
+    await engine.run();
+    for (const [title, , , , next] of cases) {
+      const m = (await byTitle(title)).model;
+      assert.deepEqual([m.done, next && m.due], next ? [false, next] : [true, null], title);
+    }
+    const quiet = await engine.run();
+    assert.deepEqual([quiet.pushed, quiet.pulled], [0, 0], 'and then it is quiet');
+    // A note and sync state from before Tickmark had words for this rule: nothing is sent or lost either.
+    const old = 'FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1';
+    write('Inbox.md', read('Inbox.md').replace('Team lunch #task 🔁 every month on the last Friday', `Team lunch #task 🔁 ${old}`));
+    index.db.prepare(`UPDATE sync_states SET base = replace(base, 'FREQ=MONTHLY;BYDAY=-1FR', ?)`).run(old);
+    const up = await engine.run();
+    assert.deepEqual([up.pushed, up.pulled, up.deleted || 0], [0, 0, 0], 'upgrading is quiet');
+    assert.ok((await byTitle('Team lunch')).ics.includes('RRULE:FREQ=MONTHLY;WKST=SU;BYDAY=FR;BYSETPOS=-1'));
+  });
+
   await t.test('cancelling a recurring item in the note ends the series, once', async () => {
     write('Home.md', read('Home.md').replace('- [ ] Water plants #task 🔁 every week', '- [-] Water plants #task 🔁 every week'));
     await engine.run();

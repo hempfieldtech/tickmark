@@ -12,6 +12,7 @@
 import { habitStats, addDays, goalToken, GOAL_METRICS, isFlexible, editHabitLine } from './shared/habits.js';
 import { changeItem, notesLines, itemNotes, parseTasks } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
+import { fillMonthly } from './repeat-choices.js';
 import { viewCache, sameData } from './view-cache.js';
 
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.2-.6 4.9-2 6.6C8.6 11.3 7.5 12.9 7.5 15a4.5 4.5 0 0 0 9 0c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.3-1.3 2.8.3-3.4-.6-7.6-1.8-10.8z"/></svg>';
@@ -425,12 +426,13 @@ export function initHabits(ctx) {
     $('#hb-new-name').placeholder = goal ? goalName(g) : 'Walk the dog';
     const what = g.metric === 'words' ? 'words written' : 'checklist items finished';
     $('#hb-goal-about').textContent = goal ? `On each day it's due, Tickmark ticks it for you once the ${what} that day${g.scope.length ? ' in the notes and folders picked' : ' across your notes'} reach ${g.goal || 'the goal'}. A due day that ends short of it counts as missed and moves on.${g.metric === 'words' ? ' Words count when you add them; deleting text doesn\'t take any off.' : ''}` : '';
+    fillMonthly($('#hb-new-repeat'), $('#hb-new-date').value);
     $('#hb-new-custom').hidden = $('#hb-new-repeat').value !== 'custom';
     const rule = newRule(), hint = $('#hb-new-hint');
     const typed = $('#hb-new-repeat').value !== 'custom' || !!$('#hb-new-rule').value.trim();
     hint.classList.toggle('err', rule === false && typed);
     hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#hb-new-date').value || editing ? '' : ' (with no first date, the first one is due when you finish it)'}`
-      : typed ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day' : '';
+      : typed ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every second tuesday (every 2 weeks), every month on the last friday' : '';
     const acct = !goal && syncAccounts().find((a) => a.id === $('#hb-new-sync').value);
     const was = editing && accountOf(editing);
     const stays = editing && acct && was && acct.id === was.id; // a synced habit keeps its note
@@ -490,6 +492,7 @@ export function initHabits(ctx) {
     }
     $('#hb-new-whendone').value = isFlexible(h.rule) ? 'done' : 'due';
     const words = describeRecurrence(h.rule).replace(/\s+when done$/i, '');
+    fillMonthly($('#hb-new-repeat'), h.due ? h.due.slice(0, 10) : '');
     const opt = [...$('#hb-new-repeat').options].find((o) => o.value === words);
     $('#hb-new-repeat').value = opt ? words : 'custom';
     $('#hb-new-rule').value = opt ? '' : words;

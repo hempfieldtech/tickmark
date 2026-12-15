@@ -215,11 +215,20 @@ Checking it off moves its date on to the next one (`📅 2026-12-01`) and leaves
 |---|---|
 | `every day`, `every 3 days`, `every other week`, `every 2 months`, `every year` | a fixed interval |
 | `every weekday`, `every weekend`, `every Monday and Thursday`, `every 2 weeks on Saturday` | particular days of the week |
-| `every month on the 15th`, `on the 1st and 15th`, `on the last day`, `on the last Friday`, `on the 2nd Tuesday` | particular days of the month |
-| `every year on March 3` | a yearly date |
+| `every second Tuesday`, `every other Tuesday`, `every 2 weeks on Tuesday` | one Tuesday in two (all three are the same rule) |
+| `every month on the 15th`, `on the 1st and 15th`, `on the last day`, `on the 15th and last day`, `on the 2nd-to-last day` | particular dates in the month |
+| `every month on the 2nd Tuesday`, `on the last Friday`, `on the 1st and 3rd Monday`, `on the 1st Monday and 3rd Friday` | particular weekdays of the month |
+| `every month on the last weekday`, `on the 1st weekday`, `on the last weekend day` | the last (first…) working day, Monday to Friday, or weekend day of the month |
+| `every 3 months on the 1st Monday` | the same, every few months |
+| `every year on March 3`, `every year on the 1st of March and September` | yearly dates |
+| `every year on the 4th Thursday of November`, `on the last weekday of December`, `on the last Friday of the year` | a weekday's place in a month or the year |
 | `… until 2027-06-01` | stop after that date |
 | `… when done` | count from the day you complete it, not from the due date (**Repeat from: When it's done** in the card editor and the habit dialogs) |
 | `FREQ=MONTHLY;BYDAY=-1FR` | any raw `RRULE`, e.g. one written by another app |
+
+**"Every second Tuesday" or "the second Tuesday".** With a number straight after *every*, it's an interval: `every second Tuesday` and `every 2nd Tuesday` mean every 2 weeks, and `every third Tuesday` every 3 weeks. For a place in the month, say the month: `every month on the 2nd Tuesday`, or `every 2nd Tuesday of the month`. First and last can only be places, so `every last Friday` and `every 1st and 3rd Monday` work without it. The preview shows each rule the way Tickmark read it (`every 2 weeks on Tuesday`), and so does the line under **Repeats** in the card editor and the habit dialogs. Their **Repeats** menu also offers the date's own place in the month, the last weekday and the last day, without typing.
+
+A 5th Friday only comes in months that have one; the others are passed over. Rules from other apps work the same way, also the ones with no words for them, such as `FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR` (Friday the 13th) or every day in January: they show as the raw rule and move on to the right date.
 
 Each task picks for itself whether it repeats from its due date (the default) or from when it's done, so both kinds can live side by side: a plant watered every 3 days after the last time (`every 3 days when done`) next to bins every 2 days by the calendar (`every 2 days`).
 
@@ -621,7 +630,7 @@ Task fields, when adding or changing an item:
 | `state` | `todo`, `doing`, `done`, `cancelled` | `[ ]` `[/]` `[x]` `[-]`; done adds `✅` and today's date |
 | `due` | `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` | `📅 2026-12-01` |
 | `priority` | `highest`, `high`, `medium`, `low`, `lowest` | `🔺` `⏫` `🔼` `🔽` `⏬` |
-| `recur` | a rule in words (`every day`, `every 2 weeks on monday, friday`, `every month on the last day`, `every month on the second tuesday`, `every year on march 3`, `every weekday`, with `when done` or `until YYYY-MM-DD` at the end) or an RRULE (`FREQ=WEEKLY;BYDAY=MO`) | `🔁 every week on Monday` |
+| `recur` | a rule in words (`every day`, `every 2 weeks on monday, friday`, `every month on the last day`, `every second tuesday` (every 2 weeks), `every month on the second tuesday`, `every month on the last weekday`, `every year on march 3`, `every weekday`, with `when done` or `until YYYY-MM-DD` at the end) or an RRULE (`FREQ=WEEKLY;BYDAY=MO`) | `🔁 every week on Monday` |
 | `notes` | text, several lines allowed | indented lines under the item (they sync as the task's description) |
 
 On `PUT`, each field you send changes only its own part of the line (the rest stays as written), and `null` or `""` removes it (`"notes": ""` removes the notes). A rule that isn't understood answers 400 with examples. Setting `state` to `done` on a repeating item moves it on to its next date and keeps it open, as clicking it does; `GET` shows the rule both in words (`recur`) and as an RRULE (`rrule`).
@@ -656,7 +665,7 @@ Where everything is in the repository, with a diagram: [docs/REPO_MAP.md](docs/R
 
 ## Known limits
 
-- Recurring rules using `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY` or hourly parts sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
+- Recurring rules using `BYWEEKNO` (week numbers) or `BYYEARDAY` (day 100 of the year) sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Rules that repeat within a day (hourly) stay in the task app and aren't shown. Every other rule, `BYSETPOS` ("the last weekday") included, moves on as it should. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
 - CalDAV auth is Basic or Digest (MD5/SHA-256, `qop=auth`), whichever the server asks for. Basic is sent up front only over HTTPS or to localhost. No OAuth; for iCloud or Fastmail, use an app password.
 - Notes aren't shared between users.
 - Renaming updates `[[wikilinks]]`, not relative markdown links like `[text](Other.md)`.

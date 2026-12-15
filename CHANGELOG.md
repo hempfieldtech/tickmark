@@ -6,6 +6,13 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Repeating tasks
+
+- **Places in the month and year**, in words: `every month on the 1st and 3rd Monday`, `on the last weekday`, `on the 15th and last day`, `every year on the 4th Thursday of November`, `on the last Friday of the year`, and said the other way round (`every last Friday`, `every 2nd Tuesday of the month`). `every second Tuesday` and `every other Tuesday` are every 2 weeks; the README's Recurring tasks section says which wording means which. The Repeats menus offer the picked date's place in the month, the last weekday and the last day.
+- **Rules with `BYSETPOS` no longer stop after one completion** ("the last weekday of the month" from tasks.org and other apps). Only week numbers, days of the year and hourly rules still can't be worked out.
+- **Right dates for combined rules**: Friday the 13th, every day in January, monthly rules limited to some months, and 2-week rules in calendars whose week starts on Sunday used to ignore part of the rule.
+- Habits uses the same dates as the task itself (one calculation now), and a rule written by another app is never reworded into a slightly different one.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

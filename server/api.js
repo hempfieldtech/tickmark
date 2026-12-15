@@ -95,7 +95,7 @@ const priorityToken = (v) => {
 const recurToken = (v) => {
   if (String(v).length > 300) throw bad('That repeat rule is too long');
   const rule = parseRecurrence(String(v).replace(/^🔁\s*/u, ''));
-  if (!rule) throw bad('recur is a rule like "every day", "every 2 weeks on monday, friday", "every month on the last day", "every year on march 3", "every week when done" (also "until YYYY-MM-DD"), or an RRULE such as FREQ=WEEKLY;BYDAY=MO');
+  if (!rule) throw bad('recur is a rule like "every day", "every 2 weeks on monday, friday", "every second tuesday" (every 2 weeks), "every month on the 1st and 3rd monday", "every month on the last weekday", "every year on march 3", "every week when done" (also "until YYYY-MM-DD"), or an RRULE such as FREQ=WEEKLY;BYDAY=MO');
   return '🔁 ' + describeRecurrence(rule);
 };
 const notesText = (v) => {
