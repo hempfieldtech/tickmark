@@ -5,7 +5,7 @@
 // To go back to waiting for the server, set FROM_LAST to false: nothing else depends on it.
 export const FROM_LAST = true;
 const MAX = 1_500_000; // characters; a bigger list isn't kept (localStorage is ~5 MB per site)
-const KEYS = ['calendar', 'habits'];
+const KEYS = ['calendar', 'habits', 'taskLists'];
 const keyOf = (k) => 'viewCache:' + k;
 
 /** get/set/clear the copies, through app.js's per-person `store`. */

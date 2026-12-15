@@ -40,6 +40,7 @@ marked.use({
       return `<a href="${esc(href)}"${t ? ` title="${esc(t)}"` : ''}${ext ? ' target="_blank" rel="noopener noreferrer"' : ''}>${text}</a>`;
     },
     code({ text, lang }) {
+      if (/^tasks$/i.test((lang || '').trim())) return ''; // a task list reads the owner's other notes: left out, like an embed of one
       const h = highlight(text.replace(/\n$/, ''), lang);
       return `<div class="codeblock" data-family="${esc(h.family)}"${h.label ? ` data-lang="${esc(h.label)}"` : ''}><pre><code>${h.html}</code></pre></div>\n`;
     },

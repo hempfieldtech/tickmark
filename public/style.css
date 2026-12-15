@@ -787,6 +787,24 @@ details.card[open] summary { margin-bottom: 4px; }
 .md .embed-title:hover { color: var(--accent); }
 /* An embed starts from the default text style, not whatever the embedding note set on the paragraph around it. */
 .md .embed-body { display: block; color: var(--text); font-family: var(--sans); font-style: normal; font-weight: 400; text-align: start; text-transform: none; letter-spacing: normal; }
+/* ---- task lists: a ```tasks block (task-lists.js) */
+.md .task-list { margin: .8em 0 1em; padding: 6px 12px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 55%, transparent); }
+.md .tl-group { margin: 10px 0 2px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); overflow-wrap: anywhere; }
+.md .tl-group:first-child { margin-top: 2px; }
+.md .tl-group b { font-weight: 400; }
+.md .tl-row { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
+.md .tl-row + .tl-row { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.md .tl-cb { flex: none; width: 16px; height: 16px; margin: .28em 0 0; accent-color: var(--accent); cursor: pointer; }
+.md .tl-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.md .tl-text img { max-height: 3em; width: auto; vertical-align: middle; }
+.md .tl-row[data-state="done"] .tl-text, .md .tl-row[data-state="cancelled"] .tl-text { color: var(--muted); text-decoration: line-through; }
+.md .tl-note { font-size: .85em; color: var(--muted); text-decoration: none; }
+.md .tl-note:hover, .md .tl-note:focus-visible { color: var(--accent); text-decoration: underline; }
+.md .tl-foot { margin: 4px 0 2px; font-size: 12px; color: var(--muted); }
+.md .tl-error { font-size: .92em; }
+.md .tl-error b { color: var(--danger); }
+.md .tl-error p { margin: 6px 0 2px; color: var(--muted); }
+@media (pointer: coarse) { .md .tl-row { padding: 7px 0; } .md .tl-cb { width: 20px; height: 20px; margin-top: .12em; } }
 .md .embed.missing .embed-body { color: var(--muted); font-style: italic; padding-bottom: 6px; }
 .task-cb:disabled { cursor: default; opacity: .6; }
 .md .embed .fold { left: -1.3em; }

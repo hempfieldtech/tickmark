@@ -36,6 +36,7 @@ import { initPalette } from './palette.js';
 import { initWritingEditor } from './writing-editor.js';
 import { initFileTree } from './file-tree.js';
 import { splitItemNotes } from './shared/item-notes.js';
+import { initTaskLists } from './task-lists.js';
 
 // ---------------------------------------------------------------- the right page for this code
 // The server stamps each module with the build it belongs to. If this app.js finds itself on a page
@@ -352,7 +353,9 @@ marked.use({
     // Fenced code: highlighted for its language, with the language's name on the block.
     code({ text, lang }) {
       const h = highlight(text.replace(/\n$/, ''), lang);
-      return `<div class="codeblock" data-family="${esc(h.family)}"${h.label ? ` data-lang="${esc(h.label)}"` : ''}><pre><code>${h.html}</code></pre></div>\n`;
+      // ```tasks: the note preview turns it into a list of tasks (task-lists.js); elsewhere it's code.
+      const list = /^tasks$/i.test((lang || '').trim()) ? ` data-task-list="${esc(text)}"` : '';
+      return `<div class="codeblock"${list} data-family="${esc(h.family)}"${h.label ? ` data-lang="${esc(h.label)}"` : ''}><pre><code>${h.html}</code></pre></div>\n`;
     },
     image({ href, title, text }) {
       if (!safeUrl(href)) return esc(text);
@@ -620,6 +623,7 @@ function renderPreview(opts) {
   el.preview.querySelectorAll('a.wikilink').forEach((a) => a.classList.toggle('missing', !a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)));
   applyFolds(true);
   applyTaskFilter();
+  taskLists.fill(el.preview);
   fillEmbeds(el.preview, [S.path]);
   if (cut < 0) previewMs = performance.now() - t0;
 }
@@ -830,6 +834,7 @@ async function fillEmbeds(root, chain) {
       });
       body.dataset.foldKey = `fold:${S.path}>${box.dataset.target}`;
       applyFolds(true, body);
+      taskLists.fill(body);
       body.querySelectorAll('a.wikilink').forEach((a) => { if (!a.dataset.target.startsWith('#') && !resolveLink(a.dataset.target)) a.classList.add('missing'); });
       await fillEmbeds(body, [...chain, f.path]);
     } catch (e) { body.textContent = `Couldn't load it: ${e.message}`; }
@@ -3184,6 +3189,7 @@ async function catchUp() {
   }
   loadHabits();
   followCalendar();
+  taskLists.changed();
 }
 function connectEvents() {
   liveEvents?.close();
@@ -3191,6 +3197,7 @@ function connectEvents() {
   let dropped = false;
   es.addEventListener('file', (e) => {
     const d = JSON.parse(e.data);
+    taskLists.changed();
     // This tab's own save: the save's reply already brought what changed (and Habits and the Calendar
     // reload after their own saves).
     // A word goal added, changed or taken out (the open note's own follows as you type).
@@ -3207,7 +3214,7 @@ function connectEvents() {
   });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
   // Sent only when notes or folders are added, renamed, moved or removed (a changed note's date comes with its own notice).
-  es.addEventListener('tree', (e) => { if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
+  es.addEventListener('tree', (e) => { taskLists.changed(); if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
   // The server's copy of the events calendars changed (refreshed, or a setting): show the new one.
   es.addEventListener('events', () => { if (S.mode === 'calendar') loadEvents(true); });
   es.addEventListener('prefs', (e) => {
@@ -3348,7 +3355,7 @@ const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, se
   debounce, dirname, effectiveView, el, enc, esc, pickTemplate: (...a) => pickTemplate(...a), exportAs,
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
-  openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker,
+  openDeleted: (...a) => openDeleted(...a), openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, insertTaskList: () => taskLists.insertMenu(),
   openTrash: (...a) => openTrash(...a), pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved,
   sizeTitle, store, toast, toggleOutline: () => W?.toggleOutline(), treeBadge: (p) => W?.treeBadge(p) || '', updateSaveState, updateTrashCount: (...a) => updateTrashCount(...a) });
 // public/templates.js
@@ -3359,6 +3366,9 @@ const { applyTemplate, pickTemplate, isTemplate, isTemplateDir, linkVars, render
 const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S, api, applyEdit, atPointer, basename,
   changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview,
   showMenu, store, syncMarkTitle, tagOpts, toast, today, toggleTask });
+// public/task-lists.js
+const taskLists = initTaskLists({ $, S, api, applyEdit, basename, dueClass, editBoard, effectiveView, el, enc, esc, flushSave, fmtDue,
+  mdInline: (t) => cleanHtml(marked.parseInline(t), '.tl-text'), open, searchMenu, setTaskStateFiled, showMenu, store, syncMarkTitle, toast, today, toggleTask });
 // public/calendar.js
 const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
   atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
@@ -3379,7 +3389,7 @@ const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trash
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, extraCommands: () => W?.commands() || [], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,
