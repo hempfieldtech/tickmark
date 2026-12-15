@@ -86,6 +86,7 @@ flowchart LR
 | `server-settings.js` | Server-wide settings (single sign-on) |
 | `api.js`, `tokens.js` | The REST API (`/api/v1`) and personal API tokens |
 | `shares.js` | Public share links |
+| `folder-shares.js` | Folders shared between two users: who may do what, and passing live changes on |
 | `attachments.js` | Files pasted or dropped into notes |
 | `backup.js` | Backups as a zip |
 | `branding.js` | The app's name, logo and favicon |
@@ -108,6 +109,7 @@ flowchart LR
 | `editor-folds.js`, `vim.js`, `touch-drag.js` | Heading folds, Vim mode, drag with a finger |
 | `presence.js` | Live collaboration: who's where |
 | `properties.js`, `templates.js`, `note-history.js`, `attachments.js` | Note tools in the ⋯ menu |
+| `shared-folders.js` | "Shared with me" in the sidebar, and sharing a folder with someone |
 | `themes.js`, `branding.js`, `accounts.js`, `recovery.js`, `api-panel.js`, `public-links.js`, `about.js`, `help.js` | Settings pages and dialogs |
 | `view-cache.js` | Calendar and Habits open with what they showed last |
 

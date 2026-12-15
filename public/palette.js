@@ -72,7 +72,7 @@ export function initPalette(ctx) {
     const list = [
       { id: 'goto', label: 'Go to note…', hint: 'Ctrl+P', run: () => setTimeout(openSwitcher) },
       { id: 'new-note', label: 'New note', hint: 'Ctrl+N', run: () => newNote() },
-      { id: 'new-folder', label: 'New folder', run: () => newFolder(S.path ? dirname(S.path) : '') },
+      { id: 'new-folder', label: 'New folder', run: () => newFolder(S.path && !S.path.startsWith('.shared/') ? dirname(S.path) : '') },
       { id: 'search', label: 'Search in all notes', hint: 'Ctrl+Shift+F', run: () => { if (mobile.matches) el.app.classList.add('sidebar-open'); el.search.focus(); } },
       ...(note ? [
         { id: 'note-rename', label: 'Note: Rename', run: () => { el.title.focus(); el.title.select(); } },
@@ -94,7 +94,7 @@ export function initPalette(ctx) {
         { id: 'note-reveal', label: 'Note: Show in the sidebar', run: () => revealInTree(S.path) },
         { id: 'note-close', label: 'Note: Close', run: () => closeNote() },
         { id: 'note-trash', label: 'Note: Move to trash', danger: true, run: () => trashPath(S.path, false) },
-      ] : []),
+      ].filter((c) => !S.path.startsWith('.shared/') || (el.editor.readOnly ? /^note-(print|export|close)/ : /^note-(?!move|history|share|deleted|link|reveal)/).test(c.id)) : []),
       { id: 'view-source', label: 'View: Source', hint: 'Ctrl+E', run: view('edit') },
       ...(mobile.matches ? [] : [{ id: 'view-split', label: 'View: Split', hint: 'Ctrl+E', run: view('split') }]),
       { id: 'view-preview', label: 'View: Preview', hint: 'Ctrl+E', run: view('read') },

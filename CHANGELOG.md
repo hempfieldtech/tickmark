@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Shared folders
+- **Share a folder with someone else on the same server**, to read or to edit together (a folder's menu → Share with someone). A new add-on in Settings → Features, off until you switch it on, and both people need it on. The other person sees the folder under **Shared with me** in the sidebar and works in the owner's own files: there's one copy, changes and (with Live collaboration) cursors show live, its tasks sync with the owner's task list only, and what's deleted goes to the owner's trash. Stopping, or leaving, ends it at once. `/api/folder-shares`, `<data>/folder-shares.json`.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

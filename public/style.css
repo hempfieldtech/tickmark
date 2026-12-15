@@ -1682,3 +1682,12 @@ button.cal-daynote.has-note { box-shadow: inset 0 -2px 0 var(--accent); }
 @media (max-width: 560px) { .ws-cols { grid-template-columns: 1fr; } }
 .writing-dlg #writing-range { width: auto; flex: none; padding: 3px 6px; font-size: 13px; }
 #card-form.busy .btn.primary { opacity: .6; cursor: progress; }
+
+/* ---- folders shared between people (shared-folders.js) */
+#shared-tree { flex: none; max-height: 45%; overflow: auto; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.shared-head { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.t-people { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; color: var(--muted); }
+.t-from { font-size: 11px; color: var(--muted); flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+#dlg-folder-share .row select { flex: 1; min-width: 0; }
+#fs-list select { width: auto; flex: none; }
+.read-only-note #editor { caret-color: transparent; }

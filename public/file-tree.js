@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initFileTree(ctx) {
-  const { $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, pickTemplate, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
+  const { isShared, SF, showWhere, $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline, debounce, dirname, effectiveView, el, enc, esc, pickTemplate, exportAs, flushSave, isBoardNote, isTemplate, isTemplateDir, joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar, openDeleted, openHelp, openHistory, openKeys, openProps, openShare, openSortPicker, openTrash, pendingKey, pickAttachment, printNote, reloadIfClean, S, setBoardNote, showMenu, tabsActive, tabsMoved, sizeTitle, store, toast, toggleOutline, treeBadge, updateSaveState, updateTrashCount } = ctx;
 
 
   // ---------------------------------------------------------------- file tree
@@ -105,6 +105,7 @@ export function initFileTree(ctx) {
     renderSelBar();
     el.tree.innerHTML = html(buildTree()) || '<p class="note" style="padding:8px">No notes yet. Use the new note button on the Vault row to create one.</p>';
     placeHoverTools();
+    SF()?.markShared();
   }
 
   // A middle-click on a note opens it in a new tab (with tabs on).
@@ -181,6 +182,7 @@ export function initFileTree(ctx) {
       items.push({ label: 'Export as one HTML file', run: () => exportAs('html', folder) });
       items.push({ label: 'Export as one Word document', run: () => exportAs('docx', folder) });
     }
+    if (folder != null && S.me?.mode === 'multi' && S.config?.features?.folderShare) items.push({ label: 'Share with someone…', run: () => SF().openFolderShare(folder) });
     if (touchInput) items.push(isPinned(path, folder != null) ? { label: 'Unpin', run: () => togglePin(path, folder != null) } : { label: 'Pin to top', run: () => togglePin(path, folder != null) });
     items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
     items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
@@ -240,7 +242,7 @@ export function initFileTree(ctx) {
         history.replaceState(null, '', '#' + enc(S.path));
         el.title.value = basename(S.path);
         sizeTitle();
-        el.crumbs.textContent = dirname(S.path) ? dirname(S.path).replaceAll('/', ' / ') + ' /' : '';
+        showWhere();
       }
       tabsMoved(from, to);
       if (r.updated?.includes(S.path)) reloadIfClean();
@@ -354,7 +356,7 @@ export function initFileTree(ctx) {
       if (await confirmDlg(`“${basename(path)}” was made offline and never uploaded. Remove it from this device?`, { ok: 'Remove', danger: true })) forgetOffline(path);
       return;
     }
-    if (!(await confirmDlg(`Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
+    if (!(await confirmDlg(isShared(path) ? `Move “${basename(path)}” to ${SF().folderOf(path)?.owner}'s trash? It's their note: only they can put it back.` : `Move ${isFolder ? 'folder' : 'note'} “${isFolder ? path : basename(path)}” to the vault's .trash folder?`, { ok: 'Move to trash', danger: true }))) return;
     try {
       await api('DELETE', `/api/file?path=${enc(path)}`);
       if (S.path === path || S.path?.startsWith(path + '/')) {
@@ -363,11 +365,12 @@ export function initFileTree(ctx) {
         applyView(); updateSaveState();
       }
       await loadTree();
+      if (isShared(path)) { SF().loadShared(); return toast('Moved to the trash'); }
       toast(`Moved to the trash`, { label: 'Open Trash', run: openTrash });
     } catch (e) { toast(e.message); }
   }
 
-  async function newNote(folder = S.path ? dirname(S.path) : '', name) {
+  async function newNote(folder = S.path && !isShared(S.path) ? dirname(S.path) : '', name) {
     name = name ?? (await ask('New note', 'Untitled'));
     if (!name) return;
     let path = joinPath(folder, name.replace(/\.md$/i, '') + '.md');
@@ -427,7 +430,7 @@ export function initFileTree(ctx) {
   });
   hoverTools.addEventListener('dragstart', (e) => e.preventDefault());
   $('#btn-new').onclick = () => { setVaultOpen(true); newNote(); };
-  $('#btn-new-folder').onclick = () => { setVaultOpen(true); newFolder(S.path ? dirname(S.path) : ''); };
+  $('#btn-new-folder').onclick = () => { setVaultOpen(true); newFolder(S.path && !isShared(S.path) ? dirname(S.path) : ''); };
   // The "Vault" row: shows or hides the whole tree (remembered on this device); the last button closes every folder.
   function setVaultOpen(open) {
     el.treePane.classList.toggle('collapsed', !open);
@@ -472,7 +475,8 @@ export function initFileTree(ctx) {
   // sync status, themes and templates live in Settings.
   $('#btn-more').onclick = (e) => {
     if (S.mode !== 'note') return;
-    showMenu(e.currentTarget, [
+    const NOT_SHARED = ['Attachments…', 'Calendar…', 'Deleted tasks…', 'History…', 'Share…'], READ = ['Export as HTML', 'Export as Word', 'Print or save as PDF…', 'Outline'];
+    const items = [
       { label: 'Apply template…', run: () => setTimeout(() => pickTemplate($('#btn-more'))) },
       { label: 'Attach file…', run: () => pickAttachment() },
       { label: 'Attachments…', run: () => openAttachments() },
@@ -488,12 +492,14 @@ export function initFileTree(ctx) {
       isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },
       { label: 'Sort tasks…', run: () => setTimeout(openSortPicker) },
       { label: 'Move to trash', danger: true, run: () => trashPath(S.path, false) },
-    ]);
+    ];
+    // Someone else's note: only what works on it, and only reading when it's shared to read.
+    showMenu(e.currentTarget, !isShared(S.path) ? items : items.filter((x) => (SF().canEdit(S.path) ? !NOT_SHARED.includes(x.label) : READ.includes(x.label))));
   };
   $('#btn-help').onclick = (e) => showMenu(e.currentTarget, [
     { label: 'Help', run: () => openHelp() },
     { label: 'Keybindings', run: () => openKeys() },
   ]);
 
-  return { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath };
+  return { loadTree, moveToFolder, newFolder, newNote, renamePath, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath };
 }

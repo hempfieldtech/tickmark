@@ -34,6 +34,7 @@ import { apiEndpoint } from './api.js';
 import { AttachmentError } from './attachments.js';
 import { updateCheck } from './update-check.js';
 import { Shares, shareBlocker } from './shares.js';
+import { FolderShares, FolderSharing } from './folder-shares.js';
 import { lineDiff } from './history.js';
 import { DEMO, DemoSessions, demoBlocked } from './demo.js';
 import { sendZip, notesFiles, serverFiles, backupName } from './backup.js';
@@ -83,6 +84,17 @@ const limiter = new LoginLimiter();
 const pwLimiter = new LoginLimiter({ message: 'Too many wrong passwords. Try again in a few minutes.' });
 const basicLimiter = new LoginLimiter();
 const workspaces = new Map();
+// Folders shared between people here (server/folder-shares.js).
+const folderShares = new FolderSharing({
+  store: new FolderShares(DATA), people: users, active: () => MULTI,
+  workspaceFor: (name) => workspaceFor(name), openWorkspace: (name) => workspaces.get(name), openWorkspaces: () => [...workspaces.values()],
+  featuresOf(name) {
+    const ws = workspaces.get(name), u = !ws && users.get(name);
+    if (ws) return ws.config.get().features;
+    try { return JSON.parse(fs.readFileSync(path.join(users.paths(u, { dataRoot: DATA, vaultRoot: VAULT }).data, 'config.json'), 'utf8')).features; } catch { return null; }
+  },
+  renamed: (name, from, to) => shares.moved(name, from, to), trashed: (name, rel) => shares.removed(name, rel),
+});
 let single = null;
 
 // Sign-in state. Rebuilt by applyAuth() when SSO settings change or the first admin is created.
@@ -174,6 +186,7 @@ function workspaceFor(name) {
   ensureWritable(p.vault);
   ws = new Workspace({ name, dataDir: p.data, vaultDir: p.vault, cipher });
   workspaces.set(name, ws);
+  folderShares.attach(ws);
   return ws;
 }
 
@@ -393,7 +406,7 @@ function habitKeyOf(ws, body) {
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
   return key;
 }
-const OFF_NAMES = { habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { folderShare: 'Shared folders', habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -407,6 +420,7 @@ function featureNeeds() {
   if (blocker) out.publicLinks = blocker;
   // With sign-in, people's own devices and tabs share a note live; without it, only public links do.
   if (!MULTI && blocker) out.collab = 'Without sign-in, live collaboration only happens through public links, and they need a public URL with a domain name (TICKMARK_PUBLIC_URL).';
+  if (!MULTI) out.folderShare = DEMO ? 'Shared folders are off in the demo.' : 'Sharing a folder takes two people with their own sign-in (Settings → Users).';
   return out;
 }
 function closePublic(ws, token) { for (const c of ws.publicClients) if (c.token === token) c.res.end(); }
@@ -607,10 +621,18 @@ const routes = {
     const r = ws.writing(req.headers['x-tickmark-tab'], () => ws.vault.create(String(body.path), String(body.content ?? '')));
     return { path: r.path, hash: r.hash, mtime: fileMtime(ws, r.path) };
   },
-  'DELETE /api/file': ({ ws, user }, q) => { ws.vault.trash(q.get('path')); shares.removed(owner(user), ws.vault.rel(ws.vault.resolve(q.get('path')))); return { ok: true }; },
+  'DELETE /api/file': ({ ws, user }, q) => {
+    ws.vault.trash(q.get('path'));
+    const rel = ws.vault.rel(ws.vault.resolve(q.get('path')));
+    shares.removed(owner(user), rel);
+    if (MULTI) folderShares.removed(user.name, rel);
+    return { ok: true };
+  },
   'POST /api/rename': ({ ws, user }, q, body) => {
     const updated = ws.rename(String(body.from), String(body.to));
-    shares.moved(owner(user), ws.vault.rel(ws.vault.resolve(String(body.from))), ws.vault.rel(ws.vault.resolve(String(body.to))));
+    const from = ws.vault.rel(ws.vault.resolve(String(body.from))), to = ws.vault.rel(ws.vault.resolve(String(body.to)));
+    shares.moved(owner(user), from, to);
+    if (MULTI) folderShares.moved(user.name, from, to);
     return { ok: true, updated };
   },
   // ---- live collaboration: which note each open tab is on
@@ -760,6 +782,12 @@ const routes = {
     if (ok && ws) closePublic(ws, s.token);
     return { ok };
   },
+  // ---- folders shared with other people here (server/folder-shares.js; a shared note's own requests are
+  // answered by folderShares.handle before these routes are looked at)
+  'GET /api/folder-shares': ({ ws, user }) => { needSharing(ws); return folderShares.overview(user, ws); },
+  'POST /api/folder-shares': ({ ws, user }, q, body) => { needSharing(ws); return folderShares.share(user, ws, body); },
+  'PUT /api/folder-shares': ({ ws, user }, q, body) => { needSharing(ws); return folderShares.setEdit(user, body); },
+  'DELETE /api/folder-shares': ({ ws, user }, q) => { needSharing(ws); return folderShares.end(user, q.get('id')); },
   // ---- the vault's .trash folder
   'GET /api/trash': ({ ws }) => ws.vault.listTrash(),
   'POST /api/trash/restore': ({ ws, user }, q, body) => ({ path: ws.vault.restoreTrash(String(body.name || '')) }),
@@ -771,7 +799,11 @@ const routes = {
   'GET /api/writing/mentions': ({ ws }, q) => { needFeature(ws, 'writing'); return ws.index.mentions(q.get('path') || ''); },
   'GET /api/writing/stats': ({ ws }) => { needFeature(ws, 'writing'); return ws.index.writingStats(); },
   'GET /api/config': ({ ws }) => ({ ...ws.config.public(), featureNeeds: featureNeeds() }),
-  'PUT /api/config': ({ ws }, q, body) => ({ ...ws.updateConfig(body), featureNeeds: featureNeeds() }),
+  'PUT /api/config': ({ ws, user }, q, body) => {
+    const c = ws.updateConfig(body);
+    if (MULTI && body.features) folderShares.featuresChanged(user.name);
+    return { ...c, featureNeeds: featureNeeds() };
+  },
   'POST /api/caldav/discover': async ({ ws, user }, q, body) => {
     const saved = body.accountId ? ws.config.account(body.accountId) : null;
     const client = new CalDAV({
@@ -981,6 +1013,7 @@ const routes = {
     sessions.destroyUser(name);
     shares.removeOwner(name);
     tokens.removeOwner(name);
+    folderShares.userRemoved(name);
     closeWorkspace(name);
     // Kept, but moved aside, so a new user with this name starts empty.
     const moved = archiveUserFolders(name, { dataRoot: DATA, vaultRoot: VAULT, vault: old?.vault });
@@ -1019,6 +1052,7 @@ function publicShare(token, sub) {
   return out;
 }
 
+function needSharing(ws) { if (!folderShares.on(ws)) throw Object.assign(new Error('Shared folders is switched off (Settings → Features)'), { status: 404 }); }
 function admin(user) { if (!user?.admin) throw new AuthError('Only admins can do that', 403); }
 
 function ssoState(req) {
@@ -1130,7 +1164,7 @@ async function handleApi(req, res, url) {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw Object.assign(new Error('Send a JSON object'), { status: 400 });
     const ws = workspaceFor(user?.name);
     if (!featureOn(ws, 'api')) return json(res, 404, { error: 'The API is switched off (Settings → Features)' });
-    const onTrash = (p) => shares.removed(owner(user), ws.vault.rel(ws.vault.resolve(p)));
+    const onTrash = (p) => { const rel = ws.vault.rel(ws.vault.resolve(p)); shares.removed(owner(user), rel); if (MULTI) folderShares.removed(user.name, rel); };
     json(res, 200, await ep.run({ ws, user, who, onTrash }, url.searchParams, body));
   } catch (e) {
     const known = e instanceof CalDAVError || Number.isInteger(e.status);
@@ -1268,7 +1302,7 @@ const server = http.createServer(async (req, res) => {
       res.write(`event: presence\ndata: ${JSON.stringify(ws.presenceState())}\n\n`);
       const pid = url.searchParams.get('pid');
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-      req.on('close', () => { ws.clients.delete(res); clearInterval(ping); if (pid) ws.dropPresence(pid); });
+      req.on('close', () => { ws.clients.delete(res); clearInterval(ping); if (pid) { ws.dropPresence(pid); if (MULTI) folderShares.leaveNotes(user, pid); } });
       return;
     }
     // ---- Backups (Settings → Backup): streamed zips, so not through json(). Your own notes for
@@ -1289,6 +1323,14 @@ const server = http.createServer(async (req, res) => {
         return await sendZip(res, backupName('server'), serverFiles({ dataRoot: DATA, vaultRoot: VAULT, history: url.searchParams.get('history') === '1' }));
       } finally { backupsRunning.delete(who); }
     }
+    // A picture or file in a note someone shared: streamed, so not through json().
+    const sharedFile = MULTI && req.method === 'GET' && url.pathname.match(/^\/api\/folder-shares\/([\w-]{22})\/attachments\/([^/]+)$/);
+    if (sharedFile) {
+      let name;
+      try { name = decodeURIComponent(sharedFile[2]); } catch { return json(res, 400, { error: 'Bad name' }); }
+      needSharing(wsOf());
+      return folderShares.attachment(user, sharedFile[1], name, res, { download: url.searchParams.has('download') });
+    }
     const handler = routes[key];
     if (!handler) return json(res, 404, { error: 'Unknown endpoint' });
     if (!MULTI && /^\/api\/(users|account|admin)/.test(url.pathname)) {
@@ -1302,6 +1344,11 @@ const server = http.createServer(async (req, res) => {
       if (/^(PUT|POST) \/api\/(file|folder|trash\/restore|history\/restore|attachments)$/.test(key)) demo.checkSize(wsOf());
     }
     const ctx = { user, req, res, get ws() { return wsOf(); } };
+    if (MULTI) {
+      const r = folderShares.handle(key, { user, req, own: () => ctx.ws, deviceName }, url.searchParams, body);
+      if (r?.merge) { const all = await handler(ctx, url.searchParams, body); return json(res, 200, { ...all, files: { ...all.files, ...r.merge } }); }
+      if (r) return json(res, 200, r);
+    }
     json(res, 200, await handler(ctx, url.searchParams, body));
   } catch (e) {
     const known = e instanceof CalDAVError || Number.isInteger(e.status);
