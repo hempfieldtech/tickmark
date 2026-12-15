@@ -6,6 +6,9 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Task lists
+- **A `tasks` code block lists tasks from all your notes** in the preview, so a Today or This week page is just a note. Readable filter lines (overdue, due …, tag, folder, note, heading, text, priority, state, `not`, `or`), `sort by`, `group by` and `limit`, close to Obsidian's Tasks plugin; a line it can't read says so. Tasks tick in place by their own note's rules, with Undo, right-click for other states, and the note's name opens it at the task. Follows changes live. ⋯ → Insert task list… or the palette adds a ready-made one. Public links leave lists out. New: `GET /api/tasks/list`, `public/task-lists.js`, `public/shared/task-list-query.js`.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

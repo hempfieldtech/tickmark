@@ -79,6 +79,7 @@ export function initExport(ctx) {
       if (cb.checked || cb.dataset.state) cb.setAttribute('checked', '');
       if (cb.checked) cb.closest('li')?.classList.add('done-item');
     });
+    div.querySelectorAll('.codeblock[data-task-list]').forEach((e) => { const s = document.createElement('p'); s.className = 'embed-ref'; s.textContent = '(a list of tasks)'; e.replaceWith(s); });
     div.querySelectorAll('span.embed').forEach((e) => { const s = document.createElement('p'); s.className = 'embed-ref'; s.textContent = `(see ${e.dataset.target})`; e.replaceWith(s); });
     div.querySelectorAll('a.wikilink').forEach((a) => { const s = document.createElement('span'); s.textContent = a.textContent; a.replaceWith(s); });
     div.querySelectorAll('[data-i], [data-own]').forEach((n) => { n.removeAttribute('data-i'); n.removeAttribute('data-own'); });
@@ -96,7 +97,7 @@ export function initExport(ctx) {
       } else {
         const bytes = buildDocx(parts.map((p) => {
           const body = stripFrontmatter(p.text);
-          return { title: folder == null || hasOwnTitle(body) ? '' : p.title, tokens: lex(body) };
+          return { title: folder == null || hasOwnTitle(body) ? '' : p.title, tokens: lex(body).map((t) => (t.type === 'code' && /^tasks$/i.test((t.lang || '').trim()) ? lex('(a list of tasks)')[0] : t)) };
         }));
         download(name + '.docx', bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       }

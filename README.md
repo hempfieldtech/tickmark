@@ -320,6 +320,42 @@ An add-on (Settings → Features → **Writing tools**):
 
 **Attachments.** Paste a screenshot or any file into the editor, drop files onto it, or use the **⋯** menu → **Attach file…**: each is saved in the vault's hidden `.attachments` folder and linked where the cursor is, as `![name](/attachments/name.png)`. Images show in the preview, audio and video play in place, and other files (a PDF, say) become a 📎 link. Attachments are only served to you (signed in, or with your API token); a public link serves just the files that were pasted into the notes it shares and are still linked there (so someone who can edit a shared note can't link in your other files). **⋯ → Attachments…** lists the open note's files with thumbnails (and which other notes use each one), and copies, downloads, renames (links in notes follow) or deletes them. Settings → **Attachments** lists the orphaned ones, files no note links to any more (left behind when a link was deleted or a note trashed), to tidy up one by one or all at once. Files can be up to 10 MB (`TICKMARK_ATTACHMENT_MAX_MB`).
 
+**Task lists.** A `tasks` code block in any note shows tasks from all your notes, right there in the preview, so a *Today* or *This week* page is just a note:
+
+````markdown
+```tasks
+overdue or due this week
+not folder Archive
+group by due
+```
+````
+
+⋯ → **Insert task list…** (or the command palette) adds a ready-made one: Today, This week, or all open tasks. Tick a task in the list, or right-click (hold, on a phone) its box for another state: it changes in its own note by the same rules as clicking it there (filed under Complete, a repeating one moves to its next date, open sub-items first, synced), and a notice offers Undo. The note's name opens it at that task. The list follows changes from anywhere: another note, a sync, another device, a new day.
+
+One filter per line, and a task has to match every line. Without any lines it's every open task, soonest first. Upper or lower case doesn't matter.
+
+| Line | Shows tasks that are |
+| --- | --- |
+| `overdue` | open with a due date before today |
+| `due today` | due then; also `tomorrow`, `yesterday`, `this week`, `next week`, `last week`, `this month`, `next month`, `last month`, `in 3 days`, `in 2 weeks`, `3 days ago`, `in the next 10 days`, `2026-12-31` |
+| `due before next week`, `due after 2026-12-31` | due before or after it; `due on or before …`, `due on or after …`, `due today or earlier`, `due tomorrow or later` include it |
+| `no due date`, `has due date` | without or with a date |
+| `tag #work`, `no tag #work`, `no tags` | tagged (`#work/client` counts as `#work`), or not |
+| `folder Projects`, `note Inbox`, `path Projects/La`, `heading Next` | in that folder (and its subfolders), in a note whose name contains it, whose path does, or under such a heading |
+| `text milk` | with that text in their name |
+| `priority high` | `high`, `medium`, `low` or `none`; `priority above none`, `priority below medium`. No priority counts as between medium and low |
+| `repeating` | repeating |
+| `to do`, `in progress`, `done`, `cancelled`, `any state` | in that state; without such a line a list shows open tasks (to do and in progress), as `not done` does |
+| `done this week` | ticked off then (the same days and words as for `due`) |
+| `not …` | anything but that: `not tag #waiting`, `not in progress` |
+| `… or …` | either: `overdue or tag #urgent`. Use `OR` in capitals after a `text` filter, as *or* can be part of the text |
+| `sort by priority, due` | in that order: `due`, `priority`, `state`, `note` or `text`, each with `reverse` if you like |
+| `group by due` | under a small heading each: `due`, `note`, `folder`, `heading`, `priority`, `state` or `tag` |
+| `limit 20` | at most that many (100 without it, 500 at most) |
+| `# a comment` | nothing: the line is ignored |
+
+Much of it reads like Obsidian's Tasks plugin, so simple blocks from there work as they are. A line Tickmark can't read shows a message in the block instead of a list that leaves something out. The week starts on the day your browser's language says. Tasks in `Templates/` are never listed. Offline, a list shows what it did last time. Public links leave task lists out, since they show your other notes, and exports say *(a list of tasks)*; printing prints the list.
+
 **Kanban boards.** `![[Projects/Launch|kanban]]` (or `![[Launch#This week|kanban]]` for one heading's section) shows that note's checklist as a board with **To do**, **In progress**, **Done** and **Cancelled** columns. Drag a card to another column to change its state, by the same rules as clicking it: an item with unfinished sub-items can't be done (a notice says so), cancelling it cancels them too, and finished items are filed under Complete / Cancelled in the note. Drop a card on another card in To do or In progress to put it there in the note. Each card shows its due date (red when overdue), priority, 🔁 and how many of its sub-items are done; the sub-items are listed on it and can be ticked there. Click a card (or press Enter on it) to edit its name, description (the lines under it, which your task app shows as the task's description), due date and time, how it repeats (a few common rules, or **Custom…** in words like `every 2 weeks on monday, friday`, plus **Repeat from**: the due date or when it's done) and its state (by the rules of a click: sub-items first, finished items filed under Complete) in a dialog. If the note changes while the dialog is open (a sync, another device, even that same line), **Save** finds the item again (by its id, else its text) and puts in only what you changed, keeping their changes to the rest; if the item is gone meanwhile, it says so and keeps the dialog open; nothing changes until **Save** (Esc, Cancel or a click outside the dialog asks whether to save, discard or keep editing when something changed), and **Open in note** goes to its line. Its ⋯ button (or a right-click) moves it without dragging, which works on any phone, and **Remove** takes the item (with its sub-items) out of the note, with Undo; a synced one is deleted from the task list at the next sync and can be brought back from Deleted tasks. Cards linked to a CalDAV task show the 📅 mark. **+ Add** at the bottom of To do or In progress writes a new item into the note, after the board's last open item (it gets `#task` too when the item above it has it). Drag a column's edge to resize it (remembered per board on that device; double-click the edge, or **Reset widths**, to go back). **Archive finished** moves every done and cancelled card under an **Archive** heading at the end of its section (after Complete and Cancelled), so the board only shows what's current; a card's ⋯ menu archives one card, and **Show archived** adds an Archived column whose cards can be unarchived (or dragged onto it to archive them). Reopening an archived item moves it back up like any finished item.
 
 **Dragging on a phone.** Firefox for Android can't drag anything by touch on its own, so there Tickmark does it for cards, board columns, Calendar tasks and sidebar notes: hold the item for a moment, then move it. Dragging to the edge of a board scrolls it.

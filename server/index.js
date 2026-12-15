@@ -38,6 +38,8 @@ import { lineDiff } from './history.js';
 import { DEMO, DemoSessions, demoBlocked } from './demo.js';
 import { sendZip, notesFiles, serverFiles, backupName } from './backup.js';
 import { addDays } from '../public/shared/habits.js';
+import { parseTaskList, runTaskList } from '../public/shared/task-list-query.js';
+import { normTag } from '../public/shared/tasks.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.TICKMARK_DATA || path.join(ROOT, 'data'));
@@ -677,6 +679,14 @@ const routes = {
     return updateStatus();
   },
   'GET /api/tasks/all': ({ ws }) => ws.index.allTasks(),
+  // A ```tasks block: the tasks its lines ask for (public/shared/task-list-query.js). `today` and `week`
+  // (the week's first day, 0 = Sunday) are the browser's.
+  'GET /api/tasks/list': ({ ws }, q) => {
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(q.get('today') || '') ? q.get('today') : ws.index.today();
+    const query = parseTaskList(q.get('q') || '');
+    if (query.errors.length) throw Object.assign(new Error(query.errors[0].message), { status: 400 });
+    return runTaskList(query, ws.index.listTasks(), { today, weekStart: /^[0-6]$/.test(q.get('week') || '') ? +q.get('week') : 1, syncTags: new Set(ws.index.tagOpts.itemTags.map(normTag)) });
+  },
   // The sidebar's overdue number; `today` is the browser's own date (it may be in another time zone).
   'GET /api/tasks/overdue': ({ ws }, q) => {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(q.get('today') || '') ? q.get('today') : ws.index.today();

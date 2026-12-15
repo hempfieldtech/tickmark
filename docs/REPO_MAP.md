@@ -104,6 +104,7 @@ flowchart LR
 | `share.html`, `share.js` | Public link pages |
 | `vendor/marked.esm.js` | The Markdown renderer (the only third-party code, vendored) |
 | `calendar.js`, `habits.js`, `boards.js` | Calendar, Habits and Kanban boards |
+| `task-lists.js` | Task lists: a `tasks` code block shows tasks from every note in the preview |
 | `file-tree.js`, `palette.js` | The sidebar's file tree; quick switcher and command palette |
 | `editor-folds.js`, `vim.js`, `touch-drag.js` | Heading folds, Vim mode, drag with a finger |
 | `presence.js` | Live collaboration: who's where |
@@ -123,6 +124,7 @@ Plain modules imported by both the server and the browser, so both read notes th
 | `recur.js` | Repeat rules in plain English ⇄ iCalendar, next dates |
 | `habits.js` | Habit streaks and completions |
 | `kanban.js` | Board columns and cards |
+| `task-list-query.js` | Task lists: reads the block's lines; picks, sorts and groups the tasks |
 | `item-notes.js` | A task's description lines in the preview |
 | `html.js`, `url.js` | Making HTML, CSS and links from notes safe to show |
 | `frontmatter.js` | Frontmatter as editable properties |

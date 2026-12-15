@@ -261,6 +261,17 @@ export class Index {
       }));
   }
 
+  /** Every checklist item in the vault (not templates) with all its parts, for task lists (a ```tasks block). */
+  listTasks() {
+    const state = { ' ': 'todo', '/': 'doing', x: 'done', X: 'done', '-': 'cancelled' };
+    return this.db.prepare("SELECT path, line, section, synced, raw FROM tasks WHERE path NOT LIKE 'Templates/%'").all().flatMap((r) => {
+      const [t] = parseTasks(r.raw || '', this.tagOpts);
+      if (!t?.title.trim()) return []; // an empty checkbox
+      return [{ path: r.path, line: r.line, raw: r.raw, blockId: t.blockId, title: t.title, due: t.due, doneDate: t.doneDate, priority: t.priority, recur: t.recur,
+        tags: t.tags, section: r.section, linked: !!(r.synced && t.blockId), state: state[/\[(.)\]/.exec(r.raw)?.[1]] || 'todo' }];
+    });
+  }
+
   /** How many open (to do or in progress) dated items are due before `today`: the Calendar link's
    *  number, without sending every task. Same rule as the Calendar's own overdue marking. */
   overdueCount(today) {
