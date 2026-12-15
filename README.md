@@ -729,5 +729,5 @@ Where everything is in the repository, with a diagram: [docs/REPO_MAP.md](docs/R
 
 - Recurring rules using `BYWEEKNO` (week numbers) or `BYYEARDAY` (day 100 of the year) sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Rules that repeat within a day (hourly) stay in the task app and aren't shown. Every other rule, `BYSETPOS` ("the last weekday") included, moves on as it should. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
 - CalDAV auth is Basic or Digest (MD5/SHA-256, `qop=auth`), whichever the server asks for. Basic is sent up front only over HTTPS or to localhost. No OAuth; for iCloud or Fastmail, use an app password.
-- Notes aren't shared between users.
+- Notes are shared between users a folder at a time, and aren't in the other person's search, Calendar or Habits (see [Shared folders](#shared-folders)).
 - Renaming updates `[[wikilinks]]`, not relative markdown links like `[text](Other.md)`.
