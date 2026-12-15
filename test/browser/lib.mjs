@@ -85,7 +85,7 @@ export async function startBrowser() {
   if (!bin) throw new Error('No Chromium-family browser found: set TICKMARK_BROWSER');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tickmark-browser-profile-'));
   const port = await freePort();
-  const proc = spawn(bin, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore', detached: true });
+  const proc = spawn(bin, ['--headless=new', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore', detached: true });
   const cdp = `http://127.0.0.1:${port}`;
   await waitFor(async () => (await fetch(cdp + '/json/version')).ok);
   return {

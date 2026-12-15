@@ -3251,7 +3251,6 @@ async function catchUp() {
   }
   loadHabits();
   followCalendar();
-<<<<<<< HEAD
   taskLists.changed();
   SF?.scheduleShared();
 }

@@ -413,6 +413,12 @@ const featureOn = (ws, f) => ws.config.get().features?.[f] !== false;
 // Habits: only a habit that exists now can be marked, skipped or hidden, and only for days in reach,
 // so a request can't fill the log with made-up keys or dates (a demo visitor's sandbox included).
 const HABIT_DAYS_BACK = 731;
+/** A note's path for its history; a note in a folder shared with you keeps its history with its owner. */
+function historyPath(p) {
+  const rel = String(p || '');
+  if (/^\/*\.shared(\/|$)/i.test(rel)) throw Object.assign(new Error("A shared note's history is its owner's"), { status: 404 });
+  return rel;
+}
 function habitKeyOf(ws, body) {
   const key = String(body.key || '');
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
@@ -669,18 +675,18 @@ const routes = {
   },
   // ---- version history of a note (git, in the data folder)
   'GET /api/history': async ({ ws }, q) => {
-    const versions = await ws.history.versions(String(q.get('path') || ''));
+    const versions = await ws.history.versions(historyPath(q.get('path')));
     return versions ? { available: true, versions } : { available: false, versions: [] };
   },
   'GET /api/history/version': async ({ ws }, q) => {
-    const rel = String(q.get('path') || '');
+    const rel = historyPath(q.get('path'));
     const old = await ws.history.contentAt(rel, String(q.get('hash') || ''));
     let now = '';
     try { now = ws.vault.read(rel).content; } catch {}
     return { content: old, diff: lineDiff(old, now) };
   },
   'POST /api/history/restore': async ({ ws }, q, body) => {
-    const rel = String(body.path || '');
+    const rel = historyPath(body.path);
     const old = await ws.history.contentAt(rel, String(body.hash || ''));
     const r = ws.vault.save(rel, old);
     await ws.history.commit();

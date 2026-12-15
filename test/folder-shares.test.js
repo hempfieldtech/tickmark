@@ -189,13 +189,13 @@ test('every other endpoint refuses a shared path, or knows nothing about it', as
     ['POST', '/api/history/restore', { path: p, hash: 'abcdef1' }], ['GET', `/api/history/version?path=${E(p)}&hash=abcdef1`],
     ['GET', `/api/v1/note?path=${E(p)}`], ['PUT', `/api/v1/note?path=${E(p)}`, { content: 'x' }], ['POST', `/api/v1/note/append?path=${E(p)}`, { text: 'x' }], ['DELETE', `/api/v1/note?path=${E(p)}`],
     ['POST', `/api/v1/tasks?path=${E(p)}`, { text: 'x' }], ['PUT', `/api/v1/task?path=${E(p)}`, { line: 0, state: 'done' }], ['DELETE', `/api/v1/task?path=${E(p)}&line=0`], ['GET', `/api/v1/tasks?path=${E(p)}`],
-  ]) { const r = await sam.call(m, u, b); assert.ok(r.status >= 400 && r.status < 500 || (u.includes('/history/') && r.status >= 400), `${m} ${u} → ${r.status} ${JSON.stringify(r.data).slice(0, 80)}`); }
+  ]) { const r = await sam.call(m, u, b); assert.ok(r.status >= 400 && r.status < 500, `${m} ${u} → ${r.status} ${JSON.stringify(r.data).slice(0, 80)}`); }
   for (const u of [`/api/backlinks?path=${E(p)}`, '/api/search?q=zebra', '/api/tasks/all', '/api/trash', '/api/deleted', '/api/v1/tasks', '/api/v1/notes', '/api/v1/search?q=zebra', '/api/attachments', `/api/writing/mentions?path=${E(p)}`]) {
     assert.deepEqual((await sam.call('GET', u)).data, [], u);
   }
   assert.deepEqual((await sam.call('GET', '/api/habits')).data.habits, []);
   assert.equal((await sam.call('GET', '/api/tasks/overdue')).data.overdue, 0);
-  assert.deepEqual((await sam.call('GET', `/api/history?path=${E(p)}`)).data.versions, []);
+  assert.equal((await sam.call('GET', `/api/history?path=${E(p)}`)).status, 404);
   const zip = Buffer.from(await (await sam.raw('/api/backup/notes')).arrayBuffer()).toString('latin1');
   assert.ok(!zip.includes('Plan.md'), "not in sam's backup");
   // A token never reaches a shared note either, not even for reading.
