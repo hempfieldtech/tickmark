@@ -939,6 +939,24 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-meeting" class="dlg small" aria-labelledby="meeting-h">
+    <form id="meeting-form" class="card-form">
+      <h3 id="meeting-h">Meeting notes</h3>
+      <p class="note">An event's note is named by its day and title. Pick where these notes go and what a new one starts with.</p>
+      <label>Folder <select id="meeting-folder-pick"></select></label>
+      <label id="meeting-newfolder-row">New folder's name <input id="meeting-folder" autocomplete="off" spellcheck="false" placeholder="Meetings"></label>
+      <p class="note" id="meeting-eg"></p>
+      <label>Template <select id="meeting-template"></select></label>
+      <p class="note">In a template, <code>{{event}}</code>, <code>{{date}}</code>, <code>{{start}}</code>, <code>{{end}}</code>, <code>{{location}}</code>, <code>{{calendar}}</code> and <code>{{description}}</code> become the event's own.</p>
+      <p class="note err" id="meeting-msg"></p>
+      <div class="dlg-actions">
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button class="btn primary" id="meeting-ok">Save and make the note</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-writing" class="dlg writing-dlg" aria-labelledby="writing-h">
     <header class="set-head">
       <h3 id="writing-h">Writing</h3>

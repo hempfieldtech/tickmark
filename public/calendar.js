@@ -12,11 +12,11 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { viewCache, sameData } from './view-cache.js';
 
 export function initCalendar(ctx) {
-  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState, dailyOn, hasDaily, openDaily } = ctx;
+  const { $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at, atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate, kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync, searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState, dailyOn, hasDaily, openDaily, meetings } = ctx;
 
   const calView = $('#cal-view');
   const last = viewCache(store);
-  const cal = { tasks: [], events: [], evErrors: [], evCalendars: [], evRange: '', month: null, sel: null, drag: null, note: null, account: '' };
+  const cal = { tasks: [], events: [], evErrors: [], evCalendars: [], evRange: '', eventNotes: new Map(), month: null, sel: null, drag: null, note: null, account: '' };
   const ymd = (d) => localDate(d);
   const OPEN_STATES = new Set(['todo', 'doing']);
   function calWeekStart() {
@@ -35,7 +35,8 @@ export function initCalendar(ctx) {
   async function loadCalendar({ events = true, ifChanged = false } = {}) {
     let tasks;
     try { tasks = await api('GET', '/api/tasks/all'); } catch (e) { if (!cal.drawnTasks) $('#cal-grid').innerHTML = `<p class="note err">${esc(e.message)}</p>`; else toast(e.message); return; }
-    const same = ifChanged && sameData(tasks, cal.drawnTasks);
+    const notesChanged = await meetings.load();
+    const same = ifChanged && !notesChanged && sameData(tasks, cal.drawnTasks);
     cal.tasks = tasks;
     if (!same && S.mode === 'calendar') renderCalendar();
     saveLast();
@@ -149,13 +150,16 @@ export function initCalendar(ctx) {
     const c = (S.config?.accounts || []).find((a) => a.id === e.account)?.eventsColor || '';
     return /^#[0-9a-f]{6}$/i.test(c) ? ` style="--ev: ${c}"` : '';
   }
+  /** What an event's note needs to know: its note's path (if it has one), its first day here, its calendar's name. */
+  const evNote = (e, anchor) => { const a = (S.config?.accounts || []).find((x) => x.id === e.account); return { path: cal.eventNotes.get(e), day: evDay(e.start), calendar: a?.eventsName || a?.name || '', anchor }; };
+  const NOTE_ICON = '<span class="ev-note" aria-label="Has a note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6"/></svg></span>';
   function evChip(e, day) {
     const time = !e.allDay && evDay(e.start) === day ? evTime(e.start) : '';
     const acct = (S.config?.accounts || []).find((a) => a.id === e.account);
     const color = evColor(e);
     return `<button type="button" class="cal-event${e.allDay ? ' allday' : ''}${e.cancelled ? ' cancelled' : ''}" draggable="${!e.recurring}" data-ev="${esc(evKey(e))}"${color}` +
       ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}${e.description ? '\n\n' + e.description : ''}`)}">` +
-      `<span class="ev-dot"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(e.title || '(no title)')}</span>${e.recurring ? '<span class="ev-rep" aria-label="Repeats">🔁</span>' : ''}</button>`;
+      `<span class="ev-dot"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(e.title || '(no title)')}</span>${e.recurring ? '<span class="ev-rep" aria-label="Repeats">🔁</span>' : ''}${cal.eventNotes.has(e) ? NOTE_ICON : ''}</button>`;
   }
   function renderCalendar() {
     if (!cal.month) return;
@@ -165,6 +169,7 @@ export function initCalendar(ctx) {
     const push = (map, d, x) => { if (!map.has(d)) map.set(d, []); map.get(d).push(x); };
     for (const t of calShown()) push(byDay, t.due.slice(0, 10), t);
     for (const list of byDay.values()) list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.priority || 5.5) - (b.priority || 5.5));
+    cal.eventNotes = meetings.match(cal.events);
     for (const e of calEventsShown()) for (const d of eventDays(e)) push(evByDay, d, e);
     for (const list of evByDay.values()) list.sort((a, b) => (b.allDay - a.allDay) || (a.start < b.start ? -1 : 1));
     const ws = calWeekStart(), { start } = calRange();
@@ -270,6 +275,7 @@ export function initCalendar(ctx) {
     const day = evDay(e.start);
     const move = (d) => moveEvent(e, d);
     showMenu(anchor, [
+      ...meetings.menuItems(e, evNote(e, anchor)),
       ...(e.recurring ? [] : [...[['Move to today', dayPlus(0)], ['Move to tomorrow', dayPlus(1)]].filter(([, d]) => d !== day).map(([label, d]) => ({ label, run: () => move(d) })),
         { label: 'Move to…', run: async () => { const d = await askDate('Move to', day); if (d) move(d); } },
         { label: 'Rename…', run: async () => { const n = await ask('Event name', e.title); if (n) changeEventOn(e, { title: n }); } }]),
@@ -435,7 +441,14 @@ export function initCalendar(ctx) {
     const task = e.target.closest('.cal-task');
     if (task) { open(task.dataset.path, { line: Number(task.dataset.line) }); return; }
     const ev = e.target.closest('.cal-event');
-    if (ev) { const x = calEvent(ev); const day = ev.closest('[data-day]')?.dataset.day; if (x && day) { cal.sel = day; renderCalendar(); } return; }
+    if (ev) {
+      const x = calEvent(ev), day = ev.closest('[data-day]')?.dataset.day, r = ev.getBoundingClientRect(); // before the redraw takes the chip away
+      if (x && day) { cal.sel = day; renderCalendar(); }
+      // Meeting notes on: an event opens a small menu with its note, or to make one.
+      const anchor = { point: true, getBoundingClientRect: () => r }, items = x ? meetings.menuItems(x, evNote(x, anchor)) : [];
+      if (items.length) showMenu(anchor, items);
+      return;
+    }
     const cell = e.target.closest('[data-day]');
     if (cell && cell.closest('#cal-grid')) { cal.sel = cell.dataset.day; renderCalendar(); }
   });

@@ -14,6 +14,7 @@ import { SYNC_ICON } from './shared/kanban.js';
 import { textMirror, caretXY, lineCol, hue, cursorsHTML } from './shared/caret.js';
 import { initCalendar } from './calendar.js';
 import { initHabits, scopePickHTML } from './habits.js';
+import { initMeetingNotes } from './meeting-note.js';
 import { initWriting } from './writing-tools.js';
 import { initBoards } from './boards.js';
 import { initThemes } from './themes.js';
@@ -2868,6 +2869,7 @@ const setDlg = $('#dlg-settings');
 function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; } // off, or can't work here yet
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
+  ['meetingNotes', 'Meeting notes', 'Click an event in the Calendar to open its note, or make one. The note is named by the event\'s day and title, and stays its note when either is renamed or moved. Nothing is written to your calendar.'],
   ['habits', 'Habits', 'Your repeating tasks as habits: streaks, the days kept, and a grid of the last 15 weeks, in the sidebar.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
   ['writing', 'Writing tools', 'An outline of the open note (jump to and move sections), a word goal per note, writing stats, a daily note, and unlinked mentions under the backlinks.'],
@@ -2885,7 +2887,8 @@ const FEATURE_GROUPS = [
   { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
   { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes on the web.', items: ['themes', 'api', 'publicLinks'] },
 ];
-const FEATURE_OPTIONS = { habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
+// Meeting notes are an option of the Calendar: a switch under its own.
+const FEATURE_OPTIONS = { calendar: () => featureRow('meetingNotes'), meetingNotes: () => meetings.settingsHTML(), habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
 function featureRow(id) {
   const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
   const needs = S.config?.featureNeeds || {};
@@ -2933,6 +2936,7 @@ $('#features-list').addEventListener('change', async (e) => {
     S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
     store.set('config', S.config);
     applyFeatures();
+    if (f === 'meetingNotes') followCalendar(); // an open Calendar shows or drops the note marks
     if (FEATURE_OPTIONS[f]) { renderFeatures(); renderSubnav(); } // shows or hides their options
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
@@ -3360,11 +3364,14 @@ const { renderKanban, editBoard, kanbanInsert, removeTask } = initBoards({ $, S,
   changeTask, closeOnBackdrop, confirmDlg, editEmbedded, el, enc, esc, evSwatches, isTemplate, open, renderPreview,
   showMenu, store, syncMarkTitle, tagOpts, toast, today, toggleTask });
 // public/calendar.js
+// public/meeting-note.js (the Calendar asks it for an event's note)
+const meetings = initMeetingNotes({ $, S, api, closeOnBackdrop, confirmDlg, enc, esc, feat, loadTree, open, renderFeatures, searchMenu, store,
+  templateName, templates, toast });
 const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDlg, AT_ICON, AT_LABEL, S, api, applyView, ask, at,
   atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState,
-  dailyOn: () => feat('writing'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d) });
+  dailyOn: () => feat('writing'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d), meetings });
 // public/habits.js
 const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, leaveNote, editBoard, el, esc,
   flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,

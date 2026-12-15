@@ -13,6 +13,10 @@ tags it, which publishes `:latest` and the version tags.
 - **Right dates for combined rules**: Friday the 13th, every day in January, monthly rules limited to some months, and 2-week rules in calendars whose week starts on Sunday used to ignore part of the rule.
 - Habits uses the same dates as the task itself (one calculation now), and a rule written by another app is never reworded into a slightly different one.
 
+### Calendar
+
+- **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

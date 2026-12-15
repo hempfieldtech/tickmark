@@ -35,9 +35,9 @@ const DEFAULTS = {
 // Add-ons (Settings → Features): built-in features outside Tickmark's core (notes, CalDAV task sync,
 // sign-in) that each person can switch on or off. A new setup starts with Calendar and Kanban on and
 // the rest off (TICKMARK_FEATURES changes that); a setup saved before add-ons existed keeps all of
-// them on, so an upgrade takes nothing away. An add-on that came later (Habits, Writing tools) starts off for setups
+// them on, so an upgrade takes nothing away. An add-on that came later (Habits, Writing tools, Meeting notes) starts off for setups
 // that already had switches: nobody's app changes under them.
-export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits', 'writing'];
+export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits', 'writing', 'meetingNotes'];
 const BEFORE_ADDONS = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
 const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
 const DEFAULT_FEATURES = 'calendar,kanban';
@@ -81,13 +81,13 @@ function cleanPinned(v) {
 }
 /** The daily note's folder (relative, may be '' for the vault's root), template name ('' for none) and name
  *  pattern ('' for the date alone; see public/shared/template-vars.js). */
-function cleanDaily(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Daily note settings must be an object');
+function cleanDaily(v, what = 'Daily note') {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(`${what} settings must be an object`);
   const folder = String(v.folder ?? '').trim().replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
   const template = String(v.template ?? '').trim();
   const badPath = (s) => s.length > 200 || /[\x00-\x1f\\]/.test(s) || s.split('/').some((p) => p === '..' || p === '.' || p.startsWith('.'));
-  if (folder && badPath(folder)) throw bad('Daily note folder must be a folder in your notes (no .., no leading dot)');
-  if (template && (badPath(template) || template.includes('/'))) throw bad('Daily note template must be a template name');
+  if (folder && badPath(folder)) throw bad(`${what} folder must be a folder in your notes (no .., no leading dot)`);
+  if (template && (badPath(template) || template.includes('/'))) throw bad(`${what} template must be a template name`);
   const name = String(v.name ?? '').trim();
   const plain = name.replace(/\{\{[^{}]*\}\}/g, 'x'); // a variable's format may hold a "/": it comes out as "-"
   if (name.length > 120 || /[\x00-\x1f]/.test(name) || /[\\/]/.test(plain) || plain.startsWith('.')) throw bad('Daily note name must be a note name, without / or a leading dot');
@@ -132,6 +132,8 @@ export function cleanPrefs(prev, patch) {
     out.homes = homes;
   }
   if (patch.daily !== undefined) out.daily = cleanDaily(patch.daily);
+  // Meeting notes (an event's note, Calendar): which folder they go in and the template they're made from.
+  if (patch.meeting !== undefined) { const { folder, template } = cleanDaily(patch.meeting, 'Meeting note'); out.meeting = { folder, template }; }
   if (patch.pinned !== undefined) out.pinned = cleanPinned(patch.pinned);
   return out;
 }

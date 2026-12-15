@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { VaultError } from './vault.js';
 import net from 'node:net';
 import { CalDAV, CalDAVError, destinationPolicy, refusePrivate } from './caldav.js';
-import { eventsFromICS, buildEvent, changeEvent } from './events.js';
+import { eventsFromICS, buildEvent, changeEvent, withNoteId } from './events.js';
 import { Workspace } from './workspace.js';
 import { UserStore, Sessions, LoginLimiter, AuthError, normName, archiveUserFolders } from './users.js';
 import { OIDC, OIDCError } from './oidc.js';
@@ -393,7 +393,7 @@ function habitKeyOf(ws, body) {
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
   return key;
 }
-const OFF_NAMES = { habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', meetingNotes: 'Meeting notes', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -802,8 +802,10 @@ const routes = {
     // background, and open Calendars reload when it changed (the 'events' stream event).
     const { events, errors } = await ws.events.list(accounts, from, to);
     ws.events.refreshAll(accounts);
-    return { events, errors, calendars: accounts.map((a) => ({ account: a.id, name: a.name, calendar: a.eventsName || a.name })) };
+    return { events: events.map(withNoteId), errors, calendars: accounts.map((a) => ({ account: a.id, name: a.name, calendar: a.eventsName || a.name })) };
   },
+  // Meeting notes: which notes belong to an event (the browser matches them to the events it shows).
+  'GET /api/calendar/event-notes': ({ ws }) => { needFeature(ws, 'calendar'); needFeature(ws, 'meetingNotes'); return ws.index.eventNotes(); },
   'POST /api/calendar/events': async ({ ws, user }, q, body) => {
     needFeature(ws, 'calendar');
     const a = eventsAccount(ws, body.account);
@@ -812,7 +814,7 @@ const routes = {
     const { etag } = await new CalDAV({ ...a, owner: user?.name ?? null }).put(url, ics, { create: true });
     const rows = eventsFromICS(ics, { href: new URL(url).pathname, etag, account: a.id });
     ws.events.put(a, rows[0].href, rows);
-    return rows[0];
+    return withNoteId(rows[0]);
   },
   'PUT /api/calendar/events': async ({ ws, user }, q, body) => {
     needFeature(ws, 'calendar');
@@ -824,7 +826,7 @@ const routes = {
     const { etag } = await client.put(url, ics, { etag: cur.etag || undefined });
     const rows = eventsFromICS(ics, { href: body.href, etag, account: a.id });
     ws.events.put(a, body.href, rows);
-    return rows[0];
+    return withNoteId(rows[0]);
   },
   'DELETE /api/calendar/events': async ({ ws, user }, q) => {
     needFeature(ws, 'calendar');
