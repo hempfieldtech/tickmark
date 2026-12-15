@@ -8,6 +8,8 @@ import { cleanHtml, OWN } from './shared/html.js';
 import { lineCol, cursorsHTML } from './shared/caret.js';
 import { staticBoardHTML, sectionRange } from './shared/kanban.js';
 import { splitItemNotes } from './shared/item-notes.js';
+import { mathCode, mathExtensions, setMath } from './shared/math-md.js';
+import { drawRich } from './diagrams.js';
 import { drawFootnotes, footnoteClick, writingExtensions } from './shared/writing-md.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -40,6 +42,8 @@ marked.use({
       return `<a href="${esc(href)}"${t ? ` title="${esc(t)}"` : ''}${ext ? ' target="_blank" rel="noopener noreferrer"' : ''}>${text}</a>`;
     },
     code({ text, lang }) {
+      const rich = mathCode(text, lang);
+      if (rich) return rich;
       const h = highlight(text.replace(/\n$/, ''), lang);
       return `<div class="codeblock" data-family="${esc(h.family)}"${h.label ? ` data-lang="${esc(h.label)}"` : ''}><pre><code>${h.html}</code></pre></div>\n`;
     },
@@ -58,6 +62,7 @@ marked.use({
   },
   extensions: [
     ...writingExtensions, // footnotes and callouts
+    ...mathExtensions, // $maths$, when the owner has Diagrams and maths on
     {
       name: 'wikilink', level: 'inline',
       start(src) { const i = src.search(/!?\[\[/); return i < 0 ? undefined : i; },
@@ -164,6 +169,7 @@ function render(content, name) {
   });
   $('#doc').classList.toggle('editable', doc.edit);
   fillBoards(content);
+  drawRich($('#doc'));
 }
 
 function showNote(content, name, sub) {
@@ -330,6 +336,7 @@ async function load(push = false, quiet = false) {
   if (b.logo) document.querySelector('.brand img').src = b.logo;
   doc.edit = !!data.edit;
   doc.moveCompleted = data.moveCompleted !== false;
+  setMath(data.diagrams);
   $('#btn-edit').hidden = !doc.edit;
   if (data.kind === 'note') {
     showNote(data.content, data.name, '');

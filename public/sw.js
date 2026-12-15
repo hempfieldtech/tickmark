@@ -9,6 +9,22 @@ const CACHE = 'tickmark-v34';
 const SHELL = ['/', '/index.html', '/style.css', '/theme.js', '/app.js', '/vendor/marked.esm.js', '/manifest.webmanifest', '/icons/icon.svg'];
 // API reads worth keeping for offline viewing; everything else under /api is network-only.
 const CACHEABLE_API = /^\/api\/(tree|file|config|backlinks|branding)$/;
+// Libraries for diagrams and maths: kept from their first use, in a cache of their own that outlives
+// updates of the app. The version is in the folder's name, so what's kept never goes stale.
+const LIBS = 'tickmark-libs';
+const LIB = /^\/vendor\/((?:mermaid|katex)-)[\d.]+\//;
+async function lib(req, url) {
+  const cache = await caches.open(LIBS);
+  const hit = await cache.match(url.pathname);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) {
+    await cache.put(url.pathname, res.clone()).catch(() => {});
+    const [here, name] = LIB.exec(url.pathname); // another version of it isn't needed any more
+    for (const k of await cache.keys()) { const p = new URL(k.url).pathname; if (p.startsWith('/vendor/' + name) && !p.startsWith(here)) await cache.delete(k); }
+  }
+  return res;
+}
 const NAV_TIMEOUT = 4000;
 const BUILD = CACHE.replace(/^tickmark-/, '');
 
@@ -24,7 +40,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== CACHE && k !== LIBS).map((k) => caches.delete(k)));
     if (self.registration.navigationPreload) await self.registration.navigationPreload.disable().catch(() => {});
     await self.clients.claim();
   })());
@@ -47,6 +63,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') && !CACHEABLE_API.test(url.pathname)) return;
   if (url.pathname.startsWith('/p/') || url.pathname === '/sw.js') return; // public pages and this file: always fresh
+
+  if (LIB.test(url.pathname)) { e.respondWith(lib(req, url)); return; }
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

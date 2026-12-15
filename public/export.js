@@ -35,11 +35,13 @@ li.done-item { color: #888; }
 .callout[data-callout="danger"] { --c: #b4423a; } .callout[data-callout="example"], .callout[data-callout="important"] { --c: #8a4fd0; } .callout[data-callout="quote"] { --c: #777; }
 .footnotes { border-top: 1px solid #ddd; margin-top: 2.5em; font-size: .9em; color: #555; }
 .fn-ref a, .fn-back { text-decoration: none; }
+.tm-math-block { text-align: center; margin: 1em 0; overflow-x: auto; } .tm-diagram img { display: block; margin: 1em auto; height: auto; }
+.tm-draw-msg { display: block; color: #b4423a; font-size: .88em; }
 @media print { .tm-export { padding: 0; max-width: none; } .tm-part + .tm-part { border: 0; break-before: page; } a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .85em; color: #777; } }
 `;
 
 export function initExport(ctx) {
-  const { api, basename, cmp, drawStates, el, enc, esc, flushSave, isTemplate, lex, md, renderPreview, S, toast } = ctx;
+  const { api, basename, cmp, drawRich, drawStates, el, enc, esc, flushSave, isTemplate, lex, md, renderPreview, S, toast } = ctx;
 
   const stripFrontmatter = (t) => t.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
   const hasOwnTitle = (body) => /^\s*#\s/.test(body);
@@ -66,13 +68,16 @@ export function initExport(ctx) {
   }
 
   /** One part as clean, standalone HTML: drawn like the preview, minus what only works in the app. */
-  function partHTML(p, i) {
+  async function partHTML(p, i) {
     const body = stripFrontmatter(p.text);
     const div = document.createElement('div');
     div.className = 'tm-part';
     div.dataset.part = i;
     div.innerHTML = (hasOwnTitle(body) ? '' : `<h1>${esc(p.title)}</h1>`) + md(body, `.tm-part[data-part="${i}"]`);
     drawStates(div);
+    await drawRich(div, { forFile: true }); // maths as MathML, diagrams as pictures inside the file
+    div.querySelectorAll('.tm-diagram.drawn > pre').forEach((n) => n.remove());
+    div.querySelectorAll('[data-tex], [data-colors]').forEach((n) => { for (const k of ['tex', 'drawn', 'colors']) delete n.dataset[k]; });
     div.querySelectorAll('input[type=checkbox]').forEach((cb) => {
       cb.disabled = true;
       cb.removeAttribute('data-i');
@@ -91,8 +96,10 @@ export function initExport(ctx) {
       if (!parts.length) return toast('This folder has no notes to export');
       const name = folder == null ? basename(S.path) : basename(folder);
       if (format === 'html') {
-        const html = `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(name)}</title>\n<style>${EXPORT_CSS}</style></head>\n<body><main class="tm-export">\n${parts.map(partHTML).join('\n')}\n</main></body></html>\n`;
-        download(name + '.html', html, 'text/html');
+        const html = [];
+        for (const [i, p] of parts.entries()) html.push(await partHTML(p, i));
+        const page = `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(name)}</title>\n<style>${EXPORT_CSS}</style></head>\n<body><main class="tm-export">\n${html.join('\n')}\n</main></body></html>\n`;
+        download(name + '.html', page, 'text/html');
       } else {
         const bytes = buildDocx(parts.map((p) => {
           const body = stripFrontmatter(p.text);
