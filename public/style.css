@@ -364,6 +364,20 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .md .codeblock[data-lang]::before { content: attr(data-lang); position: absolute; z-index: 1; top: 0; right: 10px; transform: translateY(-55%);
   font: 600 10px/1.7 var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--code-accent, var(--muted));
   background: var(--code-bg); border: 1px solid color-mix(in srgb, var(--code-accent, var(--line)) 45%, var(--line)); padding: 0 6px; border-radius: 4px; }
+/* maths and diagrams (diagrams.js) */
+.tm-diagram-frame { position: fixed; left: -3000px; top: 0; width: 1400px; height: 900px; border: 0; visibility: hidden; pointer-events: none; }
+.md .tm-math-block, .md .tm-math-display { display: block; margin: 1em 0; overflow: auto hidden; text-align: center; contain: paint; }
+.md .tm-math-block:not([data-drawn]), .md .tm-math-error { font: .92em/1.6 var(--mono); white-space: pre-wrap; text-align: left; }
+.md .tm-math-error { color: var(--danger); }
+.md .tm-math .katex { font-size: 1.12em; }
+.md .tm-math .katex-display { margin: .2em 0; }
+.md .tm-draw-msg { display: block; margin-top: 4px; font: 13px/1.5 system-ui, sans-serif; color: var(--danger); }
+.md .tm-diagram.drawn > pre, .md .tm-diagram.drawn::before { display: none; }
+.md .tm-diagram > img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 0; }
+.md .tm-diagram.tm-stale > img { opacity: .55; }
+@media print {
+  body.printing .tm-diagram > img[data-dark] { filter: invert(1) hue-rotate(180deg); }
+}
 .md .codeblock[data-family="js"] { --code-accent: #d4a514; }
 .md .codeblock[data-family="ts"] { --code-accent: #3178c6; }
 .md .codeblock[data-family="py"] { --code-accent: #3572a5; }

@@ -102,7 +102,9 @@ flowchart LR
 | `sw.js` | Service worker: the offline copy |
 | `manifest.webmanifest`, `icons/` | Installing as an app |
 | `share.html`, `share.js` | Public link pages |
-| `vendor/marked.esm.js` | The Markdown renderer (the only third-party code, vendored) |
+| `vendor/` | The third-party code, all of it vendored: marked (Markdown), Mermaid (diagrams), KaTeX (maths); versions and licences in its `README.md` |
+| `diagrams.js` | Draws a note's diagrams and formulas, loading Mermaid and KaTeX when needed |
+| `diagram-frame.html`, `diagram-frame.js` | The hidden page Mermaid runs in, with its own policy |
 | `calendar.js`, `habits.js`, `boards.js` | Calendar, Habits and Kanban boards |
 | `task-lists.js` | Task lists: a `tasks` code block shows tasks from every note in the preview |
 | `file-tree.js`, `palette.js` | The sidebar's file tree; quick switcher and command palette |
@@ -134,6 +136,7 @@ Plain modules imported by both the server and the browser, so both read notes th
 | `folds.js`, `caret.js` | Heading folds; carets in a textarea |
 | `conflicts.js` | Reading and resolving merge conflicts |
 | `highlight.js` | Code block highlighting |
+| `math-md.js` | Finds `$maths$` and diagram blocks in Markdown (and leaves money alone) |
 | `words.js` | Word counts |
 
 ## `test/`

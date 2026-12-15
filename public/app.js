@@ -33,6 +33,8 @@ import { initApiPanel } from './api-panel.js';
 import { initAttachments } from './attachments.js';
 import { initExport } from './export.js';
 import { drawFootnotes, footnoteClick, writingExtensions } from './shared/writing-md.js';
+import { mathCode, mathExtensions, setMath } from './shared/math-md.js';
+import { drawRich } from './diagrams.js';
 import { initPalette } from './palette.js';
 import { initWritingEditor } from './writing-editor.js';
 import { initFileTree } from './file-tree.js';
@@ -57,7 +59,7 @@ const enc = encodeURIComponent;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 // Per-user keys (notes cache, unsaved edits, settings) are namespaced by the signed-in user, so two
 // people sharing a browser never see, or save into, each other's notes. View prefs are per device.
-const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zenAvail', 'zeroCounts', 'wide', 'sideWidth', 'tabs']);
+const DEVICE_KEYS = new Set(['view', 'noSidebar', 'vim', 'lineNumbers', 'zen', 'zenAvail', 'zeroCounts', 'diagrams', 'wide', 'sideWidth', 'tabs']);
 // Theme and editor options are also saved on the server (config.prefs), so they follow you between devices
 // and survive a cleared cache; the copies in localStorage just make them apply before the server answers.
 let prefsFromServer = false;
@@ -353,6 +355,8 @@ marked.use({
     },
     // Fenced code: highlighted for its language, with the language's name on the block.
     code({ text, lang }) {
+      const rich = mathCode(text, lang); // ```mermaid and ```math, when switched on
+      if (rich) return rich;
       const h = highlight(text.replace(/\n$/, ''), lang);
       // ```tasks: the note preview turns it into a list of tasks (task-lists.js); elsewhere it's code.
       const list = /^tasks$/i.test((lang || '').trim()) ? ` data-task-list="${esc(text)}"` : '';
@@ -370,6 +374,7 @@ marked.use({
   },
   extensions: [
     ...writingExtensions, // footnotes and callouts (shared/writing-md.js)
+    ...mathExtensions, // $maths$ (shared/math-md.js)
     {
       name: 'wikilink', level: 'inline',
       start(src) { const i = src.search(/!?\[\[/); return i < 0 ? undefined : i; },
@@ -475,6 +480,7 @@ function mdToggle(ta) {
       view.innerHTML = ta.value.trim() ? md(ta.value, `.md-desc[data-scope="${view.dataset.scope}"]`) : '<p class="note">No description yet.</p>';
       cbIndex = save;
       drawStates(view);
+      drawRich(view);
       view.querySelectorAll('input').forEach((i) => (i.disabled = true));
     }
     ta.hidden = pv; view.hidden = !pv;
@@ -587,6 +593,7 @@ function renderPreview(opts) {
     if (add.length) { const frag = document.createDocumentFragment(); frag.append(...add); el.preview.insertBefore(frag, anchor); }
   }
   next.forEach((n, i) => { if (n.parentNode === el.preview) previewSig.set(n, sigs[i]); });
+  drawRich(el.preview); // maths and diagrams (diagrams.js); blocks that stayed keep theirs
 
   // Number the note's own checkboxes in document order (the order checkboxLines() lists their source
   // lines; an embed's checkboxes belong to the other note), and mark the ones that sync.
@@ -823,6 +830,7 @@ async function fillEmbeds(root, chain) {
       cbIndex = save;
       // Checkboxes in an embed edit the other note's line (a click, or right-click for a state).
       drawStates(body);
+      drawRich(body);
       body.querySelectorAll('input[type=checkbox]').forEach((cb, i) => {
         const li = cb.closest('li');
         cb.className = 'task-cb embed-task';
@@ -1625,6 +1633,17 @@ function setZeroCounts(on) {
   savePref('zeroCounts', S.zeroCounts);
   if ($('#opt-zero')) $('#opt-zero').checked = S.zeroCounts;
   renderWordCount();
+}
+// Diagrams and maths in notes (```mermaid, $x^2$): off until switched on, so a $ in a note stays a $.
+S.diagrams = !!store.get('diagrams', false);
+setMath(S.diagrams);
+function setDiagrams(on) {
+  S.diagrams = !!on;
+  store.set('diagrams', S.diagrams);
+  savePref('diagrams', S.diagrams);
+  setMath(S.diagrams);
+  if ($('#opt-diagrams')) $('#opt-diagrams').checked = S.diagrams;
+  renderPreview({ full: true });
 }
 S.wide = !!store.get('wide', false);
 function setWide(on) {
@@ -3002,7 +3021,7 @@ function showSection(sec) {
   if (sec === 'attachments') loadAttachments();
   if (sec === 'features') renderFeatures();
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zenAvail; $('#opt-zero').checked = S.zeroCounts; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
+  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zenAvail; $('#opt-zero').checked = S.zeroCounts; $('#opt-diagrams').checked = S.diagrams; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
@@ -3084,6 +3103,7 @@ $('#opt-vim').onchange = (e) => setVim(e.target.checked);
 $('#opt-lines').onchange = (e) => setLineNumbers(e.target.checked);
 $('#opt-zen').onchange = (e) => setZenAvail(e.target.checked);
 $('#opt-zero').onchange = (e) => setZeroCounts(e.target.checked);
+$('#opt-diagrams').onchange = (e) => setDiagrams(e.target.checked);
 $('#opt-wide').onchange = (e) => setWide(e.target.checked);
 $('#opt-tabs').onchange = (e) => setTabs(e.target.checked);
 
@@ -3263,7 +3283,7 @@ document.addEventListener('keydown', (e) => {
 function applyPrefs(p) {
   if (!p || !Object.keys(p).length) {
     if (!S.config) return;
-    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, wide: S.wide } })
+    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, diagrams: S.diagrams, wide: S.wide } })
       .then((c) => { S.config = c; store.set('config', c); }).catch(() => {});
     return;
   }
@@ -3274,6 +3294,7 @@ function applyPrefs(p) {
     if (p.lineNumbers !== undefined && p.lineNumbers !== S.lineNumbers) setLineNumbers(p.lineNumbers);
     if (p.zenAvail !== undefined && p.zenAvail !== S.zenAvail) setZenAvail(p.zenAvail);
     if (p.zeroCounts !== undefined && p.zeroCounts !== S.zeroCounts) setZeroCounts(p.zeroCounts);
+    if (p.diagrams !== undefined && p.diagrams !== S.diagrams) setDiagrams(p.diagrams);
     if (p.wide !== undefined && p.wide !== S.wide) setWide(p.wide);
   } finally { prefsFromServer = false; }
 }
@@ -3351,7 +3372,7 @@ const { loadApi } = initApiPanel({ $, api, confirmDlg, enc, esc, localDate, relT
 const { loadAttachments, openAttachments } = initAttachments({ $, api, ask, basename, confirmDlg, copyText, enc, esc,
   fmtSize, open, pickAttachment, relTime, S, showMenu, toast });
 // public/export.js
-const { exportAs, printNote } = initExport({ api, basename, cmp, drawStates, el, enc, esc, flushSave,
+const { exportAs, printNote } = initExport({ api, basename, cmp, drawRich, drawStates, el, enc, esc, flushSave,
   isTemplate: (...a) => isTemplate(...a), lex: (t) => marked.lexer(t), md, renderPreview, S, toast });
 // public/file-tree.js
 const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({

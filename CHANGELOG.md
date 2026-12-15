@@ -20,6 +20,10 @@ tags it, which publishes `:latest` and the version tags.
 
 - **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
 
+### Editing
+
+- **Diagrams and maths** (Settings → Editor, off until you switch it on): ` ```mermaid ` blocks show as diagrams and `$x^2$`, `$$ … $$` or ` ```math ` as formulas, the way Obsidian and GitHub write them, in the preview, embeds, descriptions, public links, print and the HTML export (Word keeps the source). Amounts like $5 stay text. Mermaid 12.4.1 and KaTeX 0.19.1 are part of Tickmark, load only for a note that uses them, and are kept for offline use after that. Diagrams are drawn in a separate hidden page with its own strict policy and shown as pictures, so nothing in one can run, load anything or restyle the app.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

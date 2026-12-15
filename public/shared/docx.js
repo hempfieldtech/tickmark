@@ -2,7 +2,8 @@
 // notes use: headings (as Word headings, so the navigation pane works), paragraphs with bold, italic,
 // strikethrough, code and links, bullet and numbered lists (checklist items as ☐ ☑ ◐ ☒), quotes,
 // callouts, code blocks, tables, rules and footnotes (real Word footnotes). Raw HTML in a note is left
-// out (only its text would make sense) and pictures become their description.
+// out (only its text would make sense) and pictures become their description; maths and
+// diagrams stay as their source text.
 //
 // buildDocx([{ title, tokens }]) → Uint8Array. Each part starts on a new page with its title as a
 // top heading (the folder export: one part per note); `title` may be '' when the note has its own.
@@ -53,6 +54,7 @@ class Writer {
         case 'em': out += this.inline(t.tokens, { ...f, i: true }); break;
         case 'del': out += this.inline(t.tokens, { ...f, s: true }); break;
         case 'codespan': out += this.run(unent(t.text), { ...f, code: true }); break;
+        case 'mathInline': out += this.run(t.raw, { ...f, code: true }); break; // maths as its source
         case 'br': out += '<w:r><w:br/></w:r>'; break;
         case 'link': {
           const inner = this.inline(t.tokens, { ...f, style: 'Hyperlink' });
@@ -101,6 +103,7 @@ class Writer {
         case 'space': case 'footnoteDef': break;
         case 'heading': this.para(this.inline(t.tokens), { style: `Heading${t.depth}`, callout: ctx.callout }); break;
         case 'paragraph': case 'text': this.para(t.tokens ? this.inline(t.tokens) : this.run(unent(t.text)), { style, callout: ctx.callout, num: ctx.num, indent: ctx.indent }); ctx = { ...ctx, num: undefined }; break;
+        case 'mathBlock': this.para(this.run(t.text, { code: true }), { style: 'Code', callout: ctx.callout }); break;
         case 'code': this.para(this.run(t.text, { code: true }), { style: 'Code', callout: ctx.callout }); break;
         case 'hr': this.body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="AAAAAA"/></w:pBdr></w:pPr></w:p>'); break;
         case 'blockquote': this.blocks(t.tokens, { ...ctx, quote: true }); break;

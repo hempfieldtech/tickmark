@@ -225,6 +225,9 @@ function buildId() {
   return h.digest('hex').slice(0, 12);
 }
 const BUILD = buildId();
+// Libraries for diagrams and maths: big, and loaded only by notes that use them, so not part of the
+// offline copy made at install. Their folder names their version: an address never changes content.
+const LIBS = /^\/vendor\/(mermaid|katex)-[\d.]+\//;
 /** Every app file, for the service worker to cache when it installs (so the app opens offline). */
 const SHELL_FILES = (() => {
   const out = ['/'];
@@ -232,7 +235,7 @@ const SHELL_FILES = (() => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, e.name);
       if (e.isDirectory()) walk(abs);
-      else if (e.isFile() && !/^(sw\.js|share\.html)$/.test(e.name)) out.push('/' + path.relative(PUBLIC, abs).split(path.sep).join('/'));
+      else if (e.isFile() && !/^(sw\.js|share\.html)$/.test(e.name) && !LIBS.test('/' + path.relative(PUBLIC, abs).split(path.sep).join('/'))) out.push('/' + path.relative(PUBLIC, abs).split(path.sep).join('/'));
     }
   };
   try { walk(PUBLIC); } catch {}
@@ -245,7 +248,7 @@ const updates = updateCheck({ current: PKG.version, off: DEMO });
 const updateStatus = () => updates.status();
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
@@ -255,6 +258,13 @@ const APP_HEADERS = {
     "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
+};
+// The hidden page diagrams are drawn in (public/diagram-frame.js): Tickmark's scripts, the styles
+// Mermaid writes, and nothing else: no pictures, fonts, requests or forms. Only our own pages frame it.
+const FRAME_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'no-referrer',
 };
 /** The manifest in the page's theme colour (splash screen, title bar). theme.js keeps the colour in a
  *  tm_bg cookie (the page asks for the manifest with credentials), so the address stays the same and an
@@ -373,7 +383,7 @@ function serveStatic(req, res, pathname) {
   }
   fs.stat(abs, (err, st) => {
     if (err || !st.isFile()) return json(res, 404, { error: 'Not found' });
-    const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
+    const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream', 'Cache-Control': LIBS.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Content-Type-Options': 'nosniff', ...(rel === '/diagram-frame.html' ? FRAME_HEADERS : {}) };
     // Text files (styles, the vendored Markdown parser, icons) are read whole and compressed; images and fonts stream as they are.
     if (COMPRESSIBLE.test(headers['Content-Type']) && st.size < 4 * 1048576) {
       return fs.readFile(abs, (e, buf) => (e ? json(res, 404, { error: 'Not found' }) : sendFile(req, res, headers, buf)));
@@ -1236,7 +1246,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
       // An editable link files finished items like the owner's app does.
       const moveCompleted = data.edit ? ws.config.get().moveCompleted !== false : undefined;
-      return res.end(JSON.stringify({ ...data, moveCompleted, brand: branding.public() }));
+      return res.end(JSON.stringify({ ...data, moveCompleted, diagrams: ws.config.get().prefs?.diagrams === true, brand: branding.public() }));
     } catch (e) {
       if (!e.status) console.error(e);
       return json(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong' });
