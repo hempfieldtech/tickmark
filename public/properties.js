@@ -16,6 +16,7 @@ export function initProperties(ctx) {
     { key: 'sort-tasks', example: 'due, priority', hint: 'keep checklist items sorted: due, priority, state, name' },
     { key: 'word-goal', example: '1500', hint: 'a word goal for this note: progress in the bar under it and a ring beside it in the sidebar (Writing tools)' },
     { key: 'word-goal-due', example: '2026-12-31', hint: 'when the word goal should be reached: the bar then says how many words a day are left (Writing tools)' },
+    { key: 'calendar-event', example: '4f2a9c01d7be@2026-12-15T09:00Z', hint: 'the calendar event this is the meeting note of (written by Meeting notes; remove it to unlink them)' },
     { key: 'due-headers', example: 'today, tomorrow', hint: 'keep open tasks under due-date headings: overdue, today, tomorrow, week, later (=Heading renames)' },
   ];
   const builtinProp = (k) => BUILTIN_PROPS.find((b) => b.key === String(k).trim().toLowerCase());

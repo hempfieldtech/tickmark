@@ -110,6 +110,8 @@ flowchart LR
 | `presence.js` | Live collaboration: who's where |
 | `properties.js`, `templates.js`, `note-history.js`, `attachments.js` | Note tools in the ⋯ menu |
 | `themes.js`, `branding.js`, `accounts.js`, `recovery.js`, `api-panel.js`, `public-links.js`, `about.js`, `help.js` | Settings pages and dialogs |
+| `meeting-note.js` | Meeting notes: an event's note, from the Calendar |
+| `repeat-choices.js` | The monthly choices in the Repeats menus |
 | `view-cache.js` | Calendar and Habits open with what they showed last |
 
 Each part file exports one `initX(ctx)` that `app.js` calls with what it needs.
@@ -125,6 +127,7 @@ Plain modules imported by both the server and the browser, so both read notes th
 | `habits.js` | Habit streaks and completions |
 | `kanban.js` | Board columns and cards |
 | `task-list-query.js` | Task lists: reads the block's lines; picks, sorts and groups the tasks |
+| `meeting-note.js` | A meeting note's name, text and link to its event |
 | `item-notes.js` | A task's description lines in the preview |
 | `html.js`, `url.js` | Making HTML, CSS and links from notes safe to show |
 | `frontmatter.js` | Frontmatter as editable properties |

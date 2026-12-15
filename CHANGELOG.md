@@ -9,6 +9,17 @@ tags it, which publishes `:latest` and the version tags.
 ### Task lists
 - **A `tasks` code block lists tasks from all your notes** in the preview, so a Today or This week page is just a note. Readable filter lines (overdue, due …, tag, folder, note, heading, text, priority, state, `not`, `or`), `sort by`, `group by` and `limit`, close to Obsidian's Tasks plugin; a line it can't read says so. Tasks tick in place by their own note's rules, with Undo, right-click for other states, and the note's name opens it at the task. Follows changes live. ⋯ → Insert task list… or the palette adds a ready-made one. Public links leave lists out. New: `GET /api/tasks/list`, `public/task-lists.js`, `public/shared/task-list-query.js`.
 
+### Repeating tasks
+
+- **Places in the month and year**, in words: `every month on the 1st and 3rd Monday`, `on the last weekday`, `on the 15th and last day`, `every year on the 4th Thursday of November`, `on the last Friday of the year`, and said the other way round (`every last Friday`, `every 2nd Tuesday of the month`). `every second Tuesday` and `every other Tuesday` are every 2 weeks; the README's Recurring tasks section says which wording means which. The Repeats menus offer the picked date's place in the month, the last weekday and the last day.
+- **Rules with `BYSETPOS` no longer stop after one completion** ("the last weekday of the month" from tasks.org and other apps). Only week numbers, days of the year and hourly rules still can't be worked out.
+- **Right dates for combined rules**: Friday the 13th, every day in January, monthly rules limited to some months, and 2-week rules in calendars whose week starts on Sunday used to ignore part of the rule.
+- Habits uses the same dates as the task itself (one calculation now), and a rule written by another app is never reworded into a slightly different one.
+
+### Calendar
+
+- **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

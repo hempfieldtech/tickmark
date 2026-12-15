@@ -4,6 +4,7 @@
 // initBoards(ctx) gets what it needs from app.js and returns what app.js and the Calendar use.
 import { parseTasks, normTag, localDate, archiveItem, unarchiveItem, buildTaskLine, itemNotes, notesLines, setBodyField, taskModel, sortAfterDueChange } from './shared/tasks.js';
 import { parseRecurrence, describeRecurrence } from './shared/recur.js';
+import { fillMonthly } from './repeat-choices.js';
 import { parseFrontmatter, writeFrontmatter } from './shared/frontmatter.js';
 import { KB_ITEM, kanbanCards, cardBits, cardHTML, boardColumns, columnOf, colId, colStyle, retagBody, formatColumn, hasCustomColumns, COLUMNS_KEY, STATE_COL, moveColumn } from './shared/kanban.js';
 
@@ -406,13 +407,14 @@ export function initBoards(ctx) {
     return parseRecurrence(words + ($('#card-repeat-done').value === 'done' ? ' when done' : '')) || false;
   }
   function renderCardRepeat() {
+    fillMonthly($('#card-repeat'), $('#card-date').value);
     const pick = $('#card-repeat').value, rule = cardRepeatRule();
     $('#card-repeat-custom').hidden = pick !== 'custom';
     $('#card-repeat-done-row').hidden = !pick;
     const hint = $('#card-repeat-hint');
     hint.classList.toggle('err', rule === false && !!$('#card-repeat-text').value.trim());
     hint.textContent = rule ? `Repeats ${describeRecurrence(rule)}${$('#card-date').value ? '' : ' (with no due date, the first one is due when you finish it)'}`
-      : rule === false ? ($('#card-repeat-text').value.trim() ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every month on the last day, every year on march 3' : '') : '';
+      : rule === false ? ($('#card-repeat-text').value.trim() ? 'Not a rule Tickmark understands. Try: every 3 days, every week on monday, friday, every second tuesday (every 2 weeks), every month on the last friday, every year on march 3' : '') : '';
   }
   for (const id of ['#card-repeat', '#card-repeat-text', '#card-repeat-done', '#card-date']) $(id).addEventListener('input', renderCardRepeat);
   function fillCardRepeat(rule) {
@@ -420,6 +422,7 @@ export function initBoards(ctx) {
     $('#card-repeat-text').value = '';
     if (!rule) { $('#card-repeat').value = ''; return renderCardRepeat(); }
     const base = withoutWhenDone(rule);
+    fillMonthly($('#card-repeat'), $('#card-date').value);
     const preset = [...$('#card-repeat').options].find((o) => o.value && o.value !== 'custom' && parseRecurrence(o.value) === base);
     $('#card-repeat').value = preset ? preset.value : 'custom';
     if (!preset) $('#card-repeat-text').value = describeRecurrence(base);

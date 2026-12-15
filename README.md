@@ -136,7 +136,7 @@ Tickmark's core is always on: notes, checklists that sync both ways with your Ca
 
 | Add-on | What it adds |
 |---|---|
-| Calendar | the month grid of dated tasks and events (sidebar → Calendar) |
+| Calendar | the month grid of dated tasks and events (sidebar → Calendar); **Meeting notes**, an option under it, gives each event a note |
 | Kanban boards | `![[Note\|kanban]]` embeds and `kanban: true` notes; off, they show as ordinary lists |
 | Vim mode | the Vim option in Settings → Editor |
 | Theme editor and custom CSS | your own themes and CSS (Settings → Appearance) |
@@ -215,11 +215,20 @@ Checking it off moves its date on to the next one (`📅 2026-12-01`) and leaves
 |---|---|
 | `every day`, `every 3 days`, `every other week`, `every 2 months`, `every year` | a fixed interval |
 | `every weekday`, `every weekend`, `every Monday and Thursday`, `every 2 weeks on Saturday` | particular days of the week |
-| `every month on the 15th`, `on the 1st and 15th`, `on the last day`, `on the last Friday`, `on the 2nd Tuesday` | particular days of the month |
-| `every year on March 3` | a yearly date |
+| `every second Tuesday`, `every other Tuesday`, `every 2 weeks on Tuesday` | one Tuesday in two (all three are the same rule) |
+| `every month on the 15th`, `on the 1st and 15th`, `on the last day`, `on the 15th and last day`, `on the 2nd-to-last day` | particular dates in the month |
+| `every month on the 2nd Tuesday`, `on the last Friday`, `on the 1st and 3rd Monday`, `on the 1st Monday and 3rd Friday` | particular weekdays of the month |
+| `every month on the last weekday`, `on the 1st weekday`, `on the last weekend day` | the last (first…) working day, Monday to Friday, or weekend day of the month |
+| `every 3 months on the 1st Monday` | the same, every few months |
+| `every year on March 3`, `every year on the 1st of March and September` | yearly dates |
+| `every year on the 4th Thursday of November`, `on the last weekday of December`, `on the last Friday of the year` | a weekday's place in a month or the year |
 | `… until 2027-06-01` | stop after that date |
 | `… when done` | count from the day you complete it, not from the due date (**Repeat from: When it's done** in the card editor and the habit dialogs) |
 | `FREQ=MONTHLY;BYDAY=-1FR` | any raw `RRULE`, e.g. one written by another app |
+
+**"Every second Tuesday" or "the second Tuesday".** With a number straight after *every*, it's an interval: `every second Tuesday` and `every 2nd Tuesday` mean every 2 weeks, and `every third Tuesday` every 3 weeks. For a place in the month, say the month: `every month on the 2nd Tuesday`, or `every 2nd Tuesday of the month`. First and last can only be places, so `every last Friday` and `every 1st and 3rd Monday` work without it. The preview shows each rule the way Tickmark read it (`every 2 weeks on Tuesday`), and so does the line under **Repeats** in the card editor and the habit dialogs. Their **Repeats** menu also offers the date's own place in the month, the last weekday and the last day, without typing.
+
+A 5th Friday only comes in months that have one; the others are passed over. Rules from other apps work the same way, also the ones with no words for them, such as `FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR` (Friday the 13th) or every day in January: they show as the raw rule and move on to the right date.
 
 Each task picks for itself whether it repeats from its due date (the default) or from when it's done, so both kinds can live side by side: a plant watered every 3 days after the last time (`every 3 days when done`) next to bins every 2 days by the calendar (`every 2 days`).
 
@@ -377,6 +386,15 @@ A note can also be its own board: ⋯ → **Show as board** (or `kanban: true` i
 
 **Calendar.** **Calendar** in the sidebar (above Trash, with a count of overdue tasks), or Calendar… in the command palette, opens a month grid in the editor area (click it again to go back to the note you were on) with every open checklist item that has a due date, across all your notes: overdue ones in red, in-progress ones in amber, a time of day before the title, and the 📅 mark on ones linked to a CalDAV task. The note's **⋯** menu → **Calendar…** opens it on just that note's tasks. Like a board, it's a way to manage tasks: click a task to open its note at that line; drag it to another day to change its 📅 date in the note (a time of day stays, and a synced task syncs the new date); right-click it (long-press on a phone) to mark it to do, in progress, done or cancelled (by the same rules as a board), set it due today, tomorrow, next week or another day, clear its date, open it or remove it. Click a day to list everything due then on the right (on a phone the grid shows dots and the list goes under it; arrow keys move between days). The filters above the grid show one note (searchable), one CalDAV connection's tasks or only the ones that don't sync; **Finished** adds done and cancelled items. Recurring tasks show at their next date. **+ New** (or double-clicking a day, or right-clicking it) adds a task with a due date and optional time to a note you pick (a new note is created if needed), optionally tagged to sync with one of your CalDAV connections. **Events**: give a CalDAV account an **Events calendar** (Settings → CalDAV accounts, listed after Find calendars) and its events show on the grid too (repeating ones at each occurrence), and + New can add an event to it (all day, or with start and end times, and an optional description). Give each events calendar its own **Event colour** (Settings → CalDAV accounts) to tell them apart on the grid. Drag an event to move it, or right-click it to move, rename or delete it; repeating events are changed in your calendar app. Events live in that calendar, not in a note: Tickmark keeps a copy of them (a year back and two ahead; other months are read live), pulled in when you pick the calendar and refreshed every few minutes while the Calendar is open (and on the server sync timer), so every event, past and future, shows without waiting on the server. **Only show new events** (under the Events calendar) leaves out the events already there when you turn it on.
 
+**Meeting notes.** Settings → Features → Calendar → **Meeting notes** (off until you switch it on, and only there while the Calendar is on) gives each event in the Calendar a note of its own. Click an event: **Make a note**, or **Open note** once it has one (the right-click menu has it too, and a small note mark on the event shows which have one).
+
+- **The first one asks** which folder these notes go in and which template they're made from; **Change…** under the switch changes it later. **Make a note from…** uses another template just once.
+- **The name** is the event's day and title, `2026-12-15 Team meeting`. Characters a note name can't hold become `-`, and a second event with the same title on the same day gets `(2)`. If you already have a note by that name, Tickmark asks whether to use it.
+- **In a template**, `{{event}}`, `{{start}}`, `{{end}}`, `{{location}}`, `{{calendar}}` and `{{description}}` become the event's own, and `{{date}}` and `{{time}}` are its day and start. Without a template the note has the title, when and where, the description and a Notes heading. Afterwards it's an ordinary note: changes to the event don't change its text.
+- **A repeating event has a note per occurrence.** Moving one occurrence, or the whole series to another time of day, keeps them; moving the series to another weekday leaves the old notes with their old dates.
+- **The link is in the note**, as a `calendar-event` line in its frontmatter (a short code for the event, and which occurrence). So you can rename or move the note, here or in another app, and the event can be retitled or moved, and they still belong together. Remove the line to unlink them. Nothing is written to your calendar, and deleting the event leaves the note.
+- An event's text comes from whoever sent the invitation, so it goes in as plain text: tags, checkboxes, `[[links]]`, images and HTML in it do nothing. Web addresses stay clickable.
+
 **Filtering by state.** The bar under the note counts its checklist items by state (to do, in progress, done, cancelled). Click a count to show only those items in the preview; click more counts to add their states, click a pressed one again (or **Show all** in the banner) to show everything. Text, headings and other content stay visible, and an item stays when one of its sub-items matches, so you keep the context. The filter is per visit: opening another note clears it. "To do" and "in progress" always show, even at 0, so you can filter on them; Settings → Editor → **Zero task counts** off shows only the states a note has.
 
 **Due-date headings.** A note can keep its tasks under headings by due date: `due-headers: today` in its frontmatter moves every open, dated top-level item due today (or overdue) under a **Today** heading, which is created if it's missing (before Complete / Cancelled, or at the end). Groups are `overdue`, `today`, `tomorrow`, `week` (the next 7 days) and `later`, comma-separated, and `=` renames a heading: `due-headers: overdue=Late, today=Due today, tomorrow, week=This week`. An existing heading with that name is reused wherever it is and whatever its level. Without `overdue`, overdue items count as today; without `tomorrow`, tomorrow counts as `week`. Undated items, finished items and items outside the enabled groups stay where they are; an item whose date no longer fits any group (you moved it out to next month) goes back above the first due-date heading. Sub-items move with their item. It runs whenever the note changes (here, on public links, through the API or by sync, alongside `sort-tasks:`), and the server re-files these notes when the date changes, so "Today" never holds yesterday's tasks. The **⋯** menu → **Sort tasks…** → **Keep tasks filed by due date** adds `due-headers: today`; **File tasks due today under "Today"** does it once without the setting.
@@ -415,6 +433,7 @@ A note can also be its own board: ⋯ → **Show as board** (or `kanban: true` i
 | `{{time}}` | the time, `14:05` |
 | `{{datetime}}` | both, `2026-12-08 14:05` |
 | `{{title}}` | the note's name |
+| `{{event}}`, `{{start}}`, `{{end}}`, `{{location}}`, `{{calendar}}`, `{{description}}` | in a meeting note, the event's own (see Meeting notes under Calendar) |
 
 A format after a colon picks how a date or time looks: `{{date:DD.MM.YYYY}}` is `08.12.2026`, `{{date:dddd, D MMMM}}` is `Tuesday, 8 December`, `{{time:h:mm A}}` is `2:05 PM`. The letters (as in Obsidian):
 
@@ -657,7 +676,7 @@ Task fields, when adding or changing an item:
 | `state` | `todo`, `doing`, `done`, `cancelled` | `[ ]` `[/]` `[x]` `[-]`; done adds `✅` and today's date |
 | `due` | `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` | `📅 2026-12-01` |
 | `priority` | `highest`, `high`, `medium`, `low`, `lowest` | `🔺` `⏫` `🔼` `🔽` `⏬` |
-| `recur` | a rule in words (`every day`, `every 2 weeks on monday, friday`, `every month on the last day`, `every month on the second tuesday`, `every year on march 3`, `every weekday`, with `when done` or `until YYYY-MM-DD` at the end) or an RRULE (`FREQ=WEEKLY;BYDAY=MO`) | `🔁 every week on Monday` |
+| `recur` | a rule in words (`every day`, `every 2 weeks on monday, friday`, `every month on the last day`, `every second tuesday` (every 2 weeks), `every month on the second tuesday`, `every month on the last weekday`, `every year on march 3`, `every weekday`, with `when done` or `until YYYY-MM-DD` at the end) or an RRULE (`FREQ=WEEKLY;BYDAY=MO`) | `🔁 every week on Monday` |
 | `notes` | text, several lines allowed | indented lines under the item (they sync as the task's description) |
 
 On `PUT`, each field you send changes only its own part of the line (the rest stays as written), and `null` or `""` removes it (`"notes": ""` removes the notes). A rule that isn't understood answers 400 with examples. Setting `state` to `done` on a repeating item moves it on to its next date and keeps it open, as clicking it does; `GET` shows the rule both in words (`recur`) and as an RRULE (`rrule`).
@@ -692,7 +711,7 @@ Where everything is in the repository, with a diagram: [docs/REPO_MAP.md](docs/R
 
 ## Known limits
 
-- Recurring rules using `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY` or hourly parts sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
+- Recurring rules using `BYWEEKNO` (week numbers) or `BYYEARDAY` (day 100 of the year) sync, and show as the raw rule, but Tickmark can't work out their next date, so completing one ends the series. Rules that repeat within a day (hourly) stay in the task app and aren't shown. Every other rule, `BYSETPOS` ("the last weekday") included, moves on as it should. Calendar events (VEVENT) aren't synced into notes, only todos; the Calendar shows and adds events in an account's events calendar.
 - CalDAV auth is Basic or Digest (MD5/SHA-256, `qop=auth`), whichever the server asks for. Basic is sent up front only over HTTPS or to localhost. No OAuth; for iCloud or Fastmail, use an app password.
 - Notes aren't shared between users.
 - Renaming updates `[[wikilinks]]`, not relative markdown links like `[text](Other.md)`.

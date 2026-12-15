@@ -1296,11 +1296,13 @@ test('REST API: tokens, notes and checklist items', async (t) => {
       assert.deepEqual([add.data.title, add.data.tags, add.data.recur, add.data.rrule, add.data.notes], ['Water the plants', ['task'], 'every week on Monday', 'FREQ=WEEKLY;BYDAY=MO', 'The big fern\nand the cactus']);
       assert.equal((await a('POST', '/api/v1/tasks?path=Home.md', { text: 'x', recur: 'now and then' })).status, 400);
       assert.equal((await a('POST', '/api/v1/tasks?path=Home.md', { text: 'Bins', recur: 'FREQ=WEEKLY;BYDAY=TH' })).data.recur, 'every week on Thursday');
-      // Each field changes only its own part of the line; 🔺 stays 🔺.
-      let r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: 'every 2 weeks', due: '2026-12-07' });
-      assert.equal(r.data.text, 'Water the plants #task 🔺 🔁 every 2 weeks 📅 2026-12-07');
+      const nth = await a('POST', '/api/v1/tasks?path=Plain.md', { text: 'Lunch', recur: 'FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1' });
+      assert.deepEqual([nth.data.recur, nth.data.rrule], ['every month on the last Friday', 'FREQ=MONTHLY;BYDAY=-1FR']);
+      // Each field changes only its own part of the line (dates far ahead, so a tick moves one step); 🔺 stays 🔺.
+      let r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: 'every 2 weeks', due: '2099-12-07' });
+      assert.equal(r.data.text, 'Water the plants #task 🔺 🔁 every 2 weeks 📅 2099-12-07');
       r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: null, priority: '', notes: 'Only the fern' });
-      assert.equal(r.data.text, 'Water the plants #task 📅 2026-12-07');
+      assert.equal(r.data.text, 'Water the plants #task 📅 2099-12-07');
       assert.equal(r.data.notes, 'Only the fern');
       assert.equal((await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', due: 'tomorrow' })).status, 400);
       for (const bad of [{ priority: '__proto__' }, { priority: 'constructor' }, { state: '__proto__' }, { state: 'toString' }, { recur: 'every '.repeat(80) }]) {
@@ -1309,8 +1311,8 @@ test('REST API: tokens, notes and checklist items', async (t) => {
       // Done on a repeating item moves it on to its next date, like a click.
       await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', recur: 'every week', notes: '' });
       r = await a('PUT', '/api/v1/task?path=Home.md', { match: 'Water', state: 'done' });
-      assert.deepEqual([r.data.state, r.data.due, r.data.notes], ['todo', '2026-12-14', null]);
-      assert.equal((await a('GET', '/api/v1/note?path=Home.md')).data.content, '- [ ] Water the plants #task 🔁 every week 📅 2026-12-14\n- [ ] Bins 🔁 every week on Thursday\n');
+      assert.deepEqual([r.data.state, r.data.due, r.data.notes], ['todo', '2099-12-14', null]);
+      assert.equal((await a('GET', '/api/v1/note?path=Home.md')).data.content, '- [ ] Water the plants #task 🔁 every week 📅 2099-12-14\n- [ ] Bins 🔁 every week on Thursday\n');
     });
 
     await t.test('a read-only token can read but not write', async () => {
@@ -1444,7 +1446,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
-    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false, writing: false }, 'a new setup starts with every add-on off');
+    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false, writing: false, meetingNotes: false }, 'a new setup starts with every add-on off');
     assert.equal((await c.call('GET', '/api/habits')).status, 404);
     // No public URL with a domain: public links (and, without sign-in, live collaboration) can't work yet.
     assert.match(cfg.featureNeeds.publicLinks, /public URL/);
@@ -1453,6 +1455,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
     const range = `from=${encodeURIComponent('2026-11-01T00:00:00Z')}&to=${encodeURIComponent('2026-12-01T00:00:00Z')}`;
     assert.equal((await c.call('GET', `/api/calendar/events?${range}`)).status, 404);
     assert.match((await c.call('GET', `/api/calendar/events?${range}`)).data.error, /switched off/);
+    assert.equal((await c.call('GET', '/api/calendar/event-notes')).status, 404);
     assert.equal((await c.call('GET', '/api/v1')).status, 404);
     assert.equal((await c.call('POST', '/api/shares', { path: 'x.md' })).status, 404);
     assert.equal((await c.call('POST', '/api/presence', { id: 'tab1', path: 'x.md' })).data.allowed, false);
@@ -1472,7 +1475,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
-    assert.ok(Object.entries(f).every(([k, v]) => v === (k !== 'habits' && k !== 'writing')), 'an upgrade takes nothing away (and adds nothing new)');
+    assert.ok(Object.entries(f).every(([k, v]) => v === !['habits', 'writing', 'meetingNotes'].includes(k)), 'an upgrade takes nothing away (and adds nothing new)');
   } finally { await srv.stop(); }
   // A setup that already had switches gets a newer add-on (Habits) switched off.
   const had = tmp();

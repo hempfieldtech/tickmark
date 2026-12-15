@@ -684,13 +684,14 @@
             <option value="every week">Every week</option>
             <option value="every 2 weeks">Every 2 weeks</option>
             <option value="every month">Every month</option>
+            <optgroup label="On a day of the month" data-monthly></optgroup>
             <option value="custom">Custom…</option>
           </select></label>
           <label>Priority <select id="hb-new-prio">
             <option value="">None</option><option value="🔺">Highest</option><option value="⏫">High</option><option value="🔼">Medium</option><option value="🔽">Low</option><option value="⏬">Lowest</option>
           </select></label>
         </div>
-        <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every week on monday, friday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
+        <label id="hb-new-custom" hidden><span>Rule <span class="note">(e.g. every 2 days, every month on the 1st and 3rd monday)</span></span> <input id="hb-new-rule" autocomplete="off" spellcheck="false"></label>
         <label class="tick-only">Repeat from <select id="hb-new-whendone"><option value="due">The due date</option><option value="done">When it's done</option></select></label>
         <div class="row">
           <label><span id="hb-new-date-l">First due</span> <input id="hb-new-date" type="date"></label>
@@ -868,10 +869,11 @@
           <option value="every week">Every week</option>
           <option value="every 2 weeks">Every 2 weeks</option>
           <option value="every month">Every month</option>
+          <optgroup label="On a day of the month" data-monthly></optgroup>
           <option value="every year">Every year</option>
           <option value="custom">Custom…</option>
         </select></label>
-        <label class="grow" id="card-repeat-custom" hidden><span>Rule <span class="note">(e.g. every 2 weeks on monday, friday)</span></span> <input id="card-repeat-text" autocomplete="off" spellcheck="false"></label>
+        <label class="grow" id="card-repeat-custom" hidden><span>Rule <span class="note">(e.g. every 2 weeks on monday, every month on the last friday)</span></span> <input id="card-repeat-text" autocomplete="off" spellcheck="false"></label>
         <label id="card-repeat-done-row">Repeat from <select id="card-repeat-done"><option value="due">The due date</option><option value="done">When it's done</option></select></label>
       </div>
       <p class="note" id="card-repeat-hint"></p>
@@ -933,6 +935,24 @@
         <span class="grow"></span>
         <button type="button" data-close class="btn ghost">Cancel</button>
         <button class="btn primary" id="daily-ok">Save and open</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-meeting" class="dlg small" aria-labelledby="meeting-h">
+    <form id="meeting-form" class="card-form">
+      <h3 id="meeting-h">Meeting notes</h3>
+      <p class="note">An event's note is named by its day and title. Pick where these notes go and what a new one starts with.</p>
+      <label>Folder <select id="meeting-folder-pick"></select></label>
+      <label id="meeting-newfolder-row">New folder's name <input id="meeting-folder" autocomplete="off" spellcheck="false" placeholder="Meetings"></label>
+      <p class="note" id="meeting-eg"></p>
+      <label>Template <select id="meeting-template"></select></label>
+      <p class="note">In a template, <code>{{event}}</code>, <code>{{date}}</code>, <code>{{start}}</code>, <code>{{end}}</code>, <code>{{location}}</code>, <code>{{calendar}}</code> and <code>{{description}}</code> become the event's own.</p>
+      <p class="note err" id="meeting-msg"></p>
+      <div class="dlg-actions">
+        <span class="grow"></span>
+        <button type="button" data-close class="btn ghost">Cancel</button>
+        <button class="btn primary" id="meeting-ok">Save and make the note</button>
       </div>
     </form>
   </dialog>

@@ -10,6 +10,7 @@ import { detectCompletions, habitKey, habitTitle, parseGoal, inScope } from '../
 import { countWords } from '../public/shared/words.js';
 import { noteGoal, findMentions, writingStats } from '../public/shared/writing-tools.js';
 import { describeRecurrence } from '../public/shared/recur.js';
+import { noteEvent } from '../public/shared/meeting-note.js';
 import { sha } from './vault.js';
 
 // Notes in Templates/ are blueprints: their repeating items aren't habits (same rule as sync.js's isTemplate).
@@ -51,7 +52,7 @@ export class Index {
       CREATE TABLE IF NOT EXISTS word_day (path TEXT, day TEXT, start INTEGER, now INTEGER, PRIMARY KEY (path, day));
     `);
     // Columns added after a table first shipped.
-    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section'], ['files', 'words'], ['files', 'goal']]) {
+    for (const [table, col] of [['sync_states', 'section'], ['deleted_tasks', 'section'], ['files', 'words'], ['files', 'goal'], ['files', 'event']]) {
       if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} TEXT`);
     }
     this.tagOpts = { itemTags: ['task'], sectionTags: ['sync'] };
@@ -95,7 +96,7 @@ export class Index {
       else this.db.prepare('INSERT INTO word_day (path, day, start, now) VALUES (?, ?, ?, ?)').run(rel, today, prev ? (prev.words ?? words) : fresh ? 0 : words, words);
       for (const c of done) this.habitDone(c.key, c.occ, c.day, 'note');
       if (!isTemplatePath(rel)) for (const t of tasks) if (t.recur && t.status !== 'cancelled') this.db.prepare('INSERT OR IGNORE INTO habit_seen (key, first) VALUES (?, ?)').run(habitKey(t, rel), today);
-      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title, words, goal) VALUES (?, ?, ?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title, words, goalCol(content));
+      this.db.prepare('INSERT OR REPLACE INTO files (path, mtime, size, hash, title, words, goal, event) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(rel, mtime, size, hash, title, words, goalCol(content), noteEvent(content));
       this.db.prepare('DELETE FROM fts WHERE path = ?').run(rel);
       this.db.prepare('INSERT INTO fts (path, title, body) VALUES (?, ?, ?)').run(rel, title, content);
       this.db.prepare('DELETE FROM tasks WHERE path = ?').run(rel);
@@ -292,6 +293,10 @@ export class Index {
   // ---- writing tools (the "writing" add-on; see public/shared/writing-tools.js)
   /** Notes with a word goal in their frontmatter: { path: { goal, due, words } }, for the sidebar's rings. */
   /** One note's word goal with its word count, or null (sent with each note's change notice). */
+  /** Notes that belong to a calendar event: [{ path, event }] (see shared/meeting-note.js). */
+  eventNotes() {
+    return this.db.prepare("SELECT path, event FROM files WHERE event IS NOT NULL AND event != '' ORDER BY path").all().filter((r) => !isTemplatePath(r.path)).map((r) => ({ path: r.path, event: r.event }));
+  }
   goalOf(rel) {
     const r = this.db.prepare('SELECT goal, words FROM files WHERE path = ?').get(rel);
     if (!r?.goal) return null;

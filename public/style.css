@@ -1236,6 +1236,10 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 .cal-event .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-event .cal-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
 .cal-event .ev-rep { font-size: 10px; }
+.cal-cell .cal-event .ev-rep:has(+ .ev-note) { display: none; } /* a narrow day: room for the title */
+.cal-event .ev-note { flex: none; display: inline-flex; }
+.cal-event .ev-note svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+#meeting-newfolder-row[hidden] { display: none; }
 .cal-event.dragging { opacity: .4; }
 .cal-task .sync-mark { margin: 0; flex: none; vertical-align: 0; }
 .cal-task .sync-mark svg { width: 11px; height: 11px; display: block; }

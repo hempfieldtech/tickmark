@@ -75,6 +75,8 @@ export function eventsFromICS(ics, { href, etag, account }) {
       account, href, etag,
       uid: getProp(ev, 'UID')?.value || '',
       recurrenceId: getProp(ev, 'RECURRENCE-ID')?.value || null,
+      // Which occurrence of a repeating event this is, however it was moved (for its meeting note).
+      occ: icalTime(getProp(ev, 'RECURRENCE-ID'))?.value || start.value,
       recurring: !!(getProp(ev, 'RRULE') || getProp(ev, 'RECURRENCE-ID')),
       title: unescapeText(getProp(ev, 'SUMMARY')?.value || ''),
       location: unescapeText(getProp(ev, 'LOCATION')?.value || ''),
@@ -84,6 +86,14 @@ export function eventsFromICS(ics, { href, etag, account }) {
     });
   }
   return out;
+}
+
+/** An event for the browser, with `nid`: a short code for its UID, which its meeting note keeps
+ *  (public/shared/meeting-note.js). Copies stored before meeting notes existed get their `occ` here. */
+export function withNoteId(e) {
+  const id = e.uid || `${e.account}|${e.href}`;
+  return { ...e, nid: crypto.createHash('sha256').update(id).digest('hex').slice(0, 12),
+    occ: e.occ || icalTime(e.recurrenceId ? { value: e.recurrenceId, params: {} } : null)?.value || e.start };
 }
 
 const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
