@@ -37,6 +37,11 @@ export class Workspace {
     // Live collaboration: who has which note open (by browser tab), and public-link viewers.
     this.presence = new Map(); // tab id → { id, name, device, path, line, at }
     this.publicClients = new Set(); // { res, kind: 'note' | 'folder', path }
+    // Folders shared between people (server/folder-shares.js): who else hears of changes here, who's in
+    // the notes shared with this person, and the notes someone this is shared with is typing in.
+    this.onBroadcast = null;
+    this.sharedPeople = null;
+    this.guestHolds = new Map(); // key → { user, path, until }
     this.config = new Config(dataDir, { cipher, owner: name || '' });
     this.index = new Index(path.join(dataDir, 'index.sqlite'));
     this.index.migrateLegacyStates(this.config.get().accounts[0]?.id);
@@ -81,7 +86,7 @@ export class Workspace {
     this.sync = new SyncEngine({
       vault: this.vault, index: this.index,
       getConfig: () => this.config.get(),
-      getHolds: () => { const now = Date.now(); for (const [p, t] of this.holds) if (t < now) this.holds.delete(p); return [...this.holds.keys()]; },
+      getHolds: () => { const now = Date.now(); for (const [p, t] of this.holds) if (t < now) this.holds.delete(p); for (const [k, h] of this.guestHolds) if (h.until < now) this.guestHolds.delete(k); return [...this.holds.keys(), ...[...this.guestHolds.values()].map((h) => h.path)]; },
       owner: name,
       onStatus: (s) => this.broadcast('sync', s),
       log: (...a) => console.log(name ? `[${name}]` : '', ...a),
@@ -185,9 +190,14 @@ export class Workspace {
 
   hashOf(rel) { return this.index.db.prepare('SELECT hash FROM files WHERE path=?').get(rel)?.hash; }
 
-  broadcast(event, data) {
+  /** Send a notice to this person's own open apps, and nobody else. */
+  toClients(event, data) {
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of this.clients) send(res, msg);
+  }
+  broadcast(event, data) {
+    this.toClients(event, data);
+    this.onBroadcast?.(event, data);
     // Public pages showing that note (or its folder) reload it.
     if (event === 'file') for (const c of this.publicClients) if (covers(c, data.path)) send(c.res, `event: change\ndata: ${JSON.stringify({})}\n\n`);
   }
@@ -205,7 +215,7 @@ export class Workspace {
     const viewers = {};
     // Visitors editing through the link show as people (with a caret), not in the viewer count.
     for (const c of this.publicClients) if (c.kind === 'note' && !this.presence.has(c.pid)) viewers[c.path] = (viewers[c.path] || 0) + 1;
-    return { people: [...this.presence.values()].map(({ at, ...p }) => p), publicViewers: viewers };
+    return { people: [...[...this.presence.values()].map(({ at, user, ...p }) => p), ...(this.sharedPeople?.() || [])], publicViewers: viewers };
   }
   /** Tell everyone who's where, at most every 100 ms however often it changes. */
   broadcastPresence() {
@@ -346,6 +356,7 @@ export class Workspace {
     clearInterval(this.pingTimer);
     clearInterval(this.dueTimer);
     clearTimeout(this.goalTimer);
+    clearTimeout(this.sharedTreeTimer);
     this.watcher?.close();
     for (const res of this.clients) res.end();
     this.clients.clear();

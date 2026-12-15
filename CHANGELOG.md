@@ -24,6 +24,9 @@ tags it, which publishes `:latest` and the version tags.
 
 - **Diagrams and maths** (Settings → Editor, off until you switch it on): ` ```mermaid ` blocks show as diagrams and `$x^2$`, `$$ … $$` or ` ```math ` as formulas, the way Obsidian and GitHub write them, in the preview, embeds, descriptions, public links, print and the HTML export (Word keeps the source). Amounts like $5 stay text. Mermaid 12.4.1 and KaTeX 0.19.1 are part of Tickmark, load only for a note that uses them, and are kept for offline use after that. Diagrams are drawn in a separate hidden page with its own strict policy and shown as pictures, so nothing in one can run, load anything or restyle the app.
 
+### Shared folders
+- **Share a folder with someone else on the same server**, to read or to edit together (a folder's menu → Share with someone). A new add-on in Settings → Features, off until you switch it on, and both people need it on. The other person sees the folder under **Shared with me** in the sidebar and works in the owner's own files: there's one copy, changes and (with Live collaboration) cursors show live, its tasks sync with the owner's task list only, and what's deleted goes to the owner's trash. Stopping, or leaving, ends it at once. `/api/folder-shares`, `<data>/folder-shares.json`.
+
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.

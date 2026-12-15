@@ -1446,7 +1446,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
-    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false, writing: false, meetingNotes: false }, 'a new setup starts with every add-on off');
+    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false, writing: false, meetingNotes: false, folderShare: false }, 'a new setup starts with every add-on off');
     assert.equal((await c.call('GET', '/api/habits')).status, 404);
     // No public URL with a domain: public links (and, without sign-in, live collaboration) can't work yet.
     assert.match(cfg.featureNeeds.publicLinks, /public URL/);
@@ -1475,7 +1475,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
-    assert.ok(Object.entries(f).every(([k, v]) => v === !['habits', 'writing', 'meetingNotes'].includes(k)), 'an upgrade takes nothing away (and adds nothing new)');
+    assert.ok(Object.entries(f).every(([k, v]) => v === !['habits', 'writing', 'meetingNotes', 'folderShare'].includes(k)), 'an upgrade takes nothing away (and adds nothing new)');
   } finally { await srv.stop(); }
   // A setup that already had switches gets a newer add-on (Habits) switched off.
   const had = tmp();
@@ -1495,7 +1495,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   // With a public URL that has a domain, nothing is missing.
   srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_PUBLIC_URL: 'https://notes.example.com' });
   try {
-    assert.deepEqual((await client(srv.base).call('GET', '/api/config')).data.featureNeeds, {});
+    assert.deepEqual(Object.keys((await client(srv.base).call('GET', '/api/config')).data.featureNeeds), ['folderShare']); // …but a second person to share a folder with
   } finally { await srv.stop(); }
   srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'vim, API' });
   try {

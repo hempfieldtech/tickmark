@@ -62,6 +62,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') && !CACHEABLE_API.test(url.pathname)) return;
+  // A note someone else shared isn't kept for offline: when they stop sharing it, no copy stays behind.
+  if (url.pathname === '/api/file' && url.searchParams.get('path')?.startsWith('.shared/')) return;
   if (url.pathname.startsWith('/p/') || url.pathname === '/sw.js') return; // public pages and this file: always fresh
 
   if (LIB.test(url.pathname)) { e.respondWith(lib(req, url)); return; }

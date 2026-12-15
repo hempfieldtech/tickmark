@@ -114,7 +114,7 @@ export class Attachments {
   }
 
   /** Send one. Only known media types show inline; nothing served from here can run scripts. */
-  serve(name, res, { download = false } = {}) {
+  serve(name, res, { download = false, cache = 'private, max-age=3600' } = {}) {
     let abs, st;
     try { abs = this.file(name); st = fs.statSync(abs); } catch { return false; }
     if (!st.isFile()) return false;
@@ -123,7 +123,7 @@ export class Attachments {
       'Content-Type': type || 'application/octet-stream',
       'Content-Length': st.size,
       'Content-Disposition': `${type && !download ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': cache,
       'X-Content-Type-Options': 'nosniff',
       // Sandboxed, so an SVG or HTML file opened on its own can't run scripts on this origin. (A PDF
       // can't be sandboxed or the browser's viewer won't open it; that viewer runs apart from the page.)

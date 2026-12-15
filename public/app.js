@@ -30,6 +30,7 @@ import { initProperties } from './properties.js';
 import { initHelp } from './help.js';
 import { initAbout } from './about.js';
 import { initApiPanel } from './api-panel.js';
+import { initSharedFolders, isShared } from './shared-folders.js';
 import { initAttachments } from './attachments.js';
 import { initExport } from './export.js';
 import { drawFootnotes, footnoteClick, writingExtensions } from './shared/writing-md.js';
@@ -150,10 +151,22 @@ const S = {
 };
 // Folding headings in the editor (editor-folds.js): el.editor.value and its selection stay the real text.
 const folds = installFolds(el.editor, { store, path: () => S.path, onChange: () => { renderGutter(); renderCursors(); } });
-const tagOpts = () => ({ itemTags: S.config?.itemTags || ['task'], sectionTags: S.config?.sectionTags || ['sync'] });
+let SF = null; // folders shared with other people (public/shared-folders.js), set up with the other parts at the end
+/** The folder someone shared that the open note is in, or null for a note of your own. */
+const sharedHere = () => (isShared(S.path) ? SF?.folderOf(S.path) || null : null);
+/** The note list `path` belongs to: your own notes, or the notes of the shared folder it's in. */
+const listOf = (path) => (isShared(path) ? SF?.files(path) || [] : S.files);
+/** May this note be changed? Says so when not (someone shared it read-only). */
+function mayEdit(path = S.path) {
+  if (!isShared(path) || !SF || SF.canEdit(path)) return true;
+  toast(`This note is ${SF.folderOf(path)?.owner || 'someone else'}'s, shared with you to read`);
+  return false;
+}
+const tagOpts = () => sharedHere() || ({ itemTags: S.config?.itemTags || ['task'], sectionTags: S.config?.sectionTags || ['sync'] });
 /** "Syncs with <account>" for a synced item's mark: an item tag wins over a section tag, earlier accounts
  *  win ties (as accountFor in server/sync.js). */
 function syncMarkTitle(t) {
+  if (sharedHere()) return `Syncs with ${sharedHere().owner}'s task list, not yours`;
   const accts = S.config?.accounts || [];
   const norm = (x) => String(x).replace(/^#/, '').trim().toLowerCase();
   const a = (t?.syncTags || []).map((g) => accts.find((x) => (x.itemTags || []).map(norm).includes(norm(g)))).find(Boolean)
@@ -451,7 +464,7 @@ function drawStates(root) {
 }
 
 /** Markdown to clean HTML for a container matching `scope`. */
-const md = (text, scope) => cleanHtml(marked.parse(text), scope);
+const md = (text, scope) => { const h = cleanHtml(marked.parse(text), scope); return S.mode === 'note' && isShared(S.path) && SF ? SF.fileUrls(h, S.path) : h; };
 
 /**
  * An Edit / Preview switch for a dialog's Markdown description (the card editor's, a new event's).
@@ -573,7 +586,7 @@ function renderPreview(opts) {
   });
   if (!isTemplate(S.path)) markSyncScopes(fresh, text);
 
-  const key = [S.path, JSON.stringify(tagOpts()), JSON.stringify((S.config?.accounts || []).map((a) => [a.name, a.sectionTags])), feat('kanban')].join('\0');
+  const key = [S.path, !!sharedHere()?.edit, JSON.stringify([tagOpts().itemTags, tagOpts().sectionTags]), JSON.stringify((S.config?.accounts || []).map((a) => [a.name, a.sectionTags])), feat('kanban')].join('\0');
   const reuse = opts?.full !== true && key === previewKey;
   previewKey = key;
   el.preview.querySelector(':scope > .filter-banner')?.remove(); // applyTaskFilter puts it back
@@ -608,7 +621,7 @@ function renderPreview(opts) {
     cb.dataset.i = i;
     const line = lines[i];
     const li = cb.closest('li');
-    cb.disabled = line == null;
+    cb.disabled = line == null || !!(sharedHere() && !sharedHere().edit);
     if (line == null) { delete cb.dataset.line; return; }
     cb.dataset.line = line;
     const on = synced.has(line), link = on && linked.has(line);
@@ -640,6 +653,7 @@ function renderPreview(opts) {
  * frontmatter when the note's own tags include one (then every checklist item in it syncs). */
 /** The name of the CalDAV connection a section tag routes to (Settings → CalDAV), or a generic one. */
 function accountNameFor(tag) {
+  if (sharedHere()) return `${sharedHere().owner}'s task list`;
   const a = (S.config?.accounts || []).find((x) => (x.sectionTags || []).map(normTag).includes(normTag(tag)));
   return a?.name?.trim() || 'your CalDAV task list';
 }
@@ -681,7 +695,7 @@ function embedStamp(target) {
 /** This tab saved `content` to `path` (reply `r` of PUT/POST /api/file): keep the note list's date and the
  *  embed copy up to date from that, instead of downloading both again. */
 function ownWrite(path, r, content) {
-  const f = S.files.find((x) => x.path === path);
+  const f = listOf(path).find((x) => x.path === path);
   if (f && r?.mtime) f.mtime = r.mtime;
   if (r?.mtime) embedCache.set(path, { mtime: r.mtime, content, hash: r.hash }); else dropEmbed(path);
   remember(path, content, r?.hash, r?.mtime);
@@ -701,7 +715,7 @@ function remember(path, content, hash, mtime) {
  * (no need to download the whole list for that) and forget a remembered copy that's now out of date.
  */
 function noteChanged(d) {
-  const f = S.files.find((x) => x.path === d.path);
+  const f = listOf(d.path).find((x) => x.path === d.path);
   if (f && d.mtime) { f.mtime = d.mtime; if (d.size != null) f.size = d.size; saveTreeCopy(); }
   if (noteMem.get(d.path)?.hash !== d.hash) noteMem.delete(d.path);
 }
@@ -714,7 +728,7 @@ const staleEmbeds = (node) => [...node.querySelectorAll('span.embed[data-stamp]'
 async function embedText(path) {
   const pend = store.get(pendingKey(path)); // changed offline and not uploaded yet: show that
   if (pend) return pend.content;
-  const mtime = S.files.find((f) => f.path === path)?.mtime;
+  const mtime = listOf(path).find((f) => f.path === path)?.mtime;
   const hit = embedCache.get(path);
   if (hit && hit.mtime === mtime) return hit.content;
   return (await fetchEmbed(path)).content;
@@ -724,7 +738,7 @@ const embedLoads = new Map(); // path → the download under way, so two embeds 
 function fetchEmbed(path) {
   if (embedLoads.has(path)) return embedLoads.get(path);
   const p = api('GET', `/api/file?path=${enc(path)}`).then((f) => {
-    const mtime = S.files.find((x) => x.path === path)?.mtime;
+    const mtime = listOf(path).find((x) => x.path === path)?.mtime;
     embedCache.set(path, { mtime, content: f.content, hash: f.hash });
     return f;
   }).finally(() => embedLoads.delete(path));
@@ -785,7 +799,7 @@ async function refreshEmbedsOf(path, d = null) {
 const embedPaths = () => [...new Set([...el.preview.querySelectorAll('span.embed[data-path]')].map((b) => b.dataset.path))];
 /** The cached copy is still the one on screen, under the note list's (new) date for it. */
 function restampCache(p) {
-  const hit = embedCache.get(p), mtime = S.files.find((x) => x.path === p)?.mtime;
+  const hit = embedCache.get(p), mtime = listOf(p).find((x) => x.path === p)?.mtime;
   if (hit) hit.mtime = mtime;
 }
 async function fillEmbeds(root, chain) {
@@ -900,6 +914,7 @@ function toggleFold(h) {
 // (two quick Calendar changes in one note lost the first that way). Only the uploads overlap.
 const embedEditChain = new Map();
 function editEmbedded(path, fn, { fresh = false } = {}) {
+  if (!mayEdit(path)) return Promise.resolve();
   const prev = embedEditChain.get(path) || Promise.resolve();
   const step = prev.then(() => applyEmbeddedEdit(path, fn, fresh));
   const queued = step.then((changed) => changed, () => false);
@@ -919,7 +934,7 @@ async function applyEmbeddedEdit(path, fn, fresh = false) {
   const pend = store.get(pendingKey(path));
   let base = null;
   if (!pend) {
-    const hit = embedCache.get(path), mtime = S.files.find((f) => f.path === path)?.mtime;
+    const hit = embedCache.get(path), mtime = listOf(path).find((f) => f.path === path)?.mtime;
     if (hit && hit.mtime === mtime && !fresh) base = hit.content;
     else base = (await fetchEmbed(path)).content;
   }
@@ -995,8 +1010,10 @@ const scheduleWordCount = (() => { let t = 0; return () => { clearTimeout(t); t 
 function resolveLink(target) {
   const t = target.replace(/[#^].*$/, '').trim().toLowerCase().replace(/\.md$/, '');
   if (!t) return null;
-  return S.files.find((f) => f.path.toLowerCase().replace(/\.md$/, '') === t) ||
-    S.files.find((f) => basename(f.path).toLowerCase() === t.split('/').pop()) || null;
+  // In a shared note, links are to notes of that shared folder: never to your own notes by the same name.
+  const list = listOf(S.path), root = isShared(S.path) ? S.path.split('/').slice(0, 2).join('/').toLowerCase() + '/' : '';
+  return list.find((f) => f.path.toLowerCase().replace(/\.md$/, '') === root + t) ||
+    list.find((f) => basename(f.path).toLowerCase() === t.split('/').pop()) || null;
 }
 
 /** The headings of a note's text, outside code blocks, by name (tags left out, as [[Note#Heading]] uses them). */
@@ -1036,6 +1053,7 @@ async function openLink(target) {
   const name = target.replace(/[#^].*$/, '').trim();
   if (!name && heading && S.mode === 'note') return goHeading(heading); // [[#Heading]]: in this note
   if (!name) return;
+  if (isShared(S.path)) return SF.newShared(/\//.test(name) ? joinPath(S.path.split('/').slice(0, 2).join('/'), dirname(name.replace(/^\/+/, ''))).replace(/\/$/, '') : dirname(S.path), basename(name));
   const file = (/\.md$/i.test(name) ? name : name + '.md');
   // [[Name]] makes the note next to the one linking to it; [[Folder/Name]] and [[/Name]] are from the vault's root.
   const path = /\//.test(file) || !S.path ? file.replace(/^\/+/, '') : joinPath(dirname(S.path), file);
@@ -1064,17 +1082,19 @@ const toggleTask = (text, lineNo, opts) => changeTask(text, lineNo, null, opts);
 
 function changeTask(text, lineNo, ch, opts = {}) {
   // An item can't be completed while it has unchecked sub-items; cancelling it cancels them too.
-  const r = changeItem(text, lineNo, ch, { ...opts, moveCompleted: S.config?.moveCompleted !== false });
+  const r = changeItem(text, lineNo, ch, { ...opts, moveCompleted: (sharedHere() || S.config)?.moveCompleted !== false });
   if (r.open) toast(`Finish its ${r.open} sub-item${r.open === 1 ? '' : 's'} first`);
   return r.text;
 }
 
 function applyEdit(text) {
+  if (!mayEdit()) return;
   setEditorText(text);
   onEdited({ now: true }); // a click (checkbox, shortcut), not typing: save straight away
 }
 
 function replaceRange(start, end, text) {
+  if (!mayEdit()) return;
   const ed = el.editor;
   // An edit that reaches into a folded section opens it instead, so nothing changes out of sight.
   if (folds.touches(start, end)) { toast('Opened the folded section'); return; }
@@ -1299,14 +1319,14 @@ function tabsMoved(from, to) {
 function renderTabs() {
   const bar = $('#tabbar');
   if (!S.tabs) return; // drawn before the tabs are set up
-  const known = (p) => S.files.some((f) => f.path === p);
+  const known = (p) => (isShared(p) ? !SF || SF.known(p) : S.files.some((f) => f.path === p));
   if (S.files.length) { const n = S.tabs.length; S.tabs = S.tabs.filter((t) => known(t.path) || t.path === S.path); if (S.tabs.length !== n) saveTabs(); } // trashed elsewhere
   bar.hidden = !tabsActive() || !S.tabs.length;
   el.app.classList.toggle('has-tabs', !bar.hidden);
   if (bar.hidden) { bar.innerHTML = ''; return; }
   bar.innerHTML = S.tabs.map((t) => {
     const on = S.mode === 'note' && t.path === S.path;
-    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-path="${esc(t.path)}" draggable="true" title="${esc(t.path.replace(/\.md$/i, ''))}">`
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-path="${esc(t.path)}" draggable="true" title="${esc(isShared(t.path) && SF ? `${SF.where(t.path)} ${basename(t.path)}` : t.path.replace(/\.md$/i, ''))}">`
       + `<span class="tab-name">${esc(basename(t.path))}</span>${tabTyped(t) ? '<span class="tab-dot" aria-label="Typed changes"></span>' : ''}`
       + `<button type="button" class="tab-x" aria-label="Close ${esc(basename(t.path))}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
@@ -1370,6 +1390,7 @@ function setTabs(on) {
 }
 mobile.addEventListener?.('change', () => renderTabs());
 function onEdited({ now = false } = {}) {
+  if (isShared(S.path) && !mayEdit()) { el.editor.value = S.base; S.clean = null; S.lastText = S.base; return; } // Vim and the like write past a read-only box
   if (!now) {
     S.lastInputAt = Date.now(); holdNote(); // typing waits for Save; a click syncs as before
     if (S.clean == null) S.clean = S.lastText; // the note before this typing
@@ -1460,7 +1481,7 @@ function updateSuggest() {
   const m = /\[\[([^\]|#^\n]*)$/.exec(before);
   if (!m) return closeSuggest();
   const q = m[1].trim().toLowerCase();
-  const scored = S.files.filter((f) => f.path !== S.path && !isTemplate(f.path)).map((f) => {
+  const scored = listOf(S.path).filter((f) => f.path !== S.path && !isTemplate(f.path)).map((f) => {
     const name = basename(f.path).toLowerCase(), full = f.path.toLowerCase();
     const score = !q ? 3 : name.startsWith(q) ? 0 : name.includes(q) ? 1 : full.includes(q) ? 2 : -1;
     return { f, score };
@@ -1470,7 +1491,7 @@ function updateSuggest() {
   suggest.items = scored.map((x) => x.f.path);
   suggest.start = pos - m[1].length;
   suggest.i = Math.min(suggest.i, suggest.items.length - 1);
-  renderSuggestBox(suggest.items.map((p) => `${esc(basename(p))}${dirname(p) ? ` <span class="dir">${esc(dirname(p))}</span>` : ''}`));
+  renderSuggestBox(suggest.items.map((p) => `${esc(basename(p))}${dirname(p) ? ` <span class="dir">${esc(isShared(p) ? SF.where(p) : dirname(p))}</span>` : ''}`));
 }
 // Other notes' headings, fetched on the first [[Note# and kept a little while.
 const headingCache = new Map();
@@ -1522,7 +1543,7 @@ function pickSuggest(i) {
   if (!path) return;
   const ed = el.editor, name = basename(path);
   // A name that more than one note has gets its folder too.
-  const target = S.files.filter((f) => basename(f.path).toLowerCase() === name.toLowerCase()).length > 1 ? path.replace(/\.md$/i, '') : name;
+  const target = listOf(path).filter((f) => basename(f.path).toLowerCase() === name.toLowerCase()).length > 1 ? path.replace(/\.md$/i, '').replace(/^\.shared\/[^/]+\//, '') : name;
   const end = ed.selectionStart;
   const closing = ed.value.slice(end, end + 2) === ']]' ? '' : ']]';
   replaceRange(suggest.start, end, target + closing);
@@ -1875,7 +1896,7 @@ el.preview.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (a) {
     const href = a.getAttribute('href');
-    if (/^https?:|^mailto:|^\/attachments\//i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; return; }
+    if (/^https?:|^mailto:|^\/attachments\/|^\/api\/folder-shares\//i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; return; }
     if (!href.startsWith('#') && /\.md(#.*)?$/i.test(href)) {
       e.preventDefault();
       const rel = decodeURI(href.replace(/#.*$/, ''));
@@ -1964,7 +1985,7 @@ async function save() {
       }
       S.savedAt = Date.now();
       updateSaveState();
-      if (S.hold !== path) scheduleSync(250); // a note being typed in syncs on Save (or when you leave it)
+      if (S.hold !== path && !isShared(path)) scheduleSync(250); // a note being typed in syncs on Save (or when you leave it)
     } catch (e) {
       if (e.status && e.status !== 401) { updateSaveState('error'); toast(`Couldn't save: ${e.message}`); }
       else { // offline, or signed out: keep the edit on this device until it can be saved
@@ -2054,6 +2075,7 @@ async function flushPending({ only = null } = {}) {
       } catch (e) {
         if (!e.status) return false; // still offline
         store.del(pendingKey(path));
+        if (isShared(path) && e.status < 500) { SF.rescue(path, p.content); continue; } // no longer shared (or read-only now): not lost
         toast(`Couldn't upload offline edits to ${basename(path)}: ${e.message}`);
       }
     }
@@ -2156,10 +2178,10 @@ async function open(path, { line = null, push = true, find = null, file = null, 
   // Opened recently: draw the copy kept in memory at once, then check with the server (below).
   let fromMem = false;
   const mem = !file && noteMem.get(path);
-  if (mem && S.files.some((f) => f.path === path && !f.offline)) { file = { path, content: mem.content, hash: mem.hash, mtime: mem.mtime }; fromMem = true; }
+  if (mem && listOf(path).some((f) => f.path === path && !f.offline)) { file = { path, content: mem.content, hash: mem.hash, mtime: mem.mtime }; fromMem = true; }
   if (!file) try { file = await api('GET', `/api/file?path=${enc(path)}`); } catch (e) {
     const pend = store.get(pendingKey(path));
-    if (!pend) { toast(e.status === 404 ? `${basename(path)} no longer exists` : `Couldn't open: ${e.message}`); return; }
+    if (!pend) { toast(e.status === 404 ? (isShared(path) ? `“${basename(path)}” isn't shared with you any more` : `${basename(path)} no longer exists`) : `Couldn't open: ${e.message}`); return; }
     file = { path, content: pend.baseContent, hash: null };
   }
   const pend = store.get(pendingKey(path));
@@ -2181,15 +2203,15 @@ async function open(path, { line = null, push = true, find = null, file = null, 
   store.set('last', path);
   if (push && location.hash !== '#' + enc(path)) history.pushState(null, '', '#' + enc(path));
   el.title.value = basename(path);
-  el.title.disabled = false;
+  showWhere();
   sizeTitle();
-  el.crumbs.textContent = dirname(path) ? dirname(path).replaceAll('/', ' / ') + ' /' : '';
   document.title = `${basename(path)} · ${S.brand?.name || 'Tickmark'}`;
   vim.reset();
   applyView();
   renderPreview({ first: line == null && !find });
   renderWordCount();
   renderTree();
+  SF?.renderShared();
   renderTabs();
   updateSaveState();
   reportPresence();
@@ -2221,6 +2243,15 @@ async function open(path, { line = null, push = true, find = null, file = null, 
   if (find) revealText(find);
   loadBacklinks();
   if (fromMem) reloadIfClean(); // redraws only if the server's copy differs from the remembered one
+}
+
+/** The folder in front of the note's name; whose it is for a shared note, which may be read-only. */
+function showWhere() {
+  const edit = !isShared(S.path) || !SF || SF.canEdit(S.path);
+  el.title.disabled = !edit;
+  el.editor.readOnly = !edit;
+  el.app.classList.toggle('read-only-note', !edit);
+  el.crumbs.textContent = isShared(S.path) ? (edit ? '' : 'Read-only: ') + (SF?.where(S.path) || '') : dirname(S.path) ? dirname(S.path).replaceAll('/', ' / ') + ' /' : '';
 }
 
 /** Show where `q` (a search) first appears in the open note: selected in the editor, marked in the preview. */
@@ -2263,7 +2294,7 @@ function revealText(q) {
 S.hold = null;
 let holdTimer = null;
 function holdNote() {
-  if (S.mode !== 'note' || !S.path || !syncConfigured()) return;
+  if (S.mode !== 'note' || !S.path || !(isShared(S.path) ? sharedHere()?.syncs : syncConfigured())) return;
   if (S.hold === S.path) return;
   releaseHold({ sync: true });
   S.hold = S.path;
@@ -2283,7 +2314,7 @@ function releaseHold({ sync = true, keepalive = false, left = false, send = true
   const done = keepalive
     ? fetch('/api/hold', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {})
     : api('POST', '/api/hold', { path, on: false }).catch(() => {});
-  if (sync) scheduleSync(800);
+  if (sync && !isShared(path)) scheduleSync(800); // a shared note syncs with its owner's tasks, on the server
   renderSaveButtons();
   return done;
 }
@@ -2294,6 +2325,11 @@ async function saveAndSync() {
   S.tabDot = false; renderTabs();
   // The release has to reach the server with (not after) the sync, or the sync still sees the note as
   // held, skips it and says everything is up to date: so it rides along in the sync request.
+  if (isShared(S.path)) {
+    const to = sharedHere()?.syncs ? `Saved. Its tasks go to ${sharedHere().owner}'s task list.` : 'Saved';
+    await flushSave(); await releaseHold({ sync: false });
+    return toast(to);
+  }
   const release = S.hold;
   if (!syncConfigured()) { releaseHold({ sync: false }); await flushSave(); return toast('Saved'); }
   releaseHold({ sync: false, send: false });
@@ -2305,8 +2341,8 @@ async function saveAndSync() {
 function renderSaveButtons() {
   const note = S.mode === 'note' && !!S.path;
   // In Preview a tick or a new task saves at once, so the button only shows there while something is held.
-  $('#btn-save').hidden = !note || (effectiveView() === 'read' && !S.hold);
-  $('#btn-save-fab').hidden = !(note && mobile.matches && effectiveView() === 'edit');
+  $('#btn-save').hidden = !note || el.editor.readOnly || (effectiveView() === 'read' && !S.hold);
+  $('#btn-save-fab').hidden = !(note && !el.editor.readOnly && mobile.matches && effectiveView() === 'edit');
   for (const b of [$('#btn-save'), $('#btn-save-fab')]) {
     b.classList.toggle('pending', !!S.hold);
     b.removeAttribute('title');
@@ -2317,8 +2353,7 @@ $('#btn-save-fab').onclick = () => saveAndSync();
 addEventListener('pagehide', () => releaseHold({ sync: false, keepalive: true }));
 
 // ---- merge conflicts: when edits from here and elsewhere touched the same lines, the note holds both
-// versions between <<<<<<< / ======= / >>>>>>> markers (see shared/conflicts.js) and its tasks wait.
-// A bar says so in every view, and Resolve… lists each conflict with both versions side by side: keep
+// versions between // A bar says so in every view, and Resolve… lists each conflict with both versions side by side: keep
 // one, keep both, or edit it by hand. Choices apply through the editor, so the note saves and syncs
 // as after any edit; a conflict left unchosen keeps its markers.
 function renderConflictBar() {
@@ -2451,6 +2486,7 @@ async function reloadIfClean() {
 
 async function loadBacklinks() {
   if (!S.path) return;
+  if (isShared(S.path)) { el.backlinks.innerHTML = ''; $('#mentions').hidden = true; return; } // only its owner knows what links to it
   try {
     const list = await api('GET', `/api/backlinks?path=${enc(S.path)}`);
     el.backlinks.innerHTML = list.length ? `<h4>Linked from</h4>` + list.map((p) => `<a href="#" data-path="${esc(p)}">${esc(basename(p))}</a>`).join('') : '';
@@ -2482,7 +2518,7 @@ function openHome() {
   const has = (p) => p && S.files.some((f) => f.path === p);
   if (h.startsWith('note:') && has(h.slice(5))) return open(h.slice(5), { push: false });
   const last = store.get('last'); // also when the chosen note or add-on is gone
-  if (has(last)) open(last, { push: false });
+  if (has(last) || isShared(last) && SF?.files(last).some((f) => f.path === last)) open(last, { push: false });
 }
 /** The note a typed name or path means: exact path, then path without .md, then a unique name. */
 function noteByName(s) {
@@ -2901,6 +2937,7 @@ const FEATURE_INFO = [
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
   ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
+  ['folderShare', 'Shared folders', 'Share a folder with someone else who signs in here, to read or to edit together (a folder\'s menu → Share with someone). While it\'s on, others who have it on can pick your name.'],
   ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
 ];
 // How Settings → Features is laid out: groups of add-ons, each a heading like the other Settings pages
@@ -2909,7 +2946,7 @@ const FEATURE_INFO = [
 const FEATURE_GROUPS = [
   { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
   { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
-  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes on the web.', items: ['themes', 'api', 'publicLinks'] },
+  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes for other people.', items: ['themes', 'api', 'folderShare', 'publicLinks'] },
 ];
 // Meeting notes are an option of the Calendar: a switch under its own.
 const FEATURE_OPTIONS = { calendar: () => featureRow('meetingNotes'), meetingNotes: () => meetings.settingsHTML(), habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
@@ -2974,6 +3011,7 @@ function applyFeatures() {
   if (!feat('vim') && S.vim) { S.vim = false; vim.disable(); $('#vim-mode').hidden = true; } // the saved choice stays for when it's back
   else if (feat('vim') && !S.vim && S.config?.prefs?.vim) { S.vim = true; vim.enable(); }
   $('.css-card').hidden = !feat('themes');
+  if (S.booted) SF?.loadShared();
   W?.applyWriting();
   if (S.mode === 'note') schedulePreview(); // boards ↔ lists
   if (setDlg.open) { renderThemes(); setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => (b.hidden = !sectionVisible(b.dataset.sec))); }
@@ -3213,7 +3251,9 @@ async function catchUp() {
   }
   loadHabits();
   followCalendar();
+<<<<<<< HEAD
   taskLists.changed();
+  SF?.scheduleShared();
 }
 function connectEvents() {
   liveEvents?.close();
@@ -3236,6 +3276,7 @@ function connectEvents() {
     if (othersHere().length && el.editor.value !== S.base) flushSave();
     else reloadIfClean();
   });
+  es.addEventListener('folder-shares', () => SF?.scheduleShared());
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
   // Sent only when notes or folders are added, renamed, moved or removed (a changed note's date comes with its own notice).
   es.addEventListener('tree', (e) => { taskLists.changed(); if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
@@ -3375,8 +3416,8 @@ const { loadAttachments, openAttachments } = initAttachments({ $, api, ask, base
 const { exportAs, printNote } = initExport({ api, basename, cmp, drawRich, drawStates, el, enc, esc, flushSave,
   isTemplate: (...a) => isTemplate(...a), lex: (t) => marked.lexer(t), md, renderPreview, S, toast });
 // public/file-tree.js
-const { loadTree, moveToFolder, newFolder, newNote, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({
-  $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline,
+const { loadTree, moveToFolder, newFolder, newNote, renamePath, renderTree, scheduleTree, setVaultOpen, toggleAllFolders, trashPath } = initFileTree({
+  isShared, SF: () => SF, showWhere, $, addOfflineFiles, api, applyView, ask, atPointer, basename, CHEV, cmp, confirmDlg, copyText, createNoteFast, createOffline,
   debounce, dirname, effectiveView, el, enc, esc, pickTemplate: (...a) => pickTemplate(...a), exportAs,
   flushSave, isBoardNote, isTemplate: (...a) => isTemplate(...a), isTemplateDir: (...a) => isTemplateDir(...a),
   joinPath, loadShareIndex, mobile, open, openAttachments, openCalendar: (...a) => openCalendar(...a),
@@ -3414,6 +3455,9 @@ W = initWriting({ $, S, api, applyEdit, ask, basename, closeOnBackdrop, editEmbe
 const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trashedCount, updateTrashCount } = initRecovery({
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
+// public/shared-folders.js
+SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, closeOnBackdrop, cmp, confirmDlg, dirname, el, enc, esc, feat, loadTree, open,
+  openTab: (p) => open(p, { newTab: true }), pendingKey, refreshNote: () => { showWhere(); renderPreview({ full: true }); renderSaveButtons(); }, renamePath, S, showMenu, store, tabsActive, toast, trashPath });
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
@@ -3463,6 +3507,7 @@ async function boot() {
   }
   try { S.sync = await api('GET', '/api/sync'); } catch {}
   if (!(await loadTree())) throw new Error("couldn't load your notes from the server");
+  await SF.loadShared();
   // The tabs left open on this device (notes since trashed drop out when the row is drawn).
   { const saved = store.get('openTabs'); if (saved?.paths?.length) { S.tabs = saved.paths.map((path) => ({ path })); S.lastTab = saved.last || null; } }
   connectEvents();
