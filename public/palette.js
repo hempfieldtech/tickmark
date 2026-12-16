@@ -88,7 +88,7 @@ export function initPalette(ctx) {
         isBoardNote(el.editor.value)
           ? { id: 'note-board', label: 'Note: Show as text', detail: 'instead of a board', run: () => setBoardNote(false) }
           : { id: 'note-board', label: 'Note: Show as board', detail: 'kanban view of its checklists', feature: 'kanban', run: () => setBoardNote(true) },
-        { id: 'note-share', label: 'Note: Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
+        { id: 'note-share', label: 'Note: Share…', demoOff: true, feature: 'sharing', run: () => openShare(S.path, false) },
         { id: 'note-deleted', label: 'Note: Deleted tasks…', run: () => openDeleted({ path: S.path }) },
         { id: 'note-link', label: 'Note: Copy link to this note', run: () => copyText(`[[${basename(S.path)}]]`, 'Link copied') },
         { id: 'note-reveal', label: 'Note: Show in the sidebar', run: () => revealInTree(S.path) },

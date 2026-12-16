@@ -182,11 +182,10 @@ export function initFileTree(ctx) {
       items.push({ label: 'Export as one HTML file', run: () => exportAs('html', folder) });
       items.push({ label: 'Export as one Word document', run: () => exportAs('docx', folder) });
     }
-    if (folder != null && S.me?.mode === 'multi' && S.config?.features?.folderShare) items.push({ label: 'Share with someone…', run: () => SF().openFolderShare(folder) });
     if (touchInput) items.push(isPinned(path, folder != null) ? { label: 'Unpin', run: () => togglePin(path, folder != null) } : { label: 'Pin to top', run: () => togglePin(path, folder != null) });
     items.push({ label: 'Rename…', run: () => renamePath(path, folder != null) });
     items.push({ label: 'Select', run: () => { S.selecting = true; if (!S.sel.has(rowKey(row))) toggleSel(row); else renderTree(); } });
-    items.push({ label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(path, folder != null) });
+    items.push({ label: 'Share…', demoOff: true, feature: 'sharing', run: () => openShare(path, folder != null) });
     items.push({ label: 'Move to trash', danger: true, run: () => trashPath(path, folder != null) });
     showMenu(anchor, items);
   }
@@ -489,13 +488,13 @@ export function initFileTree(ctx) {
       { label: 'Print or save as PDF…', run: () => printNote() },
       { label: 'Outline', feature: 'writing', run: () => toggleOutline() },
       { label: 'Properties…', run: () => openProps() },
-      { label: 'Share…', demoOff: true, feature: 'publicLinks', run: () => openShare(S.path, false) },
+      { label: 'Share…', demoOff: true, feature: 'sharing', run: () => openShare(S.path, false) },
       isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },
       { label: 'Sort tasks…', run: () => setTimeout(openSortPicker) },
       { label: 'Move to trash', danger: true, run: () => trashPath(S.path, false) },
     ];
     // Someone else's note: only what works on it, and only reading when it's shared to read.
-    showMenu(e.currentTarget, !isShared(S.path) ? items : items.filter((x) => (SF().canEdit(S.path) ? !NOT_SHARED.includes(x.label) : READ.includes(x.label))));
+    showMenu(e.currentTarget, !isShared(S.path) ? items : items.filter((x) => (SF().canEdit(S.path) ? !NOT_SHARED.includes(x.label) && (!x.danger || SF().canMove(S.path)) : READ.includes(x.label))));
   };
   $('#btn-help').onclick = (e) => showMenu(e.currentTarget, [
     { label: 'Help', run: () => openHelp() },

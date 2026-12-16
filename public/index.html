@@ -206,7 +206,7 @@
         <button type="button" data-sec="deleted">Deleted tasks</button>
         <button type="button" data-sec="editor">Editor</button>
         <button type="button" data-sec="features">Features</button>
-        <button type="button" data-sec="shares">Public links</button>
+        <button type="button" data-sec="shares">Sharing</button>
         <button type="button" data-sec="sso">Single sign-on</button>
         <button type="button" data-sec="tasks">Tasks</button>
         <button type="button" data-sec="templates">Templates</button>
@@ -399,11 +399,20 @@
 
 
         <section data-sec="shares" class="set-body">
-          <p class="note">Notes and folders you've shared. Anyone with a link can read what it points to (for a folder, every note in it,
-            including ones added later) but nothing else. Links marked “can edit” also let them change those notes (not create, rename or delete any). Share from a note's <b>⋯</b> menu or a folder's menu in the sidebar.</p>
+          <p class="note">What you share. To share something, pick <b>Share…</b> in a note's <b>⋯</b> menu or a folder's menu in the sidebar.</p>
+          <div id="shares-people" hidden>
+            <h4 class="sub-head">People here</h4>
+            <ul id="shares-people-list" class="users"></ul>
+            <p class="note" id="shares-people-empty" hidden>Nothing is shared with anyone here.</p>
+          </div>
+          <div id="shares-public">
+          <h4 class="sub-head">Public links</h4>
+          <p class="note">Anyone with a link can read what it points to (for a folder, every note in it,
+            including ones added later) but nothing else. Links marked “can edit” also let them change those notes (not create, rename or delete any).</p>
           <p class="note warn-note" id="shares-blocked" hidden></p>
           <ul id="shares-list" class="users"></ul>
-          <p class="note" id="shares-empty" hidden>Nothing is shared.</p>
+          <p class="note" id="shares-empty" hidden>There are no public links.</p>
+          </div>
           <div id="shares-all" hidden>
             <h4 class="sub-head">Everyone's links</h4>
             <p class="note">As an admin you can see every user's public links and stop any of them.</p>
@@ -833,16 +842,23 @@
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
     <div class="set-body">
-      <p class="note warn-note" id="share-blocked" hidden></p>
-      <p class="note" id="share-what"></p>
-      <div id="share-off"><button type="button" id="btn-share-create" class="btn primary">Create public link</button></div>
-      <div id="share-on" hidden>
-        <div class="row"><input id="share-url" readonly aria-label="Public link"><button type="button" id="btn-share-copy" class="btn">Copy</button></div>
-        <label class="check"><input type="checkbox" id="share-edit"> Anyone with the link can edit</label>
+      <section id="share-people" aria-labelledby="share-people-h">
+        <h4 id="share-people-h">People here</h4>
+        <ul class="users" id="share-people-list"></ul>
+        <p class="note" id="share-people-none">There's nobody to share with yet. People show here once they switch on Shared folders and notes themselves (Settings → Features).</p>
+        <p class="note" id="share-people-what"></p>
+      </section>
+      <section id="share-public" aria-labelledby="share-public-h">
+        <h4 id="share-public-h">Public link</h4>
+        <p class="note warn-note" id="share-blocked" hidden></p>
+        <ul class="users" id="share-public-row"><li><span class="who"><b>Anyone with the link</b></span><select id="share-public-access" aria-label="What anyone with the link can do"></select></li></ul>
+        <div id="share-on" hidden>
+          <div class="row"><input id="share-url" readonly aria-label="Public link"><button type="button" id="btn-share-copy" class="btn">Copy</button></div>
+          <a id="share-open" target="_blank" rel="noopener">Open in a new tab</a>
+        </div>
+        <p class="note" id="share-what"></p>
         <p class="note" id="share-edit-off" hidden>Guests editing is part of Live collaboration, which is switched off (Settings → Features), so links are read-only.</p>
-        <div class="row between"><a id="share-open" target="_blank" rel="noopener">Open in a new tab</a>
-          <button type="button" id="btn-share-stop" class="btn danger">Stop sharing</button></div>
-      </div>
+      </section>
     </div>
   </dialog>
 

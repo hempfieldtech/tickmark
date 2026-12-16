@@ -1,4 +1,4 @@
-// Folders shared between people: every rule in server/folder-shares.js, over HTTP, with two or three users.
+// Folders and notes shared between people: every rule in server/folder-shares.js, over HTTP, with two or three users.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -169,8 +169,8 @@ test('paths: traversal, links, hidden files, other files and moves across are re
   assert.ok((await sam.call('POST', '/api/rename', { from: `.shared/${id}/Plan.md`, to: 'Plan.md' })).status >= 400);
   assert.ok((await sam.call('POST', '/api/rename', { from: 'Mine.md', to: `.shared/${id}/Mine.md` })).status >= 400);
   assert.equal(s.read('alex', 'Work/Plan.md'), 'plan'); assert.equal(s.read('alex', 'Secret.md'), 'secret'); assert.equal(s.read('sam', 'Mine.md'), 'mine');
-  // What can be shared: a real folder, named exactly.
-  for (const p of ['', '..', 'work', 'Alias', 'Secret.md', '.trash', 'Work/dir', `.shared/${id}`]) assert.equal((await alex.call('POST', '/api/folder-shares', { path: p, to: 'sam' })).status, 404, p);
+  // What can be shared: a real folder or note, named exactly.
+  for (const p of ['', '..', 'work', 'Alias', 'secret.md', 'Secret', '.trash', 'Work/dir', 'Work/link.md', 'Work/.hidden.md', 'Work/data.txt', 'Alias/P.md', '../alex/Secret.md', `.shared/${id}`, `.shared/${id}/Plan.md`]) assert.equal((await alex.call('POST', '/api/folder-shares', { path: p, to: 'sam' })).status, 404, p);
   // Case: another case is another note, as in your own vault (no way round anything).
   assert.equal((await sam.call('GET', `/api/file?path=${E(`.shared/${id}/plan.md`)}`)).status, fs.existsSync(s.file('alex', 'Work/plan.md')) ? 200 : 404);
 });
@@ -289,6 +289,64 @@ test('nested and overlapping shares', async (t) => {
     assert.equal((await sam.call('GET', `/api/file?path=${E(p)}`)).data.content, 'x', p);
     assert.equal((await sam.call('PUT', `/api/file?path=${E(p)}`, { content: 'y' })).status, 403, p);
   }
+});
+
+test('one note: that note only, and only its owner renames, moves or deletes it', async (t) => {
+  const s = await setup(t);
+  const { alex, sam, kim } = s;
+  s.put('alex', 'Work/Plan.md', 'plan'); s.put('alex', 'Work/Other.md', 'secret'); s.put('alex', 'Top.md', 'secret');
+  const id = await share(alex, 'Work/Plan.md', 'sam', true), v = `.shared/${id}/Plan.md`, at = (p) => `/api/file?path=${E(p)}`;
+  const [inc] = await incoming(sam);
+  assert.deepEqual([inc.kind, inc.name, inc.owner, inc.files.map((f) => f.path), inc.folders], ['note', 'Plan', 'alex', [v], []]);
+  assert.ok(!JSON.stringify(inc).includes('Work'), 'where the owner keeps it stays theirs');
+  assert.deepEqual((await alex.call('GET', '/api/folder-shares')).data.outgoing.map((x) => [x.path, x.kind, x.to, x.edit]), [['Work/Plan.md', 'note', 'sam', true]]);
+  assert.equal((await sam.call('PUT', at(v), { content: 'plan 2', baseContent: 'plan' })).status, 200);
+  assert.equal(s.read('alex', 'Work/Plan.md'), 'plan 2');
+  for (const p of ['Other.md', 'plan.md', 'Plan.md/x.md', '../Top.md', 'Work/Plan.md', 'New.md', '']) for (const [m, u, b] of [['GET', at(`.shared/${id}/${p}`)], ['PUT', at(`.shared/${id}/${p}`), { content: 'x' }], ['POST', '/api/file', { path: `.shared/${id}/${p}`, content: 'x' }]]) {
+    const r = await sam.call(m, u, b);
+    assert.ok(r.status >= 400 && r.status < 500 && !JSON.stringify(r.data).includes('secret'), `${m} ${p} → ${r.status}`);
+  }
+  assert.equal((await sam.call('DELETE', at(v))).status, 403);
+  assert.equal((await sam.call('POST', '/api/rename', { from: v, to: `.shared/${id}/B.md` })).status, 403);
+  assert.equal((await kim.call('GET', at(v))).status, 404);
+  assert.deepEqual(fs.readdirSync(s.file('alex', 'Work')).sort(), ['Other.md', 'Plan.md']);
+  // Notices: of this note, not of the one beside it.
+  const ev = await sam.stream(); await sleep(300);
+  await alex.call('PUT', at('Work/Other.md'), { content: 'secret 2' }); await alex.call('PUT', at('Work/Plan.md'), { content: 'plan 3' });
+  await until(() => ev.got.some((x) => x.event === 'file' && x.data.path === v));
+  assert.ok(!JSON.stringify(ev.got).includes('Other'));
+  // Its files: only those pasted into it.
+  await alex.call('POST', '/api/attachments', { name: 'o.txt', data: Buffer.from('o').toString('base64'), note: 'Work/Other.md' });
+  await alex.call('POST', '/api/attachments', { name: 'p.txt', data: Buffer.from('p').toString('base64'), note: 'Work/Plan.md' });
+  await alex.call('PUT', at('Work/Plan.md'), { content: '![](/attachments/p.txt) ![](/attachments/o.txt)' });
+  assert.equal((await sam.call('GET', `/api/folder-shares/${id}/attachments/p.txt`)).data, 'p');
+  assert.equal((await sam.call('GET', `/api/folder-shares/${id}/attachments/o.txt`)).status, 404);
+  // It follows a rename, its folder's too; to read only means it.
+  await alex.call('POST', '/api/rename', { from: 'Work/Plan.md', to: 'Work/Big plan.md' }); await alex.call('POST', '/api/rename', { from: 'Work', to: 'Job' });
+  const w = `.shared/${id}/Big plan.md`;
+  assert.equal((await sam.call('GET', at(w))).status, 200);
+  assert.equal((await sam.call('GET', at(v))).status, 404);
+  await alex.call('PUT', '/api/folder-shares', { id, edit: false });
+  assert.equal((await sam.call('PUT', at(w), { content: 'x' })).status, 403);
+  // With its folder shared too: refused both ways round, not shared twice.
+  assert.equal((await alex.call('POST', '/api/folder-shares', { path: 'Job', to: 'sam' })).status, 409);
+  const k = await share(alex, 'Job', 'kim', true);
+  assert.equal((await alex.call('POST', '/api/folder-shares', { path: 'Job/Big plan.md', to: 'kim' })).status, 409);
+  // Someone with the folder renames it: sam's share follows. Deletes it: that share ends, also when it's put back.
+  assert.equal((await kim.call('POST', '/api/rename', { from: `.shared/${k}/Big plan.md`, to: `.shared/${k}/Plan.md` })).status, 200);
+  assert.equal((await sam.call('GET', at(v))).status, 200);
+  assert.equal((await kim.call('DELETE', at(`.shared/${k}/Plan.md`))).status, 200);
+  assert.deepEqual(await incoming(sam), []);
+  await alex.call('POST', '/api/trash/restore', { name: (await alex.call('GET', '/api/trash')).data[0].name });
+  assert.equal((await sam.call('GET', at(v))).status, 404);
+  // Deleted outside Tickmark, then another note by that name: not shared.
+  await share(alex, 'Top.md', 'sam', true);
+  fs.rmSync(s.file('alex', 'Top.md')); await sleep(1200); s.put('alex', 'Top.md', 'private'); await sleep(400);
+  assert.deepEqual(await incoming(sam), []);
+  // Leaving.
+  const last = await share(alex, 'Top.md', 'sam', true);
+  assert.equal((await sam.call('DELETE', `/api/folder-shares?id=${last}`)).status, 200);
+  assert.equal(s.read('alex', 'Top.md'), 'private');
 });
 
 test('renamed folders stay shared; trashed, deleted or replaced ones do not', async (t) => {

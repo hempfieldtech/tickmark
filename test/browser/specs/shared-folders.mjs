@@ -21,6 +21,7 @@ export default async function () {
     if (label) { await t.ev(`[...document.querySelectorAll('#menu button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`); await sleep(500); }
     return l;
   };
+  const access = (t, v) => t.ev(`(()=>{const x=document.querySelector('#share-people-list select');x.value=${JSON.stringify(v)};x.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   const login = async (t, name) => {
     await t.goto(srv.url + '/');
     await t.ev(`(()=>{const f=document.querySelector('#login-form');f.username.value=${JSON.stringify(name)};f.password.value='correct horse';f.requestSubmit()})()`);
@@ -38,15 +39,15 @@ export default async function () {
     const feats = (c, on) => fetch(srv.url + '/api/config', { method: 'PUT', headers: { ...json, Cookie: c }, body: JSON.stringify({ features: { folderShare: on } }) });
     await feats(ca, false); await feats(cs, false);
     await login(a, 'alex'); await login(s, 'sam');
-    ok('switched off: no menu item', !(await menu(a, '#tree [data-folder="Work"]')).includes('Share with someone…'));
+    ok('switched off: no menu item', !(await menu(a, '#tree [data-folder="Work"]')).includes('Share…'));
     await a.ev(`document.querySelector('#menu').hidden=true`);
     for (const t of [a, s]) { await t.ev(`(()=>{const c=document.querySelector('[data-feature="folderShare"]');document.querySelector('#btn-settings')?.click();})()`); await sleep(600); await t.ev(`document.querySelector('[data-feature="folderShare"]').click()`); await sleep(600); await t.ev(`document.querySelector('#dlg-settings').close()`); }
 
-    await menu(a, '#tree [data-folder="Work"]', 'Share with someone…');
-    ok('the dialog offers sam', (await a.ev(`[...document.querySelectorAll('#fs-who option')].map(o=>o.textContent).join()`)) === 'sam');
-    await click(a, '#fs-go'); await sleep(900);
-    ok('…and lists them once shared', /sam/.test(await text(a, '#fs-list') || ''));
-    await a.ev(`document.querySelector('#dlg-folder-share').close()`);
+    await menu(a, '#tree [data-folder="Work"]', 'Share…');
+    ok('the dialog lists sam, without access', (await a.ev(`[...document.querySelectorAll('#share-people-list li')].map(o=>o.dataset.to+':'+o.querySelector('select').value).join()`)) === 'sam:');
+    await access(a, 'edit'); await sleep(900);
+    ok('…and what they can do once shared', (await a.ev(`document.querySelector('#share-people-list select').value`)) === 'edit');
+    await a.ev(`document.querySelector('#dlg-share').close()`);
     ok("alex's folder is marked as shared", await a.ev(`!!document.querySelector('#tree [data-folder="Work"] .t-people')`));
     ok('sam sees it at once, with whose it is', /Shared with me.*Work.*alex/s.test(await text(s, '#shared-tree') || ''), await text(s, '#shared-tree'));
     ok('…apart from their own notes', !/Work/.test(await text(s, '#tree') || ''));
@@ -86,20 +87,20 @@ export default async function () {
     await a.ev(`document.querySelector('#btn-save').click()`); await sleep(1200);
 
     // Read-only.
-    await menu(a, '#tree [data-folder="Work"]', 'Share with someone…');
-    await a.ev(`(()=>{const x=document.querySelector('#fs-list select');x.value='';x.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(1500);
+    await menu(a, '#tree [data-folder="Work"]', 'Share…');
+    await access(a, 'read'); await sleep(1500);
     ok('made read-only: the open note says so and locks', /^Read-only: alex/.test(await text(s, '#crumbs')) && await s.ev(`document.querySelector('#editor').readOnly && document.querySelector('#title').disabled && document.querySelector('#preview input.task-cb').disabled`));
     const was = fs.readFileSync(file('alex', 'Work/Plan.md'), 'utf8');
     await s.ev(`document.querySelector('#editor').focus()`); await s.type('nope'); await s.ev(`document.querySelector('#preview input.task-cb').click()`); await sleep(800);
     ok('nothing sam does changes it', fs.readFileSync(file('alex', 'Work/Plan.md'), 'utf8') === was && !(await s.ev(`document.querySelector('#editor').value.includes('nope')`)));
-    await a.ev(`(()=>{const x=document.querySelector('#fs-list select');x.value='1';x.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(1500);
+    await access(a, 'edit'); await sleep(1500);
     ok('and editable again', await s.ev(`!document.querySelector('#editor').readOnly`));
 
     // Stopped while sam has typed something that isn't saved yet.
-    await a.ev(`document.querySelector('#dlg-folder-share').close()`); await a.ev(`document.querySelector('#tree [data-path="Diary.md"]').click()`); await sleep(1500);
+    await a.ev(`document.querySelector('#dlg-share').close()`); await a.ev(`document.querySelector('#tree [data-path="Diary.md"]').click()`); await sleep(1500);
     await s.ev(`(()=>{const e=document.querySelector('#editor');e.focus();e.setSelectionRange(0,0)})()`); await s.type('Unsaved words\n'); await sleep(100);
-    await menu(a, '#tree [data-folder="Work"]', 'Share with someone…');
-    await click(a, '#fs-list [data-act="stop"]'); await sleep(2000);
+    await menu(a, '#tree [data-folder="Work"]', 'Share…');
+    await access(a, ''); await sleep(2000);
     ok("stopping closes sam's open note and empties the list", await s.ev(`document.querySelector('#shared-tree').hidden && document.querySelector('#editor').hidden`));
     ok('what sam typed is kept as their own note', fs.existsSync(file('sam', 'Plan (my unsaved copy).md')) && fs.readFileSync(file('sam', 'Plan (my unsaved copy).md'), 'utf8').startsWith('Unsaved words'));
     ok("…and not in alex's", !fs.readFileSync(file('alex', 'Work/Plan.md'), 'utf8').includes('Unsaved words'));

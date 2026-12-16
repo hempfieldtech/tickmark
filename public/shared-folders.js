@@ -1,5 +1,6 @@
-// Shared folders (Settings → Features): "Shared with me" under the file tree, and the dialog a folder's
-// owner shares it from. A note someone shared is at ".shared/<share id>/<path in the folder>": the
+// Shared folders and notes (Settings → Features): "Shared with me" under the file tree, and who you share
+// what with (the dialog is share-dialog.js). A note someone shared is at ".shared/<share id>/<path in the
+// folder>" (or just its file name, when it's shared by itself): the
 // server knows whose note that is and checks every request (server/folder-shares.js). Here those notes
 // stay out of S.files, so the Calendar, Habits, boards and [[links]] of your own notes never mix with
 // them.
@@ -10,7 +11,7 @@ const PATH = /^\.shared\/([A-Za-z0-9_-]{22})\/([^]+)$/;
 export const isShared = (p) => typeof p === 'string' && p.startsWith('.shared/');
 
 export function initSharedFolders(ctx) {
-  const { $, api, ask, atPointer, basename, CHEV, closeNote, closeOnBackdrop, cmp, confirmDlg, dirname, el, enc, esc, feat, loadTree, open, openTab, pendingKey, S, showMenu, store, tabsActive, toast, trashPath } = ctx;
+  const { $, api, ask, atPointer, basename, CHEV, closeNote, cmp, confirmDlg, dirname, el, enc, esc, feat, loadTree, open, openTab, pendingKey, S, showMenu, store, tabsActive, toast, trashPath } = ctx;
   const on = () => S.me?.mode === 'multi' && S.config?.features?.folderShare === true && feat('folderShare');
 
   // ---------------------------------------------------------------- what's shared
@@ -18,13 +19,16 @@ export function initSharedFolders(ctx) {
   const incoming = () => S.shared?.incoming || [];
   /** The shared folder a note is in ({ id, name, owner, edit, syncs, itemTags, … }), or null. */
   const folderOf = (p) => { const m = PATH.exec(p || ''); return m ? incoming().find((x) => x.id === m[1]) || null : null; };
+  const what = (s) => (s.kind === 'note' ? 'note' : 'folder');
+  /** Can you rename, move or delete it? Only inside a folder: a note shared by itself is its owner's to move. */
+  const canMove = (p) => !isShared(p) || (canEdit(p) && folderOf(p).kind !== 'note');
   const canEdit = (p) => !isShared(p) || folderOf(p)?.edit === true;
   const files = (p) => folderOf(p)?.files || [];
   const known = (p) => !S.shared || files(p).some((f) => f.path === p);
   /** Where a shared note is, in words: "alex › Projects › Notes". */
   function where(p) {
     const s = folderOf(p), sub = dirname(PATH.exec(p)?.[2] || '');
-    return s ? [s.owner, s.name, ...(sub ? sub.split('/') : [])].join(' / ') + ' /' : '';
+    return s ? [s.owner, ...(s.kind === 'note' ? [] : [s.name]), ...(sub ? sub.split('/') : [])].join(' / ') + ' /' : '';
   }
   /** Files in a shared note come from its owner, through the share. */
   const fileUrls = (html, p) => {
@@ -43,11 +47,11 @@ export function initSharedFolders(ctx) {
     S.shared = r;
     render();
     markShared();
-    if (dlg.open) renderDlg();
+    ctx.renderSharePeople();
     if (!(await leaveLost()) && S.mode === 'note' && isShared(S.path) && had != null && had !== canEdit(S.path)) {
       const text = el.editor.value;
       if (!canEdit(S.path) && text !== S.base) { el.editor.value = S.base; S.clean = null; await rescue(S.path, text); }
-      toast(canEdit(S.path) ? 'You can edit this folder now' : `${folderOf(S.path).owner} made this folder read-only for you`);
+      toast(canEdit(S.path) ? `You can edit this ${what(folderOf(S.path))} now` : `${folderOf(S.path).owner} made this ${what(folderOf(S.path))} read-only for you`);
       ctx.refreshNote();
     }
   }
@@ -70,10 +74,12 @@ export function initSharedFolders(ctx) {
   async function leaveLost() {
     if (S.mode !== 'note' || !isShared(S.path) || known(S.path)) return false;
     const p = S.path, text = el.editor.value, changed = text !== S.base;
+    const now = folderOf(p)?.kind === 'note' && files(p)[0]?.path; // the one note of its share: its owner renamed it
     store.del(pendingKey(p));
     el.editor.value = S.base; S.clean = null; // nothing left to save there
     if (changed && !(await rescue(p, text))) { el.editor.value = text; return false; }
     await closeNote();
+    if (now) { await open(now); return true; }
     toast(`“${basename(p)}” is no longer shared with you, or was moved or deleted`);
     return true;
   }
@@ -102,7 +108,8 @@ export function initSharedFolders(ctx) {
         + `${top ? `<span class="t-from">${esc(s.owner)}${s.edit ? '' : ' · read-only'}</span>` : ''}${MORE}</div>`
         + (isOpen ? `<div class="t-children">${kids(s, p) || '<p class="note" style="padding:4px 8px">Nothing in here.</p>'}</div>` : '');
     };
-    box.innerHTML = `<div class="shared-head">${PEOPLE}<span>Shared with me</span></div>` + list.map((s) => folder(s, `.shared/${s.id}`, s.name, true)).join('');
+    const single = (s) => s.files.map((f) => `<div class="t-row file${S.mode === 'note' && f.path === S.path ? ' active' : ''}" data-path="${esc(f.path)}" data-share="${s.id}" title="${esc(`${s.owner} shared this with you${s.edit ? '' : ' to read'}`)}">${FILE}<span class="name">${esc(s.name)}</span><span class="t-from">${esc(s.owner)}${s.edit ? '' : ' · read-only'}</span>${MORE}</div>`).join('');
+    box.innerHTML = `<div class="shared-head">${PEOPLE}<span>Shared with me</span></div>` + list.map((s) => (s.kind === 'note' ? single(s) : folder(s, `.shared/${s.id}`, s.name, true))).join('');
   }
   box.addEventListener('click', (e) => {
     const row = e.target.closest('.t-row');
@@ -123,13 +130,13 @@ export function initSharedFolders(ctx) {
     showMenu(anchor, [
       ...(isFolder ? [] : [{ label: 'Open', run: () => open(p) }, ...(tabsActive() ? [{ label: 'Open in new tab', run: () => openTab(p) }] : [])]),
       ...(isFolder && s.edit ? [{ label: 'New note here', run: () => newShared(p) }] : []),
-      ...(!isFolder && s.edit ? [{ label: 'Rename…', run: () => ctx.renamePath(p, false) }, { label: `Move to ${s.owner}'s trash`, danger: true, run: () => trashPath(p, false) }] : []),
-      ...(row.dataset.share ? [{ label: 'Leave this folder…', danger: true, run: () => leave(s) }] : []),
+      ...(!isFolder && canMove(p) ? [{ label: 'Rename…', run: () => ctx.renamePath(p, false) }, { label: `Move to ${s.owner}'s trash`, danger: true, run: () => trashPath(p, false) }] : []),
+      ...(row.dataset.share ? [{ label: `Leave this ${what(s)}…`, danger: true, run: () => leave(s) }] : []),
       ...(isFolder && !s.edit && !row.dataset.share ? [{ label: 'Read-only', run: () => {} }] : []),
     ]);
   }
   async function leave(s) {
-    if (!(await confirmDlg(`Leave “${s.name}”? You won't see ${s.owner}'s folder any more; ${s.owner} keeps it and would have to share it again.`, { ok: 'Leave', danger: true }))) return;
+    if (!(await confirmDlg(`Leave “${s.name}”? You won't see ${s.owner}'s ${what(s)} any more; ${s.owner} keeps it and would have to share it again.`, { ok: 'Leave', danger: true }))) return;
     try { await api('DELETE', `/api/folder-shares?id=${enc(s.id)}`); await loadShared(); } catch (e) { toast(e.message); }
   }
   /** A new note in a shared folder (made in the owner's vault, so only while the server answers). */
@@ -137,6 +144,7 @@ export function initSharedFolders(ctx) {
     const s = folderOf(dir + '/x');
     if (!s) return;
     if (!s.edit) return toast(`${s.owner} shared “${s.name}” with you to read, not to change`);
+    if (s.kind === 'note') return toast(`${s.owner} shared only this note with you, so a new one can't go beside it`);
     name = name ?? await ask(`New note in ${s.owner}'s “${s.name}”`, 'Untitled');
     if (!name) return;
     const p = `${dir}/${name.replace(/\.md$/i, '')}.md`;
@@ -149,58 +157,34 @@ export function initSharedFolders(ctx) {
     } catch (e) { toast(e.message); }
   }
 
-  // ---------------------------------------------------------------- your folders, shared with others
-  /** A small mark on the folders you share. */
+  // ---------------------------------------------------------------- yours, shared with others
+  /** A small mark on the folders and notes you share. */
   function markShared() {
     el.tree.querySelectorAll('.t-people').forEach((x) => x.remove());
     for (const p of new Set((S.shared?.outgoing || []).map((x) => x.path))) {
-      const name = el.tree.querySelector(`.t-row.folder[data-folder="${CSS.escape(p)}"] > .name`);
+      const name = el.tree.querySelector(`.t-row.folder[data-folder="${CSS.escape(p)}"] > .name, .t-row.file[data-path="${CSS.escape(p)}"] > .name`);
       name?.insertAdjacentHTML('afterend', PEOPLE);
     }
   }
-  const dlg = document.createElement('dialog');
-  dlg.id = 'dlg-folder-share';
-  dlg.className = 'dlg small share-dlg';
-  dlg.setAttribute('aria-labelledby', 'fs-title');
-  dlg.innerHTML = `<header class="set-head"><h3 id="fs-title"></h3><button type="button" class="icon-btn" data-x aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-    <div class="set-body"><p class="note" id="fs-what"></p><ul class="users" id="fs-list"></ul>
-    <div class="row" id="fs-add"><select id="fs-who" aria-label="Who to share with"></select><select id="fs-edit" aria-label="What they can do"><option value="1">Can edit</option><option value="">Can read</option></select><button type="button" class="btn primary" id="fs-go">Share</button></div>
-    <p class="note" id="fs-none">There's nobody to share with yet. People show here once they turn on Shared folders themselves (Settings → Features).</p></div>`;
-  document.body.append(dlg);
-  dlg.querySelector('[data-x]').onclick = () => dlg.close();
-  closeOnBackdrop(dlg);
-  let folder = '';
-  function renderDlg() {
-    const name = folder.split('/').pop(), mine = (S.shared?.outgoing || []).filter((x) => x.path === folder);
-    $('#fs-title').textContent = `Share “${name}” with someone here`;
-    $('#fs-what').textContent = 'They see every note in this folder, also ones you add later, and nothing else of yours. There is one copy, yours: its tasks sync with your task list only, and what they delete goes to your trash. Someone who can edit can also add, rename and delete notes in it.';
-    $('#fs-list').innerHTML = mine.map((x) => `<li data-id="${x.id}"><span class="who"><b>${esc(x.to)}</b>${x.paused ? ' <span class="badge pending">paused: they switched Shared folders off</span>' : ''}</span>`
-      + `<select data-act="edit" aria-label="What ${esc(x.to)} can do"><option value="1"${x.edit ? ' selected' : ''}>Can edit</option><option value=""${x.edit ? '' : ' selected'}>Can read</option></select><button type="button" class="btn danger" data-act="stop">Stop</button></li>`).join('');
-    const left = (S.shared?.people || []).filter((n) => !mine.some((x) => x.to === n));
-    $('#fs-who').innerHTML = left.map((n) => `<option>${esc(n)}</option>`).join('');
-    $('#fs-add').hidden = !left.length;
-    $('#fs-none').hidden = !!left.length || !!mine.length;
+  /** Everyone you can share `path` with, and what they can do: { name, access: '' | 'read' | 'edit', via, paused }. */
+  function peopleOf(path) {
+    const out = S.shared?.outgoing || [], rows = new Map();
+    for (const name of S.shared?.people || []) rows.set(name, { name, access: '' });
+    for (const x of out) {
+      const via = x.kind === 'folder' && path.startsWith(x.path + '/') ? x.path : '';
+      if (x.path === path || (via && !rows.get(x.to)?.access)) rows.set(x.to, { name: x.to, access: x.edit ? 'edit' : 'read', via, paused: x.paused });
+    }
+    return [...rows.values()].sort((a, b) => cmp(a.name, b.name));
   }
-  async function openFolderShare(p) {
-    folder = p;
-    await loadShared();
-    renderDlg();
-    if (!dlg.open) dlg.showModal();
+  /** Give `to` access to a note or folder of yours ('read' or 'edit'), change it, or end it (''). */
+  async function setAccess(path, to, access) {
+    const now = (S.shared?.outgoing || []).find((x) => x.path === path && x.to === to);
+    try {
+      if (!access) { if (now) await api('DELETE', `/api/folder-shares?id=${enc(now.id)}`); }
+      else if (now) await api('PUT', '/api/folder-shares', { id: now.id, edit: access === 'edit' });
+      else await api('POST', '/api/folder-shares', { path, to, edit: access === 'edit' });
+    } finally { await loadShared(); }
   }
-  const act = async (fn) => { try { await fn(); } catch (e) { toast(e.message); } await loadShared(); };
-  dlg.querySelector('#fs-go').onclick = () => act(async () => {
-    const to = $('#fs-who').value;
-    await api('POST', '/api/folder-shares', { path: folder, to, edit: !!$('#fs-edit').value });
-    toast(`Shared with ${to}`);
-  });
-  dlg.addEventListener('change', (e) => {
-    if (e.target.dataset.act !== 'edit') return;
-    act(() => api('PUT', '/api/folder-shares', { id: e.target.closest('li').dataset.id, edit: !!e.target.value }));
-  });
-  dlg.addEventListener('click', (e) => {
-    const li = e.target.dataset.act === 'stop' && e.target.closest('li');
-    if (li) act(async () => { await api('DELETE', `/api/folder-shares?id=${enc(li.dataset.id)}`); toast('No longer shared: they can\'t open it any more'); });
-  });
 
-  return { canEdit, fileUrls, files, folderOf, known, loadShared, markShared, newShared, openFolderShare, renderShared: render, rescue, scheduleShared: schedule, where };
+  return { canEdit, canMove, fileUrls, files, folderOf, known, loadShared, markShared, newShared, peopleOf, renderShared: render, rescue, scheduleShared: schedule, setAccess, sharingOn: on, where };
 }

@@ -30,6 +30,7 @@ import { initProperties } from './properties.js';
 import { initHelp } from './help.js';
 import { initAbout } from './about.js';
 import { initApiPanel } from './api-panel.js';
+import { initShareDialog } from './share-dialog.js';
 import { initSharedFolders, isShared } from './shared-folders.js';
 import { initAttachments } from './attachments.js';
 import { initExport } from './export.js';
@@ -2249,7 +2250,7 @@ async function open(path, { line = null, push = true, find = null, file = null, 
 /** The folder in front of the note's name; whose it is for a shared note, which may be read-only. */
 function showWhere() {
   const edit = !isShared(S.path) || !SF || SF.canEdit(S.path);
-  el.title.disabled = !edit;
+  el.title.disabled = !edit || (isShared(S.path) && !!SF && !SF.canMove(S.path));
   el.editor.readOnly = !edit;
   el.app.classList.toggle('read-only-note', !edit);
   el.crumbs.textContent = isShared(S.path) ? (edit ? '' : 'Read-only: ') + (SF?.where(S.path) || '') : dirname(S.path) ? dirname(S.path).replaceAll('/', ' / ') + ' /' : '';
@@ -2915,7 +2916,7 @@ async function discover(box) {
 // the others act immediately (account, users) or have their own Save (single sign-on).
 const SECTIONS = {
   about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', backup: 'Backup', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
-  features: 'Features', shares: 'Public links', sso: 'Single sign-on', tasks: 'Tasks', templates: 'Templates', users: 'Users',
+  features: 'Features', shares: 'Sharing', sso: 'Single sign-on', tasks: 'Tasks', templates: 'Templates', users: 'Users',
 };
 const setDlg = $('#dlg-settings');
 
@@ -2923,7 +2924,10 @@ const setDlg = $('#dlg-settings');
 // add-ons below can each be switched on or off, per person. The server refuses a switched-off
 // add-on's endpoints too (see featureOn in server/index.js).
 /** Is add-on `f` on? (On until the server says otherwise, so nothing flickers away while loading.) */
-function feat(f) { return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; } // off, or can't work here yet
+function feat(f) {
+  if (f === 'sharing') return feat('publicLinks') || (isMulti() && feat('folderShare')); // Share… has something to offer
+  return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; // off, or can't work here yet
+}
 const FEATURE_INFO = [
   ['calendar', 'Calendar', 'A month grid of your dated tasks and your calendars\' events, in the sidebar.'],
   ['meetingNotes', 'Meeting notes', 'Click an event in the Calendar to open its note, or make one. The note is named by the event\'s day and title, and stays its note when either is renamed or moved. Nothing is written to your calendar.'],
@@ -2934,8 +2938,8 @@ const FEATURE_INFO = [
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
   ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
-  ['folderShare', 'Shared folders', 'Share a folder with someone else who signs in here, to read or to edit together (a folder\'s menu → Share with someone). While it\'s on, others who have it on can pick your name.'],
-  ['publicLinks', 'Public links', 'Share a note or folder at a public address (needs a domain for this server). Off, every link stops working.'],
+  ['folderShare', 'Shared folders and notes', 'Share a folder or a note with someone else who signs in here, to read or to edit together (Share… in its menu). While it\'s on, others who have it on can pick your name.'],
+  ['publicLinks', 'Public links', 'Also share with anyone, signed in or not, by a link (Share… too; needs a domain for this server). Works by itself as well. Off, every link stops working.'],
 ];
 // How Settings → Features is laid out: groups of add-ons, each a heading like the other Settings pages
 // (so the left pane lists them under Features) with a line on what's in it. An add-on with options of
@@ -2943,9 +2947,11 @@ const FEATURE_INFO = [
 const FEATURE_GROUPS = [
   { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
   { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
-  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes for other people.', items: ['themes', 'api', 'folderShare', 'publicLinks'] },
+  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes for other people.', items: ['themes', 'api', 'folderShare'] },
 ];
 // Meeting notes are an option of the Calendar: a switch under its own.
+// Public links go further than sharing with people here: listed under it, but each works without the other.
+const FEATURE_UNDER = { folderShare: 'publicLinks' };
 const FEATURE_OPTIONS = { calendar: () => featureRow('meetingNotes'), meetingNotes: () => meetings.settingsHTML(), habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
 function featureRow(id) {
   const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
@@ -2953,7 +2959,7 @@ function featureRow(id) {
   const row = `<label class="check feat-row${needs[id] ? ' unmet' : ''}"><input type="checkbox" data-feature="${id}"${feat(id) && !needs[id] ? ' checked' : ''}${needs[id] ? ' disabled' : ''}><span><span class="check-title">${esc(name)}</span>` +
     `<span class="note">${esc(note)}</span>${needs[id] ? `<span class="note warn-note">Needs setting up first: ${esc(needs[id])}</span>` : ''}</span></label>`;
   const opts = feat(id) && FEATURE_OPTIONS[id]?.();
-  return `<div class="feat-item">${row}${opts ? `<div class="feat-opts" data-opts="${id}">${opts}</div>` : ''}</div>`;
+  return `<div class="feat-item">${row}${opts ? `<div class="feat-opts" data-opts="${id}">${opts}</div>` : ''}${FEATURE_UNDER[id] ? `<div class="feat-opts">${featureRow(FEATURE_UNDER[id])}</div>` : ''}</div>`;
 }
 function renderFeatures() {
   // An add-on that can't work on this server yet (see featureNeeds in server/index.js) is greyed out,
@@ -3022,7 +3028,7 @@ function sectionVisible(sec) {
   if (sec === 'account') return isMulti() && !!S.me.user.hasPassword; // nothing to manage without a password
   if (sec === 'users' || sec === 'sso') return !isMulti() || isAdmin(); // single-user: offers turning sign-in on
   if (sec === 'api') return feat('api');
-  if (sec === 'shares') return feat('publicLinks') || isAdmin(); // admins still see everyone's links
+  if (sec === 'shares') return feat('sharing') || isAdmin(); // admins still see everyone's links
   return true;
 }
 
@@ -3398,8 +3404,10 @@ const { at, AT_ICON, AT_LABEL, loadAbout, loadAboutTasks } = initAbout({ $, api,
 const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBranding({ $, api, basename,
   confirmDlg, esc, form, isAdmin, isMulti, openSettings, S, setDlg, THEMES, toast });
 // public/public-links.js
-const { loadShareIndex, loadShares, openShare, renderShareBadge } = initPublicLinks({ $, api, basename, confirmDlg,
-  dirname, enc, esc, feat, isAdmin, S, toast });
+const { loadShareIndex, loadShares, renderShareBadge } = initPublicLinks({ $, api, basename, confirmDlg,
+  dirname, enc, esc, feat, isAdmin, openShare: (...a) => openShare(...a), S, SF: () => SF, toast });
+// public/share-dialog.js
+const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, SF: () => SF, toast });
 // public/note-history.js
 const { openHistory } = initNoteHistory({ $, api, basename, confirmDlg, enc, esc, flushSave, relTime, renderPreview,
   S, setEditorText, toast, updateSaveState });
@@ -3454,7 +3462,7 @@ const { loadDeleted, noticeDeletions, openDeleted, openSyncLog, openTrash, trash
   $, fmtSize, api, basename, confirmDlg, describeRecurrence, dirname, el, enc, esc, loadTree, open, openSettings,
   reloadIfClean, relTime, S, scheduleSync, setDlg, showMenu, syncConfigured, toast });
 // public/shared-folders.js
-SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, closeOnBackdrop, cmp, confirmDlg, dirname, el, enc, esc, feat, loadTree, open,
+SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, cmp, confirmDlg, dirname, el, enc, esc, feat, loadTree, open, renderSharePeople,
   openTab: (p) => open(p, { newTab: true }), pendingKey, refreshNote: () => { showWhere(); renderPreview({ full: true }); renderSaveButtons(); }, renamePath, S, showMenu, store, tabsActive, toast, trashPath });
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });

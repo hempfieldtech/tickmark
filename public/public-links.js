@@ -1,10 +1,10 @@
-// Public links: share a note read-only or editable by link, list and edit your links, and (admins)
-// everyone's links. Part of the "Public links" add-on (Settings → Features).
+// Public links: which notes and folders have one (the bottom bar), and Settings → Sharing: what you share
+// with people here, your links, and (admins) everyone's links. Sharing itself is in share-dialog.js.
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
 export function initPublicLinks(ctx) {
-  const { $, api, basename, confirmDlg, dirname, enc, esc, feat, isAdmin, S, toast } = ctx;
+  const { $, api, basename, confirmDlg, dirname, enc, esc, feat, isAdmin, openShare, S, SF, toast } = ctx;
 
   // ---- public links
   /** Which notes and folders are shared (for the bottom bar's "Public link"). */
@@ -23,66 +23,6 @@ export function initPublicLinks(ctx) {
     b.title = `${folder ? `The folder “${sh.path}” is` : 'This note is'} shared: ${sh.url}`;
     b.onclick = () => openShare(sh.path, folder);
   }
-  const shareDlg = $('#dlg-share');
-  const shareState = { path: null, folder: false, share: null };
-  async function openShare(path, folder) {
-    Object.assign(shareState, { path, folder, share: null });
-    const name = folder ? path.split('/').pop() : basename(path);
-    $('#share-title').textContent = `Share “${name}”`;
-    shareWhat();
-    $('#share-off').hidden = $('#share-on').hidden = true;
-    $('#share-blocked').hidden = true;
-    if (!shareDlg.open) shareDlg.showModal();
-    let r;
-    try { r = await api('GET', '/api/shares'); } catch (e) { toast(e.message); return; }
-    if (r.blocker) { $('#share-blocked').textContent = r.blocker; $('#share-blocked').hidden = false; return; }
-    shareState.share = r.shares.find((x) => x.path === path && x.kind === (folder ? 'folder' : 'note')) || null;
-    renderShare();
-  }
-  function shareWhat() {
-    const edit = !!shareState.share?.edit && feat('collab'), folder = shareState.folder; // read-only without live collaboration
-    $('#share-what').textContent = folder
-      ? `Anyone with the link can read${edit ? ' and edit' : ''} every note in this folder, including notes added later. ${edit ? 'They can\'t create, rename or delete notes, or' : 'They can\'t change anything or'} see your other notes.`
-      : `Anyone with the link can read${edit ? ' and edit' : ''} this note. ${edit ? 'Their edits merge with yours as they type. They can\'t' : 'They can\'t change it or'} see your other notes.`;
-  }
-  function renderShare() {
-    const sh = shareState.share;
-    $('#share-off').hidden = !!sh;
-    $('#share-on').hidden = !sh;
-    if (sh) { $('#share-url').value = sh.url; $('#share-open').href = sh.url; $('#share-edit').checked = !!sh.edit; }
-    // Guests editing is live collaboration: without it the server serves every link read-only, so the box goes.
-    const collab = feat('collab');
-    $('#share-edit').closest('label').hidden = !collab;
-    $('#share-edit-off').hidden = collab;
-    shareWhat();
-  }
-  $('#share-edit').onchange = async (e) => {
-    const want = e.target.checked;
-    try {
-      shareState.share = await api('PUT', '/api/shares', { token: shareState.share.token, edit: want });
-      renderShare();
-      loadShareIndex();
-      toast(want ? 'People with the link can now edit' : 'The link is read-only again');
-    } catch (err) { e.target.checked = !want; toast(err.message); }
-  };
-  $('#btn-share-create').onclick = async () => {
-    try {
-      shareState.share = await api('POST', '/api/shares', { path: shareState.path });
-      renderShare();
-      loadShareIndex();
-      $('#share-url').select();
-      try { await navigator.clipboard.writeText(shareState.share.url); toast('Link created and copied'); } catch { toast('Link created'); }
-    } catch (e) { toast(e.message); }
-  };
-  $('#btn-share-copy').onclick = async () => {
-    $('#share-url').select();
-    try { await navigator.clipboard.writeText($('#share-url').value); toast('Link copied'); } catch { document.execCommand('copy'); toast('Link copied'); }
-  };
-  $('#btn-share-stop').onclick = async () => {
-    if (!(await confirmDlg('Stop sharing? The link stops working, and sharing again makes a new one.', { ok: 'Stop sharing', danger: true }))) return;
-    try { await api('DELETE', `/api/shares?token=${enc(shareState.share.token)}`); shareState.share = null; renderShare(); loadShareIndex(); toast('No longer shared'); } catch (e) { toast(e.message); }
-  };
-
   /** One public link as a Settings row: what it shares, its URL, Copy and Stop. */
   function shareRow(sh, onStop) {
     const li = document.createElement('li');
@@ -97,7 +37,35 @@ export function initPublicLinks(ctx) {
     return li;
   }
 
+  /** What you share with people here, one row per person. */
+  async function loadPeopleShares() {
+    const sf = SF(), box = $('#shares-people');
+    box.hidden = !sf?.sharingOn();
+    if (box.hidden) return;
+    await sf.loadShared();
+    const list = S.shared?.outgoing || [], ul = $('#shares-people-list');
+    $('#shares-people-empty').hidden = !!list.length;
+    ul.hidden = !list.length;
+    ul.innerHTML = '';
+    for (const x of list) {
+      const folder = x.kind === 'folder', label = folder ? `📁 ${x.path}` : basename(x.path) + (dirname(x.path) ? ` (${dirname(x.path)})` : '');
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="who"><b>${esc(label)}</b> with ${esc(x.to)}<span class="badge">${x.edit ? 'can edit' : 'can read'}</span>${x.paused ? '<span class="badge pending">paused: they switched sharing off</span>' : ''}</span>`
+        + '<button type="button" class="btn" data-act="change">Change…</button><button type="button" class="btn danger" data-act="stop">Stop</button>';
+      li.querySelector('[data-act="change"]').onclick = () => openShare(x.path, folder);
+      li.querySelector('[data-act="stop"]').onclick = async () => {
+        if (!(await confirmDlg(`Stop sharing “${label}” with ${x.to}?`, { ok: 'Stop sharing', danger: true }))) return;
+        try { await sf.setAccess(x.path, x.to, ''); } catch (e) { toast(e.message); }
+        loadPeopleShares();
+      };
+      ul.append(li);
+    }
+  }
+
   async function loadShares() {
+    loadPeopleShares();
+    $('#shares-public').hidden = !feat('publicLinks') && !isAdmin();
+    if ($('#shares-public').hidden) return;
     const ul = $('#shares-list');
     let r;
     try { r = await api('GET', '/api/shares'); } catch (e) { ul.innerHTML = `<li class="note err">${esc(e.message)}</li>`; return; }
@@ -135,5 +103,8 @@ export function initPublicLinks(ctx) {
     }
   }
 
-  return { loadShareIndex, loadShares, openShare, renderShareBadge };
+  // Changed from here (Change…): the lists follow when the dialog closes.
+  $('#dlg-share').addEventListener('close', () => { if ($('#dlg-settings').open && S.settingsSection === 'shares') loadShares(); });
+
+  return { loadShareIndex, loadShares, renderShareBadge };
 }

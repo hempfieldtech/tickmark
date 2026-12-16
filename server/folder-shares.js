@@ -1,7 +1,9 @@
-// Folders shared between two people on this server (Settings → Features → Shared folders).
+// Folders and single notes shared between two people on this server (Settings → Features → Shared
+// folders and notes). A share without a `kind` is a folder (from before notes could be shared).
 //
 // There is one copy of each note: the owner's, in the owner's vault, index, history and CalDAV sync. The
-// person it's shared with asks for it as ".shared/<share id>/<path inside the folder>". A vault refuses
+// person it's shared with asks for it as ".shared/<share id>/<path inside the folder>" (for a single
+// note, its file name). A vault refuses
 // every path with a part that starts with a dot, so that form means nothing to any endpoint except the
 // few below that look the share up first: an endpoint nobody thought of is refused, not leaked.
 //
@@ -16,9 +18,13 @@ export const SHARED_PATH = /^\.shared\/([A-Za-z0-9_-]{22})(?:\/([^]*))?$/;
 const fail = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
 const gone = () => fail("That isn't shared with you (any more)", 404);
 const under = (p, dir) => p.startsWith(dir + '/');
+const isNoteShare = (s) => s.kind === 'note';
+/** Is the note at `p` (in the owner's vault) part of this share? */
+const covers = (s, p) => (isNoteShare(s) ? p === s.path : under(p, s.path));
+const what = (s) => (isNoteShare(s) ? 'note' : 'folder');
 const MAX_SHARES = 200; // per owner
 
-/** Who shares which folder with whom: <data>/folder-shares.json, { id: { owner, path, to, edit, … } }. */
+/** Who shares what with whom: <data>/folder-shares.json, { id: { owner, path, kind, to, edit, … } }. */
 export class FolderShares {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'folder-shares.json');
@@ -76,17 +82,17 @@ export class FolderSharing {
   }
   live(s) { return this.valid(s) && this.featuresOf(s.owner)?.folderShare === true && this.featuresOf(s.to)?.folderShare === true; }
 
-  /** The shared folder's real place, or null when it isn't a folder in the vault any more (or is a link). */
-  folderAt(ws, rel) {
+  /** The shared folder's (or note's) real place, or null when it isn't in the vault any more (or is a link). */
+  placeOf(ws, s) {
     try {
-      const abs = ws.vault.resolve(rel);
-      return fs.lstatSync(abs).isDirectory() ? fs.realpathSync(abs) : null;
+      const abs = ws.vault.resolve(s.path), st = fs.lstatSync(abs);
+      return (isNoteShare(s) ? st.isFile() : st.isDirectory()) ? fs.realpathSync(abs) : null;
     } catch { return null; }
   }
 
   /**
    * What `user` may do at `p` (".shared/<id>/…"): { ws (the owner's), rel (the path in their vault), id,
-   * edit }. Throws unless it's a .md note inside a folder shared with them, writable if `write`.
+   * edit }. Throws unless it's a .md note shared with them, or inside a folder that is, writable if `write`.
    * When shares overlap (a folder moved into another shared one), the strictest one decides.
    */
   at(user, p, { write = false } = {}) {
@@ -96,9 +102,12 @@ export class FolderSharing {
     if (/[\\\0]/.test(sub) || sub.split('/').some((x) => !x || x.startsWith('.')) || !/\.md$/i.test(sub)) gone();
     let ws;
     try { ws = this.workspaceFor(s.owner); } catch { gone(); }
-    const base = this.folderAt(ws, s.path);
-    if (!base) { this.prune(ws); gone(); }
-    const rel = `${s.path}/${sub}`;
+    const base = this.placeOf(ws, s);
+    // A note can be away for a moment while another program writes it, so only the checks in prune's
+    // other callers end its share.
+    if (!base) { if (!isNoteShare(s)) this.prune(ws); gone(); }
+    if (isNoteShare(s) && sub !== path.posix.basename(s.path)) gone();
+    const rel = isNoteShare(s) ? s.path : `${s.path}/${sub}`;
     let abs;
     try { abs = ws.vault.resolve(rel); } catch { gone(); }
     // A link inside the folder may lead elsewhere in the owner's vault: only what's really in here counts.
@@ -106,12 +115,12 @@ export class FolderSharing {
     const there = (x) => { try { fs.lstatSync(x); return true; } catch { return false; } };
     while (!there(q)) q = path.dirname(q);
     try { const r = fs.realpathSync(q); if (r !== base && !r.startsWith(base + path.sep)) gone(); } catch { gone(); }
-    const edit = this.store.for(user.name).every((x) => x.edit || x.owner !== s.owner || !under(rel, x.path));
-    if (write && !edit) fail(`${s.owner} shared this folder with you to read, not to change`, 403);
+    const edit = this.store.for(user.name).every((x) => x.edit || x.owner !== s.owner || !covers(x, rel));
+    if (write && !edit) fail(`${s.owner} shared this ${what(s)} with you to read, not to change`, 403);
     return { ws, rel, id: s.id, share: s, edit };
   }
   /** The same note as `user` sees it. */
-  virtual(s, rel) { return `.shared/${s.id}/${rel.slice(s.path.length + 1)}`; }
+  virtual(s, rel) { return `.shared/${s.id}/${isNoteShare(s) ? path.posix.basename(s.path) : rel.slice(s.path.length + 1)}`; }
 
   // ---------------------------------------------------------------- what the two people see
   /** Names to share with: only people who have the add-on on themselves, never the whole user list. */
@@ -122,24 +131,24 @@ export class FolderSharing {
   notesIn(ws, s) {
     const all = ws.vault.list();
     return {
-      files: all.files.filter((f) => under(f.path, s.path)).map((f) => ({ ...f, path: this.virtual(s, f.path) })),
-      folders: all.folders.filter((f) => under(f, s.path)).map((f) => this.virtual(s, f)),
+      files: all.files.filter((f) => covers(s, f.path)).map((f) => ({ ...f, path: this.virtual(s, f.path) })),
+      folders: isNoteShare(s) ? [] : all.folders.filter((f) => under(f, s.path)).map((f) => this.virtual(s, f)),
     };
   }
 
   overview(user, ws) {
     this.prune(ws);
     const outgoing = this.store.by(user.name).filter((s) => this.valid(s))
-      .map((s) => ({ id: s.id, path: s.path, to: s.to, edit: s.edit, created: s.created, paused: !this.live(s) }));
+      .map((s) => ({ id: s.id, path: s.path, kind: what(s), to: s.to, edit: s.edit, created: s.created, paused: !this.live(s) }));
     const incoming = [];
     for (const s of this.store.for(user.name)) {
       if (!this.live(s)) continue;
       let ows;
       try { ows = this.workspaceFor(s.owner); } catch { continue; } // theirs can't be opened right now
-      if (!this.folderAt(ows, s.path)) { this.prune(ows); continue; }
+      if (!this.placeOf(ows, s)) { this.prune(ows); continue; }
       const cfg = ows.config.get();
       incoming.push({
-        id: s.id, name: s.path.split('/').pop(), owner: s.owner, edit: s.edit, ...this.notesIn(ows, s),
+        id: s.id, kind: what(s), name: path.posix.basename(s.path).replace(isNoteShare(s) ? /\.md$/i : /$^/, ''), owner: s.owner, edit: s.edit, ...this.notesIn(ows, s),
         // How the owner's checklists work, so a tick here does what it does for them.
         ...ows.config.allTags(), moveCompleted: cfg.moveCompleted !== false, syncs: cfg.accounts.some((a) => a.url && a.calendarUrl),
       });
@@ -150,24 +159,25 @@ export class FolderSharing {
   // ---------------------------------------------------------------- sharing, stopping, leaving
   share(user, ws, body) {
     const rel = String(body.path || '').replace(/^\/+|\/+$/g, ''), to = String(body.to || '').trim().toLowerCase();
-    // As the vault lists it: this refuses links, hidden folders and a folder shared with you.
-    if (!ws.vault.list().folders.includes(rel)) fail('That folder no longer exists', 404);
-    if (!this.partners(user).includes(to)) fail('Nobody by that name has Shared folders switched on', 404);
+    // As the vault lists it: this refuses links, hidden folders and what's shared with you.
+    const all = ws.vault.list(), kind = all.folders.includes(rel) ? 'folder' : 'note';
+    if (kind === 'note' && !(/\.md$/i.test(rel) && all.files.some((f) => f.path === rel) && this.placeOf(ws, { path: rel, kind }))) fail('That note or folder no longer exists', 404);
+    if (!this.partners(user).includes(to)) fail('Nobody by that name has Shared folders and notes switched on', 404);
     const mine = this.store.by(user.name).filter((s) => s.to === to && this.valid(s));
     const same = mine.find((s) => s.path === rel);
-    if (same) fail(`That folder is already shared with ${to}`, 409);
-    const outer = mine.find((s) => under(rel, s.path)), inner = mine.find((s) => under(s.path, rel));
-    if (outer) fail(`“${outer.path}” is already shared with ${to}, and this folder is in it`, 409);
+    if (same) fail(`That ${kind} is already shared with ${to}`, 409);
+    const outer = mine.find((s) => !isNoteShare(s) && under(rel, s.path)), inner = mine.find((s) => under(s.path, rel));
+    if (outer) fail(`“${outer.path}” is already shared with ${to}, and this ${kind} is in it`, 409);
     if (inner) fail(`“${inner.path}” in this folder is already shared with ${to}: stop sharing that first`, 409);
-    if (this.store.by(user.name).length >= MAX_SHARES) fail(`You can share up to ${MAX_SHARES} folders`);
+    if (this.store.by(user.name).length >= MAX_SHARES) fail(`You can share up to ${MAX_SHARES} notes and folders`);
     const t = this.people.get(to), o = this.people.get(user.name);
-    const s = this.store.add({ owner: o.name, ownerCreated: o.created, path: rel, to: t.name, toCreated: t.created, edit: body.edit === true, created: new Date().toISOString() });
+    const s = this.store.add({ owner: o.name, ownerCreated: o.created, path: rel, kind, to: t.name, toCreated: t.created, edit: body.edit === true, created: new Date().toISOString() });
     this.tell(s);
     return { id: s.id };
   }
   setEdit(user, body) {
     const s = this.store.get(String(body.id || ''));
-    if (!s || s.owner !== user.name) fail('That folder is no longer shared', 404);
+    if (!s || s.owner !== user.name) fail("That's no longer shared", 404);
     this.store.setEdit(s.id, body.edit === true);
     if (body.edit !== true) this.letGo(s);
     this.tell(s);
@@ -176,7 +186,7 @@ export class FolderSharing {
   /** The owner stops sharing, or the other person leaves: the same thing. */
   end(user, id) {
     const s = this.store.get(String(id || ''));
-    if (!s || (s.owner !== user.name && s.to !== user.name)) fail('That folder is no longer shared', 404);
+    if (!s || (s.owner !== user.name && s.to !== user.name)) fail("That's no longer shared", 404);
     this.ended(this.store.drop((x) => x.id === s.id));
     return { ok: true };
   }
@@ -187,13 +197,13 @@ export class FolderSharing {
   letGo(s) {
     const ws = this.openWorkspace(s.owner);
     if (!ws) return;
-    for (const [k, h] of ws.guestHolds) if (h.user === s.to && under(h.path, s.path)) ws.guestHolds.delete(k);
+    for (const [k, h] of ws.guestHolds) if (h.user === s.to && covers(s, h.path)) ws.guestHolds.delete(k);
     let n = 0;
-    for (const [k, p] of ws.presence) if (p.user === s.to && under(p.path, s.path)) { ws.presence.delete(k); n++; }
+    for (const [k, p] of ws.presence) if (p.user === s.to && covers(s, p.path)) { ws.presence.delete(k); n++; }
     if (n) ws.broadcastPresence();
   }
 
-  // ---------------------------------------------------------------- things that happen to the folder
+  // ---------------------------------------------------------------- things that happen to what's shared
   moved(owner, from, to) {
     let n = 0;
     for (const s of Object.values(this.store.data)) {
@@ -210,11 +220,11 @@ export class FolderSharing {
   /** Someone switched the add-on on or off. */
   featuresChanged(name) { for (const s of this.store.all()) if (s.owner === name || s.to === name) { if (!this.live(s)) this.letGo(s); this.tell(s); } }
   /**
-   * Shares whose folder was deleted or renamed outside Tickmark end, so a new folder that happens to get
-   * the old name isn't shared. Not while the whole vault looks empty (a disk that isn't mounted).
+   * Shares whose folder or note was deleted or renamed outside Tickmark end, so a new one that happens to
+   * get the old name isn't shared. Not while the whole vault looks empty (a disk that isn't mounted).
    */
   prune(ws) {
-    const lost = this.store.by(ws.name).filter((s) => !this.folderAt(ws, s.path));
+    const lost = this.store.by(ws.name).filter((s) => !this.placeOf(ws, s));
     if (!lost.length || !ws.vault.list().folders.length && !ws.vault.list().files.length) return;
     const ids = new Set(lost.map((s) => s.id));
     this.ended(this.store.drop((s) => ids.has(s.id)));
@@ -232,7 +242,7 @@ export class FolderSharing {
   forward(ws, event, data) {
     if (event === 'file') {
       for (const { s, to } of this.recipients(ws)) {
-        if (!under(data.path, s.path)) continue;
+        if (!covers(s, data.path)) continue;
         // Only their own tab's mark goes along (see writer), never the owner's.
         const own = `${s.to} `, by = data.by?.startsWith(own) ? { by: data.by.slice(own.length) } : {};
         to.toClients('file', { path: this.virtual(s, data.path), hash: data.hash, mtime: data.mtime, size: data.size, ...by });
@@ -263,7 +273,7 @@ export class FolderSharing {
       const ows = this.openWorkspace(s.owner);
       if (!ows || !this.live(s) || !this.cursors(ows)) continue;
       for (const p of ows.presence.values()) {
-        if (!under(p.path, s.path)) continue;
+        if (!covers(s, p.path)) continue;
         out.push({ id: p.id.startsWith(mine) ? p.id.slice(mine.length) : p.id, name: p.name, device: p.device, line: p.line, col: p.col, path: this.virtual(s, p.path) });
       }
     }
@@ -310,18 +320,23 @@ export class FolderSharing {
       case 'DELETE /api/file': {
         if (!shared(qp)) return;
         const a = isNote(this.at(user, qp, { write: true }));
+        if (isNoteShare(a.share)) fail(`Only ${a.ws.name} can delete this note. You can leave it instead.`, 403);
         a.ws.vault.trash(a.rel); // the owner's trash, which only they can open or empty
         this.trashed(a.ws.name, a.rel);
+        this.removed(a.ws.name, a.rel); // it may be shared by itself with someone too
         return { ok: true };
       }
       case 'POST /api/rename': {
         if (!shared(body.from) && !shared(body.to)) return;
-        const a = isNote(this.at(user, body.from, { write: true })), b = this.at(user, body.to, { write: true });
+        const a = isNote(this.at(user, body.from, { write: true }));
+        if (isNoteShare(a.share)) fail(`Only ${a.ws.name} can rename or move this note`, 403);
+        const b = this.at(user, body.to, { write: true });
         if (a.id !== b.id) fail('A note can only be moved inside its shared folder');
         const updated = a.ws.rename(a.rel, b.rel);
         this.renamed(a.ws.name, a.rel, b.rel);
+        this.moved(a.ws.name, a.rel, b.rel);
         // Links in the owner's other notes follow too; which notes those are stays between them.
-        return { ok: true, updated: updated.filter((p) => under(p, a.share.path)).map((p) => this.virtual(a.share, p)) };
+        return { ok: true, updated: updated.filter((p) => covers(a.share, p)).map((p) => this.virtual(a.share, p)) };
       }
       case 'POST /api/versions': {
         const paths = (Array.isArray(body?.paths) ? body.paths : []).slice(0, 100).map(String).filter(shared);
@@ -368,12 +383,12 @@ export class FolderSharing {
     }
   }
 
-  /** A file in a shared note: only one that was pasted into a note of that folder and is still linked there. */
+  /** A file in a shared note: only one that was pasted into a note of that share and is still linked there. */
   attachment(user, id, name, res, opts) {
     const s = this.store.get(id);
     if (!s || s.to !== user.name || !this.live(s)) gone();
     const ws = this.workspaceFor(s.owner), from = ws.attachments.origin(name);
-    if (!from || !under(from, s.path)) gone();
+    if (!from || !covers(s, from)) gone();
     const needles = [`/attachments/${encodeURIComponent(name)}`, `/attachments/${name}`];
     const used = this.notesIn(ws, s).files.some((f) => { try { const a = this.at(user, f.path), c = a.ws.vault.read(a.rel).content; return needles.some((n) => c.includes(n)); } catch { return false; } });
     if (!used || !ws.attachments.serve(name, res, { ...opts, cache: 'no-store' })) gone();

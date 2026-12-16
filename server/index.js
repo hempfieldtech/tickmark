@@ -424,7 +424,7 @@ function habitKeyOf(ws, body) {
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
   return key;
 }
-const OFF_NAMES = { folderShare: 'Shared folders', habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', meetingNotes: 'Meeting notes', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { folderShare: 'Shared folders and notes', habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', meetingNotes: 'Meeting notes', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -438,7 +438,7 @@ function featureNeeds() {
   if (blocker) out.publicLinks = blocker;
   // With sign-in, people's own devices and tabs share a note live; without it, only public links do.
   if (!MULTI && blocker) out.collab = 'Without sign-in, live collaboration only happens through public links, and they need a public URL with a domain name (TICKMARK_PUBLIC_URL).';
-  if (!MULTI) out.folderShare = DEMO ? 'Shared folders are off in the demo.' : 'Sharing a folder takes two people with their own sign-in (Settings → Users).';
+  if (!MULTI) out.folderShare = DEMO ? 'Sharing with people is off in the demo.' : 'Sharing with someone here takes two people with their own sign-in (Settings → Users).';
   return out;
 }
 function closePublic(ws, token) { for (const c of ws.publicClients) if (c.token === token) c.res.end(); }
@@ -1080,7 +1080,7 @@ function publicShare(token, sub) {
   return out;
 }
 
-function needSharing(ws) { if (!folderShares.on(ws)) throw Object.assign(new Error('Shared folders is switched off (Settings → Features)'), { status: 404 }); }
+function needSharing(ws) { if (!folderShares.on(ws)) throw Object.assign(new Error('Shared folders and notes is switched off (Settings → Features)'), { status: 404 }); }
 function admin(user) { if (!user?.admin) throw new AuthError('Only admins can do that', 403); }
 
 function ssoState(req) {
