@@ -67,6 +67,9 @@
         <button id="btn-sync" class="sync-btn" title="Sync with CalDAV">
           <span class="dot"></span><span class="label">Not configured</span>
         </button>
+        <button class="icon-btn" id="btn-mode" aria-label="Switch light/dark">
+          <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>
+          <svg class="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
         <button class="icon-btn" id="btn-settings" aria-label="Settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
         </div>
@@ -241,8 +244,9 @@
 
         <section data-sec="appearance" class="set-body">
           <h4 class="sub-head first">Theme</h4>
-          <p class="note">Your theme. It applies straight away and follows you to your other devices.</p>
-          <div id="themes" class="themes" role="radiogroup" aria-label="Theme"></div>
+          <p class="note">Pick a theme for light and one for dark. They follow you to your other devices; which of the two shows is set for this device only. The sun or moon at the bottom of the sidebar switches too.</p>
+          <div class="seg" id="theme-mode" role="radiogroup" aria-label="Light or dark on this device"><button type="button" role="radio" data-mode="light">☀ Light</button><button type="button" role="radio" data-mode="dark">☾ Dark</button><button type="button" role="radio" data-mode="system">Follow device</button></div>
+          <div id="themes"></div>
           <div class="card css-card">
             <h4>Custom CSS</h4>
             <p class="note">Your own styles, on top of the theme, on every device you sign in on. Changes show as you type; Save keeps them.

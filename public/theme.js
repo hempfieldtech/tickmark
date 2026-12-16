@@ -1,10 +1,38 @@
 // Applies the saved theme before the page paints (loaded as a blocking script in <head>).
 // Cached in localStorage so it paints at once; the app also saves it with your settings on the server.
 (() => {
+  // A theme for light and one for dark (they follow you between devices), and which of the two this
+  // device shows: 'light', 'dark' or 'system' (as the device is).
+  const PAIR_KEY = 'tickmark:themes', MODE_KEY = 'tickmark:themeMode';
+  // Before 0.30 there was one theme. It's still read where the new keys aren't there yet: it keeps
+  // showing, with a partner for the other side.
   const KEY = 'tickmark:theme';
+  const LIGHT = ['light', 'sepia', 'solarized-light', 'catppuccin-latte'];
+  const DARK = ['dark', 'solarized-dark', 'nord', 'dracula', 'catppuccin-frappe', 'catppuccin-macchiato', 'catppuccin-mocha', 'midnight', 'terminal'];
+  const PARTNER = { 'solarized-light': 'solarized-dark', 'solarized-dark': 'solarized-light', 'catppuccin-latte': 'catppuccin-mocha',
+    'catppuccin-frappe': 'catppuccin-latte', 'catppuccin-macchiato': 'catppuccin-latte', 'catppuccin-mocha': 'catppuccin-latte' };
+  let customThemes = [];
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
-  const pref = () => { try { return JSON.parse(localStorage.getItem(KEY)) || 'system'; } catch { return 'system'; } };
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  /** 'light' or 'dark', or null for a theme that isn't there (a custom one since deleted). */
+  const kind = (id) => {
+    if (LIGHT.includes(id)) return 'light';
+    if (DARK.includes(id)) return 'dark';
+    const own = customThemes.find((t) => t.id === id);
+    return own ? (own.dark ? 'dark' : 'light') : null;
+  };
+  function pair() {
+    let p = read(PAIR_KEY);
+    if (!p || typeof p !== 'object') { const old = read(KEY), k = kind(old); p = k ? { [k]: old, [k === 'dark' ? 'light' : 'dark']: PARTNER[old] } : {}; }
+    return { light: kind(p.light) === 'light' ? p.light : 'light', dark: kind(p.dark) === 'dark' ? p.dark : 'dark' };
+  }
+  function mode() {
+    const m = read(MODE_KEY);
+    return ['light', 'dark', 'system'].includes(m) ? m : kind(read(KEY)) || 'system';
+  }
+  const side = () => { const m = mode(); return m === 'system' ? (dark.matches ? 'dark' : 'light') : m; };
   // Custom themes (Settings → Appearance → Theme editor): saved per user, cached here so a custom
   // theme is there before the page paints. Each becomes a [data-theme="my-…"] rule like the built-in ones.
   const THEMES_KEY = 'tickmark:customThemes';
@@ -29,7 +57,6 @@
     }
   } catch {}
   addEventListener('load', () => { root.style.removeProperty('background-color'); root.style.removeProperty('color-scheme'); themeColor(); });
-  let customThemes = [];
   const themeStyle = document.createElement('style');
   themeStyle.id = 'custom-themes';
   function setThemes(list, draft) {
@@ -50,11 +77,9 @@
     },
   };
   function apply() {
-    let p = pref();
-    if (/^my-/.test(p) && !customThemes.some((t) => t.id === p)) p = 'system'; // that custom theme is gone
-    root.dataset.themePref = p;
-    root.dataset.theme = p === 'system' ? (dark.matches ? 'dark' : 'light') : p;
+    root.dataset.theme = pair()[side()];
     themeColor();
+    dispatchEvent(new Event('tickmark-theme')); // the sun/moon button and Settings follow
   }
   // The browser's title bar / status bar, and the installed app's manifest (splash screen and
   // window colour), follow the theme's background.
@@ -99,7 +124,7 @@
   addEventListener('load', () => { step(`loaded, background ${getComputedStyle(document.body).backgroundColor}`); saveStart(); setTimeout(() => { step('3 s after load'); saveStart(); }, 3000); });
   saveStart();
   dark.addEventListener('change', apply);
-  addEventListener('storage', (e) => { if (e.key === KEY) apply(); }); // other tabs
+  addEventListener('storage', (e) => { if (e.key === PAIR_KEY || e.key === MODE_KEY) apply(); }); // other tabs
   addEventListener('DOMContentLoaded', apply);                     // sets theme-color once styles exist
   // Custom CSS (Settings → Appearance), cached on this device so it applies before the page paints.
   // Open Tickmark with ?nocss to skip it, should a style ever make the page unusable.
@@ -123,13 +148,25 @@
     },
   };
   window.tickmarkTheme = {
-    get: pref,
-    /** `quiet` is for a choice that came from the server: it isn't sent back there. */
-    set(p, { quiet = false } = {}) {
-      try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {}
+    /** The theme showing now. */
+    get: () => pair()[side()],
+    kind, pair, mode, side,
+    setMode(m) { write(MODE_KEY, m); apply(); },
+    /** Change the light theme, the dark one or both. `quiet` is for a choice that came from the server: it isn't sent back there. */
+    setPair(p, { quiet = false } = {}) {
+      write(PAIR_KEY, { ...pair(), ...p });
       apply();
-      if (!quiet) dispatchEvent(new CustomEvent('tickmark-theme', { detail: p }));
+      if (!quiet) dispatchEvent(new CustomEvent('tickmark-themes-picked', { detail: pair() }));
     },
+    /** Pick a theme and show it: it becomes the light or the dark one, and this device goes to that side. */
+    set(id) {
+      const k = kind(id);
+      if (!k) return;
+      if (side() !== k) write(MODE_KEY, k);
+      this.setPair({ [k]: id });
+    },
+    /** The one theme saved on the server before there were two: used until a pair is picked. */
+    adopt(id) { if (!read(PAIR_KEY) && read(KEY) !== id) { write(KEY, id); apply(); } },
   };
 })();
 

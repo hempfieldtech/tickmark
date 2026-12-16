@@ -10,7 +10,6 @@ export function initThemes(ctx) {
 
   // ---------------------------------------------------------------- appearance
   const THEMES = [
-    ['system', 'System', 'Light or dark, following your device'],
     ['light', 'Light'], ['dark', 'Dark'], ['sepia', 'Sepia'],
     ['solarized-light', 'Solarized Light'], ['solarized-dark', 'Solarized Dark'],
     ['nord', 'Nord'], ['dracula', 'Dracula'],
@@ -24,15 +23,45 @@ export function initThemes(ctx) {
   /** Built-in themes plus this user's own (made with Custom theme). */
   const allThemes = () => [...THEMES, ...(S.config?.customThemes || []).map((t) => [t.id, t.name, 'Your theme'])];
   function renderThemes() {
-    const cur = window.tickmarkTheme?.get() || 'system';
-    $('#themes').innerHTML = allThemes().map(([id, name, hint]) =>
-      `<button type="button" role="radio" class="theme-opt" data-id="${esc(id)}" aria-checked="${id === cur}"${hint ? ` title="${esc(hint)}"` : ''}>` +
-      `<span class="sw-wrap">${id === 'system' ? swatch('light') + swatch('dark') : swatch(esc(id))}</span>` +
+    const T = window.tickmarkTheme, mode = T.mode();
+    for (const b of document.querySelectorAll('#theme-mode button')) { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+    const own = new Set((S.config?.customThemes || []).map((t) => t.id));
+    const picked = T.pair(), side = T.side();
+    const opts = (k) => allThemes().filter(([id]) => (own.has(id) ? (S.config.customThemes.find((t) => t.id === id).dark ? 'dark' : 'light') : T.kind(id)) === k).map(([id, name, hint]) =>
+      `<button type="button" role="radio" class="theme-opt" data-id="${esc(id)}" aria-checked="${id === picked[k]}"${hint ? ` title="${esc(hint)}"` : ''}>` +
+      `<span class="sw-wrap">${swatch(esc(id))}</span>` +
       `<span class="theme-name">${esc(name)}</span>` +
       (id.startsWith('my-') ? `<span class="te-edit" role="button" tabindex="0" data-edit="${esc(id)}" title="Edit “${esc(name)}”" aria-label="Edit ${esc(name)}">✎</span>` : '') +
-      `</button>`).join('') +
-      (feat('themes') ? `<button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
-      `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button>` : '');
+      `</button>`).join('');
+    $('#themes').innerHTML = [['light', 'Light theme'], ['dark', 'Dark theme']].map(([k, name]) =>
+      `<h5 class="theme-side" id="theme-side-${k}">${name}${k === side ? ' <span class="note">showing now</span>' : ''}</h5><div class="themes" role="radiogroup" aria-labelledby="theme-side-${k}">${opts(k)}</div>`).join('') +
+      (feat('themes') ? `<h5 class="theme-side">Your own</h5><div class="themes"><button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
+      `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button></div>` : '');
+  }
+  // Light, Dark or Follow device: for this device only.
+  const modeBox = $('#theme-mode');
+  modeBox.addEventListener('click', (e) => { const b = e.target.closest('button[data-mode]'); if (b) window.tickmarkTheme.setMode(b.dataset.mode); });
+  modeBox.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...modeBox.querySelectorAll('button')], b = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+    window.tickmarkTheme.setMode(b.dataset.mode); b.focus();
+  });
+  /** The other side (the sun/moon button, the palette): overrides Follow device until that's picked again. */
+  function switchMode() {
+    const T = window.tickmarkTheme, followed = T.mode() === 'system', to = T.side() === 'dark' ? 'light' : 'dark';
+    T.setMode(to);
+    if (followed) toast(`${to === 'dark' ? 'Dark' : 'Light'} on this device. Settings → Appearance → Follow device goes back to switching by itself.`);
+  }
+  const modeBtn = $('#btn-mode');
+  modeBtn.onclick = switchMode;
+  function themeShown() {
+    const label = `Switch to ${window.tickmarkTheme.side() === 'dark' ? 'light' : 'dark'}`;
+    modeBtn.title = label;
+    modeBtn.setAttribute('aria-label', label);
+    modeBtn.classList.toggle('is-dark', window.tickmarkTheme.side() === 'dark');
+    if (setDlg.open && !teDlg.open) renderThemes();
   }
   $('#themes').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-edit]');
@@ -40,7 +69,7 @@ export function initThemes(ctx) {
     const b = e.target.closest('.theme-opt');
     if (!b) return;
     if (b.hasAttribute('data-new')) { openThemeEditor(null); return; }
-    window.tickmarkTheme?.set(b.dataset.id);
+    window.tickmarkTheme?.setPair({ [window.tickmarkTheme.kind(b.dataset.id)]: b.dataset.id });
     renderThemes();
     $(`#themes .theme-opt[data-id="${b.dataset.id}"]`)?.focus();
   });
@@ -133,7 +162,7 @@ export function initThemes(ctx) {
     $('#te-state').textContent = teDirty() ? 'Not saved yet' : '';
   }
   function themeMenuOptions(selected) {
-    $('#te-base').innerHTML = allThemes().filter(([id]) => id !== 'system')
+    $('#te-base').innerHTML = allThemes()
       .map(([id, name]) => `<option value="${esc(id)}"${id === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');
     $('#te-base').value = selected;
   }
@@ -145,8 +174,7 @@ export function initThemes(ctx) {
     const own = (S.config?.customThemes || []).find((t) => t.id === id);
     te.id = own ? own.id : null;
     te.css = fromCss;
-    const cur = window.tickmarkTheme?.get() || 'system';
-    const base = own ? own.id : cur === 'system' || cur === '__draft' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : cur;
+    const base = own ? own.id : window.tickmarkTheme.get();
     $('#te-title').textContent = own ? `Edit “${own.name}”` : 'Custom theme';
     $('#te-name').value = own ? own.name : fromCss ? 'From my CSS' : '';
     $('#te-intro').textContent = fromCss
@@ -205,6 +233,7 @@ export function initThemes(ctx) {
       S.config = await api('PUT', '/api/config', { customThemes: list });
       store.set('config', S.config);
       te.saved = null;
+      applyCustomThemes(); // it has to be there to be picked
       window.tickmarkTheme?.set(d.id);
       teDlg.close();
       renderThemes();
@@ -214,11 +243,12 @@ export function initThemes(ctx) {
   };
   $('#te-delete').onclick = async () => {
     const t = (S.config?.customThemes || []).find((x) => x.id === te.id);
-    if (!t || !(await confirmDlg(`Delete the theme “${t.name}”? Devices using it go back to System.`, { ok: 'Delete', danger: true }))) return;
+    if (!t || !(await confirmDlg(`Delete the theme “${t.name}”? Devices using it go back to plain Light or Dark.`, { ok: 'Delete', danger: true }))) return;
     try {
       S.config = await api('PUT', '/api/config', { customThemes: S.config.customThemes.filter((x) => x.id !== t.id) });
       store.set('config', S.config);
-      if (window.tickmarkTheme?.get() === t.id) window.tickmarkTheme.set('system');
+      const k = t.dark ? 'dark' : 'light';
+      if (window.tickmarkTheme?.pair()[k] === t.id) window.tickmarkTheme.setPair({ [k]: k });
       te.saved = null;
       teDlg.close();
       renderThemes();
@@ -299,5 +329,7 @@ export function initThemes(ctx) {
     if (cssBox.value !== savedCss()) { cssBox.value = savedCss(); applyCustomCss(); }
   });
 
-  return { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch };
+  addEventListener('tickmark-theme', themeShown);
+  themeShown();
+  return { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch, switchMode };
 }

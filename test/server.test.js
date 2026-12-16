@@ -1099,6 +1099,11 @@ test('theme and editor preferences are saved with the user\'s settings', async (
     r = await c.call('PUT', '/api/config', { prefs: { lineNumbers: true, zen: 'yes', junk: 1 } });
     assert.deepEqual(r.data.prefs, { theme: 'dracula', vim: true, lineNumbers: true, zen: false }, 'merged; odd values dropped');
     assert.equal((await c.call('PUT', '/api/config', { prefs: { theme: '"><x' } })).status, 400);
+    r = await c.call('PUT', '/api/config', { prefs: { themes: { dark: 'nord', odd: 1 } } });
+    assert.deepEqual(r.data.prefs.themes, { light: 'light', dark: 'nord' });
+    r = await c.call('PUT', '/api/config', { prefs: { themes: { light: 'sepia' } } });
+    assert.deepEqual(r.data.prefs.themes, { light: 'sepia', dark: 'nord' }, 'one side at a time');
+    for (const themes of [null, [], 'dark', { light: '"><x' }]) assert.equal((await c.call('PUT', '/api/config', { prefs: { themes } })).status, 400);
     assert.deepEqual((await c.call('GET', '/api/config')).data.prefs.theme, 'dracula');
   } finally { await srv.stop(); }
 });

@@ -116,7 +116,7 @@ export function initBranding(ctx) {
     if (wrap.hidden) return;
     $('#login-look-off').hidden = isMulti();
     const sel = $('#ll-theme');
-    if (sel.options.length < 2) sel.insertAdjacentHTML('beforeend', THEMES.filter(([id]) => id !== 'system').map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join(''));
+    if (sel.options.length < 2) sel.insertAdjacentHTML('beforeend', THEMES.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join(''));
     const l = S.brand?.login || {};
     llDraft.image = undefined;
     sel.value = l.theme || '';

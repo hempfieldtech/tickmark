@@ -99,7 +99,7 @@ flowchart LR
 | --- | --- |
 | `index.html`, `style.css` | The app's page and styles |
 | `app.js` | The core: editor, Markdown preview, opening and saving notes, sync, Settings dialog |
-| `theme.js` | Applies the theme before the page paints |
+| `theme.js` | Applies the theme before the page paints: your light or dark one, by this device's mode |
 | `sw.js` | Service worker: the offline copy |
 | `manifest.webmanifest`, `icons/` | Installing as an app |
 | `share.html`, `share.js` | Public link pages |

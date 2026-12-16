@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initPalette(ctx) {
-  const { $, writing, extraCommands, allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
+  const { $, writing, extraCommands, allThemes, switchMode, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
 
   // ---------------------------------------------------------------- quick switcher
   const sw = { dlg: $('#dlg-switcher'), input: $('#switcher-input'), list: $('#switcher-list'), items: [], sel: 0 };
@@ -123,6 +123,8 @@ export function initPalette(ctx) {
       { id: 'habits', feature: 'habits', label: 'Habits…', detail: 'streaks and kept days of your repeating tasks', run: () => openHabits() },
       { id: 'deleted-all', label: 'Deleted tasks (all notes)…', run: () => openSettings('deleted') },
       ...Object.entries(SECTIONS).filter(([k]) => sectionVisible(k)).map(([k, name]) => ({ id: 'set-' + k, label: `Settings: ${name}`, run: () => openSettings(k) })),
+      { id: 'theme-switch', label: 'Theme: Switch light/dark', run: () => switchMode() },
+      { id: 'theme-system', label: 'Theme: Follow device', detail: 'light or dark as this device is', run: () => { window.tickmarkTheme?.setMode('system'); toast('Follows this device'); } },
       ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
       ...extraCommands(), // the writing tools (public/writing-tools.js)
       { id: 'help', label: 'Help', run: () => openHelp() },

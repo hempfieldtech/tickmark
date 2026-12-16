@@ -116,6 +116,16 @@ export function cleanPrefs(prev, patch) {
     if (!/^[a-z0-9-]{1,40}$/.test(t)) throw bad('Bad theme');
     out.theme = t;
   }
+  // The theme for light and the one for dark (`theme`: the single one from before there were two).
+  if (patch.themes !== undefined) {
+    if (!patch.themes || typeof patch.themes !== 'object' || Array.isArray(patch.themes)) throw bad('themes must be an object');
+    const themes = { light: 'light', dark: 'dark', ...(out.themes || {}) };
+    for (const k of ['light', 'dark']) if (patch.themes[k] !== undefined) {
+      if (!/^[a-z0-9-]{1,40}$/.test(String(patch.themes[k]))) throw bad('Bad theme');
+      themes[k] = String(patch.themes[k]);
+    }
+    out.themes = themes;
+  }
   for (const k of PREF_BOOLS) if (patch[k] !== undefined) out[k] = patch[k] === true;
   if (patch.home !== undefined) out.home = cleanHome(patch.home);
   // Start on per device: { <device id>: value | null }, null forgets a device. The newest 30 are kept.

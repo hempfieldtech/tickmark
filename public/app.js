@@ -3323,13 +3323,15 @@ document.addEventListener('keydown', (e) => {
 function applyPrefs(p) {
   if (!p || !Object.keys(p).length) {
     if (!S.config) return;
-    api('PUT', '/api/config', { prefs: { theme: window.tickmarkTheme?.get() || 'system', vim: S.vim, lineNumbers: S.lineNumbers, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, diagrams: S.diagrams, wide: S.wide } })
+    api('PUT', '/api/config', { prefs: { themes: window.tickmarkTheme?.pair(), vim: S.vim, lineNumbers: S.lineNumbers, zenAvail: S.zenAvail, zeroCounts: S.zeroCounts, diagrams: S.diagrams, wide: S.wide } })
       .then((c) => { S.config = c; store.set('config', c); }).catch(() => {});
     return;
   }
   prefsFromServer = true;
   try {
-    if (p.theme && p.theme !== window.tickmarkTheme?.get()) { window.tickmarkTheme?.set(p.theme, { quiet: true }); if ($("#themes")?.childElementCount) renderThemes(); }
+    // A theme for light and one for dark; which of them shows is this device's own choice (theme.js).
+    if (p.themes) { if (JSON.stringify(p.themes) !== JSON.stringify(window.tickmarkTheme?.pair())) window.tickmarkTheme?.setPair(p.themes, { quiet: true }); }
+    else if (p.theme) window.tickmarkTheme?.adopt(p.theme);
     if (p.vim !== undefined && p.vim !== S.vim) setVim(p.vim);
     if (p.lineNumbers !== undefined && p.lineNumbers !== S.lineNumbers) setLineNumbers(p.lineNumbers);
     if (p.zenAvail !== undefined && p.zenAvail !== S.zenAvail) setZenAvail(p.zenAvail);
@@ -3338,7 +3340,7 @@ function applyPrefs(p) {
     if (p.wide !== undefined && p.wide !== S.wide) setWide(p.wide);
   } finally { prefsFromServer = false; }
 }
-addEventListener('tickmark-theme', (e) => savePref('theme', e.detail));
+addEventListener('tickmark-themes-picked', (e) => savePref('themes', e.detail));
 
 // ---------------------------------------------------------------- launching from the installed app
 // The manifest's shortcuts open /?action=new|search|palette (long-press the app icon), and sharing
@@ -3383,7 +3385,7 @@ async function launchAction(q = new URLSearchParams(location.search), { first = 
 // What it needs from a part set up further down is handed over as a function that calls it later.
 
 // public/themes.js
-const { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch } = initThemes({
+const { THEMES, allThemes, applyCustomCss, applyCustomThemes, renderCssEditor, renderThemes, swatch, switchMode } = initThemes({
   $, confirmDlg, S, api, debounce, esc, feat, setDlg, store, toast });
 // public/presence.js
 const { othersHere, PID, renderPresence, reportPresence } = initPresence({ $, api, debounce, el, enc, esc, feat, hue,
@@ -3460,7 +3462,7 @@ SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, clos
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ switchMode, $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

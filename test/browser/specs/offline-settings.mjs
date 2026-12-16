@@ -28,13 +28,13 @@ export default async function () {
     ok('Appearance and Editor stay available', !(await nav('appearance'))?.disabled && !(await nav('editor'))?.disabled);
     await go('appearance'); await sleep(600);
     ok('Appearance opens', (await nav('appearance'))?.active);
-    await ev(`document.querySelector('#themes .theme-opt[data-id="dark"]').click()`); await sleep(800);
-    ok('the theme applies offline', await ev(`document.documentElement.dataset.theme === 'dark'`), await ev('document.documentElement.dataset.theme'));
+    await ev(`document.querySelector('#themes .theme-opt[data-id="sepia"]').click()`); await sleep(800);
+    ok('the theme applies offline', await ev(`document.documentElement.dataset.theme === 'sepia'`), await ev('document.documentElement.dataset.theme'));
     await srv.resume(); paused = false;
     await ev(`document.querySelector('#btn-sync').click()`); // check now
     await waitFor(async () => !(await nav('caldav'))?.disabled, 20000).catch(() => {});
     ok('back online: the sections come back', !(await nav('caldav'))?.disabled);
-    await waitFor(async () => (await srv.api('GET', '/api/config')).prefs?.theme === 'dark', 10000).catch(() => {});
-    ok('the theme picked offline is saved on the server', (await srv.api('GET', '/api/config')).prefs?.theme === 'dark', JSON.stringify((await srv.api('GET', '/api/config')).prefs));
+    await waitFor(async () => (await srv.api('GET', '/api/config')).prefs?.themes?.light === 'sepia', 10000).catch(() => {});
+    ok('the theme picked offline is saved on the server', (await srv.api('GET', '/api/config')).prefs?.themes?.light === 'sepia', JSON.stringify((await srv.api('GET', '/api/config')).prefs));
   } finally { await t.close(); await br.stop(); if (paused) await srv.resume().catch(() => {}); await srv.stop(); }
 }
