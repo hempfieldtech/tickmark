@@ -29,15 +29,51 @@ function zonedToUtc(y, mo, d, h, mi, s, tz) {
   return guess - (o2 ?? o1);
 }
 
-/** An iCal DATE / DATE-TIME property as { value, allDay } in the form described at the top. */
-export function icalTime(prop) {
+/** "-0430" in ms, or null. */
+function offsetMs(v) {
+  const m = /^([+-])(\d{2})(\d{2})(\d{2})?$/.exec(String(v || '').trim());
+  return m && (m[1] === '-' ? -1 : 1) * ((+m[2] * 60 + +m[3]) * 60 + (+m[4] || 0)) * 1000;
+}
+const wallMs = (v) => { const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?/.exec(v || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] || 0, +m[5] || 0, +m[6] || 0) : null; };
+/** When a VTIMEZONE's yearly rule ("the 2nd Sunday of March") starts in a year, as wall-clock ms, or null. */
+function onsetIn(year, rule, first) {
+  const r = Object.fromEntries(rule.toUpperCase().split(';').map((x) => x.split('=')));
+  const day = /^([+-]?\d)(SU|MO|TU|WE|TH|FR|SA)$/.exec(r.BYDAY || '');
+  if (r.FREQ !== 'YEARLY' || !day || (r.UNTIL && year > +r.UNTIL.slice(0, 4))) return null;
+  const month = (+r.BYMONTH || new Date(first).getUTCMonth() + 1) - 1, n = +day[1];
+  const wd = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(day[2]);
+  const edge = new Date(Date.UTC(year, n > 0 ? month : month + 1, n > 0 ? 1 : 0));
+  const date = n > 0 ? 1 + (wd - edge.getUTCDay() + 7) % 7 + (n - 1) * 7 : edge.getUTCDate() - (edge.getUTCDay() - wd + 7) % 7 + (n + 1) * 7;
+  return Date.UTC(year, month, date) + ((first % 86400000) + 86400000) % 86400000;
+}
+/** A wall-clock time (ms) as a UTC instant by the zone's own rules in the file. Outlook and Exchange name
+ *  zones their own way ("Pacific Standard Time", "Customized Time Zone"), which only the file explains. */
+function zoneFileToUtc(wall, zone) {
+  let best = null, fallback = null;
+  for (const c of zone?.components || []) {
+    const to = offsetMs(getProp(c, 'TZOFFSETTO')?.value), first = wallMs(getProp(c, 'DTSTART')?.value);
+    if (to == null || first == null) continue;
+    if (fallback == null || c.name === 'STANDARD') fallback = to;
+    const rule = getProp(c, 'RRULE')?.value, year = new Date(wall).getUTCFullYear();
+    const starts = [first, ...c.props.filter((p) => p.name === 'RDATE').flatMap((p) => p.value.split(',').map(wallMs)), ...(rule ? [year - 1, year].map((y) => onsetIn(y, rule, first)) : [])];
+    for (const at of starts) if (at != null && at >= first && at <= wall && (!best || at > best.at)) best = { at, to };
+  }
+  const off = best ? best.to : fallback;
+  return off == null ? null : wall - off;
+}
+
+/** An iCal DATE / DATE-TIME property as { value, allDay } in the form described at the top. `zones` are
+ *  the file's VTIMEZONEs, for zone names this runtime doesn't know. */
+export function icalTime(prop, zones = []) {
   if (!prop) return null;
   const m = prop.value.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
   if (!m) return null;
   const [, y, mo, d, h, mi, s = '00', z] = m;
   if (prop.params.VALUE === 'DATE' || !h) return { value: `${y}-${mo}-${d}`, allDay: true };
   if (z) return { value: new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)).toISOString(), allDay: false };
-  const tz = prop.params.TZID && zonedToUtc(+y, +mo, +d, +h, +mi, +s, prop.params.TZID.replace(/^\//, ''));
+  const id = prop.params.TZID;
+  const tz = id && (zonedToUtc(+y, +mo, +d, +h, +mi, +s, id.replace(/^\//, ''))
+    ?? zoneFileToUtc(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s), zones.find((c) => getProp(c, 'TZID')?.value === id)));
   if (tz != null) return { value: new Date(tz).toISOString(), allDay: false };
   return { value: `${y}-${mo}-${d}T${h}:${mi}`, allDay: false };
 }
@@ -61,11 +97,12 @@ function addMs(value, ms) {
 export function eventsFromICS(ics, { href, etag, account }) {
   const root = parseICS(ics);
   const cal = root.components.find((c) => c.name === 'VCALENDAR') || root;
+  const zones = cal.components.filter((c) => c.name === 'VTIMEZONE');
   const out = [];
   for (const ev of cal.components.filter((c) => c.name === 'VEVENT')) {
-    const start = icalTime(getProp(ev, 'DTSTART'));
+    const start = icalTime(getProp(ev, 'DTSTART'), zones);
     if (!start) continue;
-    let end = icalTime(getProp(ev, 'DTEND'));
+    let end = icalTime(getProp(ev, 'DTEND'), zones);
     if (!end) {
       const dur = getProp(ev, 'DURATION');
       end = { value: dur ? addMs(start.value, durationMs(dur.value)) : start.allDay ? addDays(start.value, 1) : start.value, allDay: start.allDay };
@@ -76,7 +113,7 @@ export function eventsFromICS(ics, { href, etag, account }) {
       uid: getProp(ev, 'UID')?.value || '',
       recurrenceId: getProp(ev, 'RECURRENCE-ID')?.value || null,
       // Which occurrence of a repeating event this is, however it was moved (for its meeting note).
-      occ: icalTime(getProp(ev, 'RECURRENCE-ID'))?.value || start.value,
+      occ: icalTime(getProp(ev, 'RECURRENCE-ID'), zones)?.value || start.value,
       recurring: !!(getProp(ev, 'RRULE') || getProp(ev, 'RECURRENCE-ID')),
       title: unescapeText(getProp(ev, 'SUMMARY')?.value || ''),
       location: unescapeText(getProp(ev, 'LOCATION')?.value || ''),

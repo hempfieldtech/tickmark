@@ -56,8 +56,12 @@ test("meeting notes: an invitation's words do nothing", () => {
 test('meeting notes: descriptions as calendars send them', () => {
   assert.deepEqual(descriptionLines('<p>Hello&nbsp;<b>all</b> &amp; welcome</p><ul><li>One</li><li>Two</li></ul><a href="https://x.example/j/1">Join</a><br>&lt;b&gt;'), ['Hello all & welcome', '', '• One', '• Two', 'Join https://x.example/j/1', '<b>']);
   assert.deepEqual(descriptionLines('a < b and c > d\n\n\n\nnext\n\n'), ['a < b and c > d', '', 'next']);
+  const bar = '-::~:~::~:~:~:~::~:~::-';
+  assert.deepEqual(descriptionLines(`<b>Plan</b><br>Bring notes\n\n${bar}\nJoin: https://meet.example/a\nOr dial: 1 PIN: 2#\n\nPlease do not edit\n${bar}`), ['Plan', 'Bring notes', '', 'Join: https://meet.example/a', 'Or dial: 1 PIN: 2#', '', 'Please do not edit']);
+  assert.deepEqual(descriptionLines(`Hi\n${'_'.repeat(40)}\nJoin: https://t.example/1<https://t.example/1>\nNeed help?<https://h.example/> | Options<https://o.example/?a=1>\n+1 555,,12#<tel:+1555,,12#> US\n[https://x.example/l.png]Mail <mailto:a@b.example>`),
+    ['Hi', '', 'Join: https://t.example/1', 'Need help? https://h.example/ | Options https://o.example/?a=1', '+1 555,,12# US', 'Mail a@b.example']);
   const t0 = Date.now();
-  for (const s of ['<a href="'.repeat(5000), '<'.repeat(50000), '<a '.repeat(9000), '&#'.repeat(20000), ' '.repeat(50000) + 'x', '_'.repeat(50000), 'https://'.repeat(6000)]) { descriptionLines(s); make({ title: s, description: s }); }
+  for (const s of ['-::~'.repeat(5000), '-::~::-'.repeat(3000), '<https:'.repeat(3000), '[cid:'.repeat(4000), '<a href="'.repeat(5000), '<'.repeat(50000), '<a '.repeat(9000), '&#'.repeat(20000), ' '.repeat(50000) + 'x', '_'.repeat(50000), 'https://'.repeat(6000)]) { descriptionLines(s); make({ title: s, description: s }); }
   assert.ok(Date.now() - t0 < 3000, 'quick whatever it holds');
   assert.ok(descriptionLines('line\n'.repeat(5000)).length <= 201);
 });

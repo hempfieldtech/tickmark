@@ -23,6 +23,21 @@ test('events: times read as all-day dates, UTC instants (zones converted) or flo
   assert.equal(d.recurring, true);
 });
 
+test('events: Outlook zone names are read from the file\'s own rules', () => {
+  const zone = (id, std, dst) => `BEGIN:VTIMEZONE\r\nTZID:${id}\r\nBEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:${dst}\r\nTZOFFSETTO:${std}\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:${std}\r\nTZOFFSETTO:${dst}\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n`;
+  const at = (id, when, z = zone(id, '-0800', '-0700')) => eventsFromICS(wrap(`DTSTART;TZID=${id}:${when}\r\n`).replace('BEGIN:VEVENT', z + 'BEGIN:VEVENT'), {})[0].start;
+  const P = 'Pacific Standard Time';
+  // Every day of two years, against the same zone by its usual name.
+  for (let d = Date.UTC(2026, 0, 1); d < Date.UTC(2028, 0, 1); d += 86400000) {
+    const when = new Date(d).toISOString().slice(0, 10).replace(/-/g, '') + 'T100000';
+    assert.equal(at(P, when), icalTime({ value: when, params: { TZID: 'America/Los_Angeles' } }).value, when);
+  }
+  const W = 'W. Europe Standard Time', eu = zone(W, '+0100', '+0200').replace('1SU;BYMONTH=11', '-1SU;BYMONTH=10').replace('2SU', '-1SU');
+  for (const [w, u] of [['20261024T100000', '08'], ['20261025T100000', '09'], ['20260328T100000', '09'], ['20260329T100000', '08']]) assert.equal(at(W, w, eu).slice(11, 13), u, w);
+  assert.equal(at('India Standard Time', '20260701T100000', 'BEGIN:VTIMEZONE\r\nTZID:India Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0530\r\nTZOFFSETTO:+0530\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n'), '2026-07-01T04:30:00.000Z');
+  assert.equal(at(P, '20260701T100000', ''), '2026-07-01T10:00', 'no rules for it: as before');
+});
+
 test('events: built, moved and renamed; repeating ones refused', () => {
   const { uid, ics } = buildEvent({ title: 'Dinner; with friends', start: '2026-12-01T23:00:00.000Z', end: '2026-12-02T01:00:00.000Z', allDay: false });
   const [e] = eventsFromICS(ics, {});

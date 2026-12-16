@@ -83,15 +83,24 @@ function plain(s) {
   return out + esc(s.slice(at));
 }
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+/** The lines Google (-::~:~::-) and Teams (______) draw around their meeting details. */
+const RULER = /^(?:-::~[:~]*::-|_{10,})$/;
+const GOOGLE_PART = /-::~[:~]*::-[^]*?-::~[:~]*::-/g; // plain text, also when the rest is HTML
+/** Outlook writes a link as "Meeting options<https://…>", and pictures as "[https://….png]". */
+const outlookLinks = (s) => s.replace(/\[(?:cid:[^[\]\s]*|https?:[^[\]\s]*\.(?:png|gif|jpe?g))\]/gi, '')
+  .replace(/<(?:(https?:[^<>\s]*)|(tel|mailto):([^<>\s]*))>/gi, (m, url, kind, to, at, all) => {
+    const t = url || to, before = all.slice(Math.max(0, at - t.length - 1), at).trim();
+    return before.endsWith(t) || (/^tel$/i.test(kind || '') && /[\d#]$/.test(before)) ? ' ' : ` ${t} `;
+  });
 /** A description as lines of text. Google Calendar and Outlook send HTML: its line breaks stay, its tags go. */
 export function descriptionLines(text) {
-  let t = String(text || '').slice(0, 20000);
+  let t = outlookLinks(String(text || '').slice(0, 20000));
   if (/<(br|p|a|b|i|u|ul|ol|li|div|span|html|body|strong|em)\b[^<>]*>/i.test(t)) {
-    t = t.replace(/\r?\n/g, ' ').replace(/<a\b[^<>]*\bhref="(https?:[^"<>]*)"[^<>]*>([^<>]*)<\/a>/gi, (m, href, label) => (label.trim() && !href.includes(label.trim()) ? `${label} ${href}` : ` ${href} `))
+    t = t.replace(GOOGLE_PART, (m) => `<br>${m.replace(/\r?\n/g, '<br>')}<br>`).replace(/\r?\n/g, ' ').replace(/<a\b[^<>]*\bhref="(https?:[^"<>]*)"[^<>]*>([^<>]*)<\/a>/gi, (m, href, label) => (label.trim() && !href.includes(label.trim()) ? `${label} ${href}` : ` ${href} `))
       .replace(/<li\b[^<>]*>/gi, '\n• ').replace(/<(br|\/p|\/div|\/ul|\/ol|\/h\d|\/tr)\b[^<>]*>/gi, '\n').replace(/<[^<>]*>/g, '')
       .replace(/&(amp|lt|gt|quot|apos|nbsp|#\d{1,7});/gi, (m, e) => { const n = +e.slice(1); return e[0] !== '#' ? ENT[e.toLowerCase()] : n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ''; });
   }
-  const lines = t.split(/\r?\n/).map(oneLine).filter((l, i, all) => l || (i && all[i - 1]));
+  const lines = t.split(/\r?\n/).map(oneLine).map((l) => (RULER.test(l) ? '' : l)).filter((l, i, all) => l || (i && all[i - 1]));
   while (lines.length && !lines.at(-1)) lines.pop();
   const cut = lines.slice(0, 200);
   let size = 0;
