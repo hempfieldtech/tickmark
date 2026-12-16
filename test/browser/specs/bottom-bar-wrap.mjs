@@ -35,7 +35,7 @@ export default async function () {
     ok('phone, short note: the bar stays one line', bar.h < 40, JSON.stringify(bar));
   } finally { await t.close(); }
   // A note without checklist items shows no task states (zero counts are for notes that have some),
-  // and the Save button shows only where you type: Preview saves each tick at once.
+  // and the Save button shows only while something typed isn't saved, in every view.
   const d = await tab(br, { width: 1280, height: 800 });
   try {
     await d.goto(srv.url + '/?open=Short.md'); await sleep(1500);
@@ -43,10 +43,21 @@ export default async function () {
     await d.goto(srv.url + '/?open=Long.md'); await sleep(1500);
     ok('with checklist items: to do and in progress show', /to do/.test(await d.ev(`document.querySelector('#wc-tasks').textContent`)));
     const saveShown = () => d.ev(`!document.querySelector('#btn-save').hidden`);
-    for (const [v, want] of [['split', true], ['edit', true], ['read', false]]) {
-      await d.view(v); await sleep(200);
-      ok(`${v}: the Save button ${want ? 'shows' : 'is hidden'}`, (await saveShown()) === want);
-    }
+    const everywhere = async (what, want) => {
+      for (const v of ['split', 'read', 'edit']) {
+        await d.view(v); await sleep(200);
+        ok(`${what}, ${v}: the Save button ${want ? 'shows' : 'is hidden'}`, (await saveShown()) === want);
+      }
+    };
+    await everywhere('nothing typed', false);
+    await d.ev(`(()=>{const e=document.querySelector('#editor');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()`);
+    await d.type('More'); await sleep(200);
+    await everywhere('typed', true);
+    await d.view('read'); await d.ev(`document.querySelector('#btn-save').click()`); await sleep(900);
+    ok('Save works from Preview', /More/.test(srv.read('Long.md')));
+    await everywhere('saved', false);
+    await d.view('read'); await d.ev(`document.querySelector('#preview input[type=checkbox]').click()`); await sleep(900);
+    ok('a tick in Preview saves at once: no Save button', !(await saveShown()));
     ok('no page errors', !d.errors.length, d.errors.join('\n'));
   } finally { await t.close(); await br.stop(); await srv.stop(); }
 }

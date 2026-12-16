@@ -1921,6 +1921,7 @@ function updateSaveState(kind) {
   else s.textContent = savedLabel(S.savedAt);
   s.title = s.textContent; // phones show just a ✓ (see style.css); tapping it says the rest
   s.title = S.savedAt && !s.className ? new Date(S.savedAt).toLocaleString() : '';
+  renderSaveButtons();
   renderConflictBar();
 }
 /** "Saved just now" / "Saved 5 min ago" / "Saved at 9:41 AM" / "Saved Nov 20": when the note last hit the disk. */
@@ -2336,17 +2337,13 @@ async function saveAndSync() {
   await flushSave();
   await runSync({ manual: true, release });
 }
-/** The Save button beside "Saved …", and on a phone a floating one in the source view. Marked while
- *  the note has changes that haven't gone to the task app yet. */
+/** The Save button beside "Saved …", and on a phone a floating one: there only while something typed
+ *  waits for it (to go to the task app, or to be kept for good), in every view. */
 function renderSaveButtons() {
-  const note = S.mode === 'note' && !!S.path;
-  // In Preview a tick or a new task saves at once, so the button only shows there while something is held.
-  $('#btn-save').hidden = !note || el.editor.readOnly || (effectiveView() === 'read' && !S.hold);
-  $('#btn-save-fab').hidden = !(note && !el.editor.readOnly && mobile.matches && effectiveView() === 'edit');
-  for (const b of [$('#btn-save'), $('#btn-save-fab')]) {
-    b.classList.toggle('pending', !!S.hold);
-    b.removeAttribute('title');
-  }
+  // A tick or a new task in Preview saves at once, so it brings no button.
+  const pending = S.mode === 'note' && !!S.path && !el.editor.readOnly && (!!S.hold || typedChanges());
+  $('#btn-save').hidden = !pending;
+  $('#btn-save-fab').hidden = !pending || !mobile.matches;
 }
 $('#btn-save').onclick = () => saveAndSync();
 $('#btn-save-fab').onclick = () => saveAndSync();

@@ -94,7 +94,7 @@
         </span>
         <span id="presence" aria-live="polite"></span>
         <span id="save-state"></span>
-        <button type="button" class="btn save-btn" id="btn-save" hidden>Save</button>
+        <button type="button" class="btn save-btn pending" id="btn-save" hidden>Save</button>
         <div class="seg" role="tablist" aria-label="View">
           <button data-view="edit">Source</button>
           <button data-view="split" class="split-only">Split</button>
@@ -846,7 +846,7 @@
     </div>
   </dialog>
 
-  <button type="button" class="fab" id="btn-save-fab" aria-label="Save and sync" hidden>
+  <button type="button" class="fab pending" id="btn-save-fab" aria-label="Save and sync" hidden>
     <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg></button>
 
   <div id="start-failed" class="start-failed" role="alert" hidden>

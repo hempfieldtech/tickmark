@@ -30,7 +30,7 @@ export default async function () {
     ok('tapping a checkbox ticks it in the note', srv.read('Groceries.md').includes('- [x] Milk'));
 
     await t.view('edit');
-    ok('the Save button shows in the source view', await ev(`!document.querySelector('#btn-save-fab').hidden`));
+    ok('no Save button while nothing is typed', await ev(`document.querySelector('#btn-save-fab').hidden`));
     // Caret at the end of "Bread" (ticking Milk moved it under Complete, so that isn't the note's end).
     await ev(`(()=>{const e=document.querySelector('#editor');e.focus();const i=e.value.indexOf('Bread')+5;e.setSelectionRange(i,i)})()`);
     await t.key('Enter'); await sleep(100);
@@ -46,7 +46,11 @@ export default async function () {
     await t.key('Enter', { shift: true });
     ok('Shift+Enter is still a plain line break', /- \[ \] Jam\n(?!- )/.test(await ev(`document.querySelector('#editor').value`)));
     await t.key('Backspace');
+    await t.view('preview'); await sleep(200);
+    ok('the Save button shows once something is typed, in Preview too', await ev(`!document.querySelector('#btn-save-fab').hidden`));
+    await t.view('edit'); await sleep(200);
     await tapOn(t, '#btn-save-fab'); await sleep(1500);
+    ok('and goes once saved', await ev(`document.querySelector('#btn-save-fab').hidden`));
     ok('Save writes what was typed', srv.read('Groceries.md').includes('- [ ] Bread\n- [ ] Eggs\n- [ ] Jam\n'));
     ok('nothing is wider than the screen in the editor', await noWiderThanScreen());
 
