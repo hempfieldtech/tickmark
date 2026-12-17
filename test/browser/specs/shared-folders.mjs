@@ -21,7 +21,13 @@ export default async function () {
     if (label) { await t.ev(`[...document.querySelectorAll('#menu button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`); await sleep(500); }
     return l;
   };
-  const access = (t, v) => t.ev(`(()=>{const x=document.querySelector('#share-people-list select');x.value=${JSON.stringify(v)};x.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  /** Pick what sam can do, sharing it first if it isn't; '' stops sharing. */
+  const access = async (t, v) => {
+    const press = (act) => t.ev(`document.querySelector('#share-people-list [data-act="${act}"]')?.click()`);
+    if (!v) { await press('remove'); await waitFor(() => t.ev(`document.querySelector('#dlg-confirm').open`)); return t.ev(`document.querySelector('#confirm-ok').click()`); }
+    await press('share'); await waitFor(() => t.ev(`(()=>{const x=document.querySelector('#share-people-list select');return !!x&&!x.disabled})()`));
+    await t.ev(`(()=>{const x=document.querySelector('#share-people-list select');x.value=${JSON.stringify(v)};x.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  };
   const login = async (t, name) => {
     await t.goto(srv.url + '/');
     await t.ev(`(()=>{const f=document.querySelector('#login-form');f.username.value=${JSON.stringify(name)};f.password.value='correct horse';f.requestSubmit()})()`);
@@ -44,7 +50,7 @@ export default async function () {
     for (const t of [a, s]) { await t.ev(`(()=>{const c=document.querySelector('[data-feature="folderShare"]');document.querySelector('#btn-settings')?.click();})()`); await sleep(600); await t.ev(`document.querySelector('[data-feature="folderShare"]').click()`); await sleep(600); await t.ev(`document.querySelector('#dlg-settings').close()`); }
 
     await menu(a, '#tree [data-folder="Work"]', 'Share…');
-    ok('the dialog lists sam, without access', (await a.ev(`[...document.querySelectorAll('#share-people-list li')].map(o=>o.dataset.to+':'+o.querySelector('select').value).join()`)) === 'sam:');
+    ok('the dialog lists sam, without access', (await a.ev(`[...document.querySelectorAll('#share-people-list li')].map(o=>o.dataset.to+':'+!!o.querySelector('select')).join()`)) === 'sam:false');
     await access(a, 'edit'); await sleep(900);
     ok('…and what they can do once shared', (await a.ev(`document.querySelector('#share-people-list select').value`)) === 'edit');
     await a.ev(`document.querySelector('#dlg-share').close()`);

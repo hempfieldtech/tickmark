@@ -849,15 +849,15 @@
         <p class="note" id="share-people-what"></p>
       </section>
       <section id="share-public" aria-labelledby="share-public-h">
-        <h4 id="share-public-h">Public link</h4>
+        <div class="share-head"><h4 id="share-public-h">Public link</h4><button type="button" id="btn-share-create" class="btn" hidden>Create public link</button></div>
         <p class="note warn-note" id="share-blocked" hidden></p>
-        <ul class="users" id="share-public-row"><li><span class="who"><b>Anyone with the link</b></span><select id="share-public-access" aria-label="What anyone with the link can do"></select></li></ul>
+        <ul class="users" id="share-public-row" hidden><li><span class="who"><b>Anyone with the link</b></span><select id="share-public-access" aria-label="What anyone with the link can do"></select></li></ul>
         <div id="share-on" hidden>
           <div class="row"><input id="share-url" readonly aria-label="Public link"><button type="button" id="btn-share-copy" class="btn">Copy</button></div>
           <a id="share-open" target="_blank" rel="noopener">Open in a new tab</a>
         </div>
         <p class="note" id="share-what"></p>
-        <p class="note" id="share-edit-off" hidden>Guests editing is part of Live collaboration, which is switched off (Settings → Features), so links are read-only.</p>
+        <button type="button" id="btn-share-remove" class="btn danger" hidden>Remove public link</button>
       </section>
     </div>
   </dialog>

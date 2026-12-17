@@ -50,7 +50,7 @@ export function initPublicLinks(ctx) {
     for (const x of list) {
       const folder = x.kind === 'folder', label = folder ? `📁 ${x.path}` : basename(x.path) + (dirname(x.path) ? ` (${dirname(x.path)})` : '');
       const li = document.createElement('li');
-      li.innerHTML = `<span class="who"><b>${esc(label)}</b> with ${esc(x.to)}<span class="badge">${x.edit ? 'can edit' : 'can read'}</span>${x.paused ? '<span class="badge pending">paused: they switched sharing off</span>' : ''}</span>`
+      li.innerHTML = `<span class="who"><b>${esc(label)}</b> with ${esc(x.to)}<span class="badge">${x.edit ? 'can edit' : 'read only'}</span>${x.paused ? '<span class="badge pending">paused: they switched sharing off</span>' : ''}</span>`
         + '<button type="button" class="btn" data-act="change">Change…</button><button type="button" class="btn danger" data-act="stop">Stop</button>';
       li.querySelector('[data-act="change"]').onclick = () => openShare(x.path, folder);
       li.querySelector('[data-act="stop"]').onclick = async () => {

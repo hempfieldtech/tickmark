@@ -2992,14 +2992,17 @@ async function saveHabitScope() {
     loadHabits();
   } catch (err) { toast(err.message); renderFeatures(); }
 }
+async function setFeature(f, on) {
+  S.config = await api('PUT', '/api/config', { features: { [f]: on } });
+  store.set('config', S.config);
+  applyFeatures();
+}
 $('#features-list').addEventListener('change', async (e) => {
   if (e.target.closest('#habit-scope')) return saveHabitScope();
   const f = e.target.dataset.feature;
   if (!f) return;
   try {
-    S.config = await api('PUT', '/api/config', { features: { [f]: e.target.checked } });
-    store.set('config', S.config);
-    applyFeatures();
+    await setFeature(f, e.target.checked);
     if (f === 'meetingNotes') followCalendar(); // an open Calendar shows or drops the note marks
     if (FEATURE_OPTIONS[f]) { renderFeatures(); renderSubnav(); } // shows or hides their options
     toast(`${FEATURE_INFO.find((x) => x[0] === f)[1]} ${e.target.checked ? 'on' : 'off'}`);
@@ -3407,7 +3410,7 @@ const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBr
 const { loadShareIndex, loadShares, renderShareBadge } = initPublicLinks({ $, api, basename, confirmDlg,
   dirname, enc, esc, feat, isAdmin, openShare: (...a) => openShare(...a), S, SF: () => SF, toast });
 // public/share-dialog.js
-const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, SF: () => SF, toast });
+const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, setFeature, SF: () => SF, toast });
 // public/note-history.js
 const { openHistory } = initNoteHistory({ $, api, basename, confirmDlg, enc, esc, flushSave, relTime, renderPreview,
   S, setEditorText, toast, updateSaveState });

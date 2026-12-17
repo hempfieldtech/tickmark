@@ -774,9 +774,11 @@ details.card[open] summary { margin-bottom: 4px; }
 .share-dlg .users li { padding: 7px 8px 7px 12px; }
 .share-dlg .users select { width: auto; flex: none; }
 .share-dlg .users .who .note { display: block; font-size: 12px; }
+.share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#btn-share-remove { justify-self: start; }
 #share-on { display: grid; gap: 6px; justify-items: start; }
 #share-on .row { width: 100%; }
-#share-on[hidden], .share-dlg section[hidden] { display: none; }
+#share-on[hidden], .share-dlg section[hidden], #share-public-row[hidden] { display: none; }
 .share-dlg .row input { flex: 1; min-width: 0; }
 .warn-note { color: var(--warn); }
 .shares-list-url { font-size: 12px; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
