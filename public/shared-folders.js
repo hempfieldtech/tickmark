@@ -50,7 +50,11 @@ export function initSharedFolders(ctx) {
     ctx.renderSharePeople();
     if (!(await leaveLost()) && S.mode === 'note' && isShared(S.path) && had != null && had !== canEdit(S.path)) {
       const text = el.editor.value;
-      if (!canEdit(S.path) && text !== S.base) { el.editor.value = S.base; S.clean = null; await rescue(S.path, text); }
+      if (!canEdit(S.path) && text !== S.base) {
+        const p = S.path, base = S.base;
+        el.editor.value = base; S.clean = null;
+        if (!(await rescue(p, text))) keep(p, text, base);
+      }
       toast(canEdit(S.path) ? `You can edit this ${what(folderOf(S.path))} now` : `${folderOf(S.path).owner} made this ${what(folderOf(S.path))} read-only for you`);
       ctx.refreshNote();
     }
@@ -63,21 +67,26 @@ export function initSharedFolders(ctx) {
     const base = `${basename(p)} (my unsaved copy)`;
     for (let i = 1; i < 100; i++) {
       const to = `${base}${i > 1 ? ` ${i}` : ''}.md`;
-      try { await api('POST', '/api/file', { path: to, content: text }); } catch (e) { if (e.status === 409) continue; toast(`Couldn't keep your changes: ${e.message}`); return false; }
+      try { await api('POST', '/api/file', { path: to, content: text }); } catch (e) { if (e.status === 409) continue; toast(`Couldn't copy your changes into your own notes yet (${e.message}). They're kept on this device and it tries again.`); return false; }
       await loadTree();
       toast(`Your unsaved changes are kept in your own notes as “${basename(to)}”`);
       return true;
     }
     return false;
   }
+  /** Rescue failed (offline, say): keep the text queued on this device, where the next upload tries again. */
+  function keep(p, text, baseContent) {
+    store.set(pendingKey(p), { content: text, baseContent });
+  }
   /** The open note isn't shared with you any more (or was moved or deleted): close it. True if it was. */
   async function leaveLost() {
     if (S.mode !== 'note' || !isShared(S.path) || known(S.path)) return false;
     const p = S.path, text = el.editor.value, changed = text !== S.base;
     const now = folderOf(p)?.kind === 'note' && files(p)[0]?.path; // the one note of its share: its owner renamed it
+    const pend = store.get(pendingKey(p));
     store.del(pendingKey(p));
     el.editor.value = S.base; S.clean = null; // nothing left to save there
-    if (changed && !(await rescue(p, text))) { el.editor.value = text; return false; }
+    if (changed && !(await rescue(p, text))) keep(p, text, pend ? pend.baseContent : S.base); // the next upload tries again
     await closeNote();
     if (now) { await open(now); return true; }
     toast(`“${basename(p)}” is no longer shared with you, or was moved or deleted`);

@@ -2076,8 +2076,9 @@ async function flushPending({ only = null } = {}) {
         if (p.create) dropEmbed(path);
       } catch (e) {
         if (!e.status) return false; // still offline
+        // No longer shared (or read-only now): kept as a note of your own. Until that works, it stays queued.
+        if (isShared(path) && e.status < 500) { if (await SF.rescue(path, p.content)) dropPending(path, p); continue; }
         store.del(pendingKey(path));
-        if (isShared(path) && e.status < 500) { SF.rescue(path, p.content); continue; } // no longer shared (or read-only now): not lost
         toast(`Couldn't upload offline edits to ${basename(path)}: ${e.message}`);
       }
     }
