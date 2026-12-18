@@ -113,7 +113,8 @@ export function initTaskLists(ctx) {
     const finished = (s) => s === 'done' || s === 'cancelled';
     const next = ch == null ? (finished(t.state) ? 'todo' : 'done') : { ' ': 'todo', '/': 'doing', x: 'done', '-': 'cancelled' }[ch];
     const cb = row.querySelector('.tl-cb');
-    row.dataset.state = next; cb.checked = finished(next); cb.indeterminate = next === 'doing';
+    const show = (s) => { row.dataset.state = s; cb.checked = finished(s); cb.indeterminate = s === 'doing'; };
+    show(next);
     let before = null, after = null;
     saving++;
     try {
@@ -124,7 +125,13 @@ export function initTaskLists(ctx) {
         return (after = ch == null ? toggleTask(text, at) : setTaskStateFiled(text, at, ch));
       });
       if (S.path === t.path) await flushSave(); // the open note saves like any edit; the list waits for it
-    } finally { saving--; }
+    } finally {
+      saving--;
+      // The redraw below replaces the row, but offline (or on an error) there may be none: free it here.
+      if (after != null && after !== before) t.state = next; // what's on screen is what the note says now
+      else show(t.state); // nothing changed in the note: the box goes back
+      delete row.dataset.busy;
+    }
     blocks.get(box).stale = true; // what's on screen is ahead of `data`: draw the answer whatever it is
     gen++; refresh();
     // Ticked off, it leaves most lists: offer the way back. (A repeating one only moves to its next date.)
