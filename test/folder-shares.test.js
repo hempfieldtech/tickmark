@@ -466,3 +466,18 @@ test('tasks: a change by the other person reaches only the owner\'s task list, o
   await sam.call('PUT', `/api/file?path=${E(p)}`, { content: cur.replace('- [ ] Order', '- [x] Order'), baseContent: cur });
   await until(async () => (await todos(lists.alex)).find((x) => x.title === 'Order chairs')?.done, 8000);
 });
+
+test('holds: one already held is renewed even when 100 are held', async () => {
+  const { FolderSharing } = await import('../server/folder-shares.js');
+  const f = new FolderSharing({ store: {}, people: () => [], active: () => true, workspaceFor: () => null, openWorkspace: () => null, openWorkspaces: () => [], featuresOf: () => ({}), renamed: () => {}, trashed: () => {} });
+  const ws = { guestHolds: new Map(), vault: { resolve: () => import.meta.filename } };
+  f.at = (user, p) => ({ ws, rel: p });
+  const p = (i) => `.shared/${'a'.repeat(22)}/N${i}.md`, ctx = { user: { name: 'sam' }, req: { headers: {} } };
+  for (let i = 0; i < 100; i++) f.handle('POST /api/hold', ctx, new URLSearchParams(), { path: p(i), on: true });
+  assert.equal(ws.guestHolds.size, 100);
+  ws.guestHolds.get(`sam ${p(0)}`).until = Date.now() + 1000; // nearly run out
+  f.handle('POST /api/hold', ctx, new URLSearchParams(), { path: p(0), on: true });
+  assert.ok(ws.guestHolds.get(`sam ${p(0)}`).until > Date.now() + 9 * 60000, 'renewed');
+  f.handle('POST /api/hold', ctx, new URLSearchParams(), { path: p(100), on: true });
+  assert.equal(ws.guestHolds.size, 100, 'a new one past 100 is still refused');
+});

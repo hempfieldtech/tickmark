@@ -350,7 +350,8 @@ export class FolderSharing {
         const m = SHARED_PATH.exec(body.path);
         if (body.on) {
           const a = isNote(this.at(user, body.path, { write: true }));
-          if (a.ws.guestHolds.size < 100) a.ws.guestHolds.set(`${user.name} ${body.path}`, { user: user.name, path: a.rel, until: Date.now() + 10 * 60000 });
+          const k = `${user.name} ${body.path}`;
+          if (a.ws.guestHolds.has(k) || a.ws.guestHolds.size < 100) a.ws.guestHolds.set(k, { user: user.name, path: a.rel, until: Date.now() + 10 * 60000 });
         } else {
           const s = this.store.get(m[1]), ws = s?.to === user.name && this.openWorkspace(s.owner);
           if (ws && ws.guestHolds.delete(`${user.name} ${body.path}`)) ws.scheduleExternalSync(800);
