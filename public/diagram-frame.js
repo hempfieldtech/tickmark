@@ -36,6 +36,11 @@ function toFile(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html'); // inert
   const svg = doc.querySelector('svg');
   if (!svg) throw new Error('Nothing was drawn');
+  // HTML inside the picture (journey diagrams put their labels there): only plain text elements stay,
+  // anything else becomes its own text. A picture runs nothing anyway; this keeps it so if it's ever shown otherwise.
+  for (const fo of [...svg.querySelectorAll('*')].filter((n) => n.localName.toLowerCase() === 'foreignobject')) {
+    for (const n of [...fo.querySelectorAll('*')]) if (fo.contains(n) && !/^(div|span|p|br|b|i|strong|em|code|small|sub|sup)$/i.test(n.localName)) n.replaceWith(doc.createTextNode(n.textContent));
+  }
   for (const n of [...svg.querySelectorAll('*')]) {
     if (/^(script|iframe|object|embed|image|img|feimage|video|audio|link|meta|base|form|input|button)$/i.test(n.localName)) { n.remove(); continue; }
     for (const a of [...n.attributes]) if (/^on/i.test(a.name) || (/(^|:)(href|src)$/i.test(a.name) && !a.value.startsWith('#'))) n.removeAttribute(a.name);

@@ -20,6 +20,8 @@ export default async function () {
     `%%{init: {"securityLevel":"loose","htmlLabels":true,"flowchart":{"htmlLabels":true},"themeCSS":"} body { display:none } @import url(${out}/css);","fontFamily":"x;}body{display:none}"}}%%\ngraph TD\n  A["<b onclick=parent.pwned=4>b</b><iframe src=${out}/frame></iframe>"] --> B`,
     `---\nconfig:\n  securityLevel: loose\n  htmlLabels: true\n  themeVariables:\n    primaryColor: "red;} body {display:none"\n    lineColor: "url(${out}/var)"\n---\nsequenceDiagram\n  A->>B: <a href="javascript:parent.pwned=5">x</a>`,
     `gantt\n  dateFormat YYYY-MM-DD\n  tickInterval 1millisecond\n  A : 2000-01-01, 2030-01-01`,
+    // Journeys put their labels in HTML inside the picture (foreignObject).
+    `journey\n  title Day\n  section Go <iframe src=/journey></iframe><button>b</button>\n    Walk the dog <img src=/jimg onerror=parent.pwned=9>: 5: Me`,
   ];
   const srv = await startServer({
     env: { TICKMARK_PUBLIC_URL: 'https://notes.example.com' },
@@ -102,12 +104,13 @@ export default async function () {
     const state = await p.ev(`(()=>{const r=document.querySelector('${root}');return {n:r.querySelectorAll('.tm-diagram').length,drawn:r.querySelectorAll('.tm-diagram > img').length,
       live:r.querySelectorAll('.tm-diagram svg, .tm-diagram iframe, .tm-diagram a, .tm-math a, .tm-math img, .tm-math [onerror]').length,
       bad:[...r.querySelectorAll('.tm-diagram > img')].flatMap(i=>{const d=new DOMParser().parseFromString(decodeURIComponent(i.src.slice(i.src.indexOf(',')+1)),'image/svg+xml');
-        return [...d.querySelectorAll('*')].filter(e=>/^(script|iframe|image|img|parsererror)$/i.test(e.localName)||/@import/i.test(e.localName==='style'?e.textContent:'')||[...e.attributes].some(a=>/^on/i.test(a.name)||(/href$|^src$/i.test(a.name)&&!a.value.startsWith('#')))).map(e=>e.outerHTML.slice(0,200))}),
+        return [...d.querySelectorAll('*')].filter(e=>/^(script|iframe|image|img|parsererror)$/i.test(e.localName)||(e.closest('foreignObject')&&e.localName!=='foreignObject'&&!/^(div|span|p|br|b|i|strong|em|code|small|sub|sup)$/i.test(e.localName))||/@import/i.test(e.localName==='style'?e.textContent:'')||[...e.attributes].some(a=>/^on/i.test(a.name)||(/href$|^src$/i.test(a.name)&&!a.value.startsWith('#')))).map(e=>e.outerHTML.slice(0,200))}),
       body:getComputedStyle(document.body).display, pwned:window.pwned||0, fixed:[...r.querySelectorAll('.tm-math *')].some(e=>getComputedStyle(e).position==='fixed'),
       tall:Math.max(0,...[...r.querySelectorAll('.tm-math')].map(e=>e.getBoundingClientRect().height))}})()`);
     ok(`${where}: nothing ran`, state.pwned === 0, JSON.stringify(state.pwned));
-    ok(`${where}: diagrams are only pictures`, state.n === 7 && state.live === 0 && state.drawn >= 4, JSON.stringify(state));
+    ok(`${where}: diagrams are only pictures`, state.n === 8 && state.live === 0 && state.drawn >= 4, JSON.stringify(state));
     ok(`${where}: the pictures hold no script, handler, import or link`, state.bad.length === 0, state.bad.join('\n'));
+    ok(`${where}: a journey keeps its labels`, await p.ev(`[...document.querySelectorAll('${root} .tm-diagram > img')].some(i=>/Walk the dog/.test(decodeURIComponent(i.src)))`));
     ok(`${where}: the page’s own styles hold`, state.body !== 'none');
     ok(`${where}: no formula is laid over the page`, !state.fixed && state.tall < 1500, String(state.tall));
     ok(`${where}: nothing was loaded from outside`, hits.length === 0, hits.join(' '));
