@@ -1,5 +1,6 @@
 // A tick in a task list that can't be made (the task was changed elsewhere meanwhile, and the list can't
 // be fetched again to show that) puts the box back and leaves the row clickable: no row stuck "busy".
+// The list tries again by itself a little later.
 import { cdpOnly, ok, sleep, startServer, startBrowser, tab, waitFor } from '../lib.mjs';
 
 const ymd = (n = 0) => { const d = new Date(); if (process.env.TICKMARK_FAKE_DAYS) d.setDate(d.getDate() + +process.env.TICKMARK_FAKE_DAYS); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -40,8 +41,7 @@ export default async function () {
     ok('…and the note is unchanged', /- \[ \] Fix the side gate/.test(srv.read('Work/Site.md')));
 
     fail = false;
-    await ev(`${row}.querySelector('.tl-cb').click()`); // still the old task: it can't tick, but the row answers and the list redraws
-    ok('the row still answers, and the list catches up', await waitFor(() => ev(`${row}?.textContent.includes('side gate')`), 8000).then(() => true, () => false));
+    ok('the list catches up by itself once the server answers', await waitFor(() => ev(`${row}?.textContent.includes('side gate')`), 25000).then(() => true, () => false));
     await ev(`${row}.querySelector('.tl-cb').click()`);
     ok('the next tick works', await waitFor(() => /- \[x\] Fix the side gate/.test(srv.read('Work/Site.md')), 6000).then(() => true, () => false), srv.read('Work/Site.md'));
     ok('no errors on the page', !t.errors.length, t.errors.join(' | '));

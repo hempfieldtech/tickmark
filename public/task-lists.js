@@ -58,6 +58,8 @@ export function initTaskLists(ctx) {
     refresh();
   }
 
+  let retry = 0;
+  const RETRY_MS = 15000;
   function refresh() {
     if (saving || S.mode !== 'note' || effectiveView() === 'edit') return;
     for (const box of shown()) if (blocks.get(box).gen !== gen) load(box);
@@ -68,7 +70,8 @@ export function initTaskLists(ctx) {
     let r;
     try { r = await api('GET', `/api/tasks/list?today=${today()}&week=${weekStart()}&q=${enc(b.q)}`); } catch (e) {
       if (b.seq !== seq || !box.isConnected) return;
-      b.gen = 0; // try again at the next chance
+      b.gen = 0; // try again at the next chance, or in a while if nothing else changes meanwhile
+      clearTimeout(retry); retry = setTimeout(refresh, RETRY_MS);
       if (b.data) box.querySelector('.tl-foot').textContent = e.offline ? 'Offline: as it was last time' : `Couldn't update it: ${e.message}`;
       else box.innerHTML = `<p class="tl-foot">${esc(e.offline ? 'This list needs the server: it shows once you\'re back online.' : `Couldn't load the tasks: ${e.message}`)}</p>`;
       return;
