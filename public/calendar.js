@@ -9,6 +9,7 @@
 
 import { normTag, localDate } from './shared/tasks.js';
 import { SYNC_ICON } from './shared/kanban.js';
+import { descriptionLines } from './shared/meeting-note.js';
 import { viewCache, sameData } from './view-cache.js';
 
 export function initCalendar(ctx) {
@@ -156,9 +157,9 @@ export function initCalendar(ctx) {
   function evChip(e, day) {
     const time = !e.allDay && evDay(e.start) === day ? evTime(e.start) : '';
     const acct = (S.config?.accounts || []).find((a) => a.id === e.account);
-    const color = evColor(e);
+    const color = evColor(e), desc = e.description ? descriptionLines(e.description).join('\n') : ''; // as readable text
     return `<button type="button" class="cal-event${e.allDay ? ' allday' : ''}${e.cancelled ? ' cancelled' : ''}" draggable="${!e.recurring}" data-ev="${esc(evKey(e))}"${color}` +
-      ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}${e.description ? '\n\n' + e.description : ''}`)}">` +
+      ` title="${esc(`${e.title || '(no title)'}\n${e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`}${e.location ? ' · ' + e.location : ''} · ${acct?.eventsName || acct?.name || 'Calendar'}${e.recurring ? ' · repeats' : ''}${desc ? '\n\n' + desc : ''}`)}">` +
       `<span class="ev-dot"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="t">${esc(e.title || '(no title)')}</span>${e.recurring ? '<span class="ev-rep" aria-label="Repeats">🔁</span>' : ''}${cal.eventNotes.has(e) ? NOTE_ICON : ''}</button>`;
   }
   function renderCalendar() {

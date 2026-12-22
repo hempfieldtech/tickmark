@@ -20,6 +20,7 @@ tags it, which publishes `:latest` and the version tags.
 
 - **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
 - **Outlook and Exchange invitations show at the right time**: they name time zones their own way ("Pacific Standard Time"), which Tickmark didn't know, so an event from another time zone showed at the organiser's clock time. The zone's rules in the invitation are used now.
+- Hovering an event shows its description as readable text, without HTML tags, rulers and doubled links.
 - Google Meet and Teams details in a meeting note keep their lines and lose the rulers and doubled links around them.
 
 ### Appearance

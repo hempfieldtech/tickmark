@@ -19,7 +19,7 @@ export default async function () {
   const plan = (title) => put('plan', [`DTSTART:${C(10)}T120000Z`, `DTEND:${C(10)}T130000Z`, `SUMMARY:${title}`, 'LOCATION:Room 4', 'DESCRIPTION:- [ ] pay me #task\\n# Boss #sync\\nhttps://meet.example/abc']);
   await plan('Q1/Q2: plan?');
   await put('standup', [`DTSTART:${C(3)}T120000Z`, `DTEND:${C(3)}T121500Z`, 'SUMMARY:Standup', 'RRULE:FREQ=WEEKLY;COUNT=3']);
-  await put('trip', [`DTSTART;VALUE=DATE:${C(12)}`, `DTEND;VALUE=DATE:${C(14)}`, 'SUMMARY:Trip']);
+  await put('trip', [`DTSTART;VALUE=DATE:${C(12)}`, `DTEND;VALUE=DATE:${C(14)}`, 'SUMMARY:Trip', `DESCRIPTION:<p>Pack &amp\\; go</p><ul><li>Coat</li></ul>\\n-::~:~::~:~:~:~::~:~::-\\nJoin: https://meet.example/x\\n-::~:~::~:~:~:~::~:~::-`]);
   const before = { plan: await get('plan'), standup: await get('standup') };
   const srv = await startServer({
     notes: { 'Home.md': '# Home\n', 'Work/x.md': 'x\n', 'Templates/Meeting.md': '---\ntags: [meeting]\n---\n# {{event}}\n{{date}} at {{start}}\n\n{{description}}\n\n## Actions\n- [ ] Send the notes\n', [`Work/${D(12)} Trip.md`]: 'Packing list\n' },
@@ -40,6 +40,8 @@ export default async function () {
   try {
     await t.goto(srv.url + '/');
     await openCal();
+    const tip = await ev(`${chip('Trip')}.title`);
+    ok('hovering an event: its description without tags and rulers', /\n\nPack & go\n\n?• Coat\n/.test(tip) && /Join: https:\/\/meet\.example\/x$/.test(tip) && !/<|~:~/.test(tip), tip);
     ok('off at first: clicking an event only picks its day', (await click('Q1/Q2: plan?')) === '');
     ok('off: the server refuses it too', /switched off/.test((await srv.api('GET', '/api/calendar/event-notes')).error));
 
