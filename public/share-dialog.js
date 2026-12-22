@@ -5,13 +5,13 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initShareDialog(ctx) {
-  const { $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, setFeature, SF, toast } = ctx;
+  const { $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, SF, toast } = ctx;
   const dlg = $('#dlg-share'), peopleBox = $('#share-people'), publicBox = $('#share-public'), access = $('#share-public-access');
   const create = $('#btn-share-create'), remove = $('#btn-share-remove');
   const st = { path: null, folder: false, share: null, blocker: '' };
   const it = () => (st.folder ? 'folder' : 'note');
   const ACCESS = [['read', 'Read only'], ['edit', 'Can edit']];
-  const options = (now) => ACCESS.map(([v, name]) => `<option value="${v}"${v === now ? ' selected' : ''}>${name}</option>`).join('');
+  const options = (now, list = ACCESS) => list.map(([v, name]) => `<option value="${v}"${v === now ? ' selected' : ''}>${name}</option>`).join('');
 
   async function openShare(path, folder) {
     Object.assign(st, { path, folder: !!folder, share: null, blocker: '' });
@@ -78,7 +78,8 @@ export function initShareDialog(ctx) {
     $('#share-blocked').textContent = st.blocker;
     if (sh) create.hidden = true;
     $('#share-public-row').hidden = $('#share-on').hidden = remove.hidden = !sh || !!st.blocker;
-    access.innerHTML = options(sh?.edit && collab ? 'edit' : 'read');
+    $('#share-collab-off').hidden = collab || !!st.blocker;
+    access.innerHTML = options(sh?.edit && collab ? 'edit' : 'read', collab ? ACCESS : ACCESS.slice(0, 1));
     if (sh) { $('#share-url').value = sh.url; $('#share-open').href = sh.url; }
     const edit = sh?.edit && collab;
     $('#share-what').hidden = !!st.blocker;
@@ -104,10 +105,6 @@ export function initShareDialog(ctx) {
   access.onchange = () => {
     const edit = access.value === 'edit';
     return change(async () => {
-      if (edit && !feat('collab')) {
-        if (!(await confirmDlg('Editing through a link needs Live collaboration, which is switched off. Switch it on? Any other links you set to Can edit can be edited again too.', { ok: 'Switch it on' }))) return;
-        await setFeature('collab', true);
-      }
       st.share = await api('PUT', '/api/shares', { token: st.share.token, edit });
       toast(edit ? 'People with the link can now edit' : 'The link is read-only now');
     });

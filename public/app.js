@@ -3411,7 +3411,7 @@ const { applyBranding, applyLoginLook, isLoginPreview, renderBranding } = initBr
 const { loadShareIndex, loadShares, renderShareBadge } = initPublicLinks({ $, api, basename, confirmDlg,
   dirname, enc, esc, feat, isAdmin, openShare: (...a) => openShare(...a), S, SF: () => SF, toast });
 // public/share-dialog.js
-const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, setFeature, SF: () => SF, toast });
+const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, SF: () => SF, toast });
 // public/note-history.js
 const { openHistory } = initNoteHistory({ $, api, basename, confirmDlg, enc, esc, flushSave, relTime, renderPreview,
   S, setEditorText, toast, updateSaveState });
