@@ -3,6 +3,7 @@
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
+import { avatarHTML, nameHTML } from './people.js';
 import { viewCache } from './view-cache.js';
 
 export function initAccounts(ctx) {
@@ -18,7 +19,9 @@ export function initAccounts(ctx) {
     const u = S.me.user;
     $('#me-name').textContent = u.name;
     $('#me-badges').innerHTML = (u.admin ? '<span class="badge">admin</span>' : '') + (u.sso ? '<span class="badge">SSO</span>' : '');
-    $('#me-password').hidden = !S.me.localLogin;
+    $('#me-name2').textContent = u.name;
+    // Someone who only signs in through the provider has no password to change here.
+    $('#me-password').hidden = !S.me.localLogin || !u.hasPassword;
     $('#me-password-title').textContent = u.hasPassword ? 'Change password' : 'Set a password';
     $('#me-current-wrap').hidden = !u.hasPassword;
     $('#me-current').value = $('#me-new').value = '';
@@ -27,6 +30,50 @@ export function initAccounts(ctx) {
     $('#users-note').textContent = 'Each user gets their own notes and CalDAV accounts.' +
       (S.me.sso ? ' People who sign in with SSO get an account automatically, unless the server is set up otherwise.' : '');
   }
+
+  // ---- your profile: how others here see you (server/profiles.js)
+  let prof = null;
+  function renderProfile(r) {
+    prof = r;
+    Object.assign(S.me.user, { displayName: r.displayName, email: r.email, avatar: r.avatar });
+    store.set('me', S.me);
+    $('#me-avatar').innerHTML = avatarHTML(S.me.user.name, r);
+    $('#btn-avatar-remove').hidden = !r.own.avatar;
+    $('#me-display').value = r.own.displayName;
+    $('#me-display').placeholder = r.idp?.name || S.me.user.name;
+    $('#me-email').value = r.own.email;
+    $('#me-email-row').hidden = !!r.idp?.email;
+    const rows = [['Name', r.idp?.name], ['User name at the provider', r.idp?.username], ['Email', r.idp?.email]].filter(([, v]) => v);
+    $('#me-idp').hidden = !rows.length;
+    $('#me-idp-fields').innerHTML = rows.map(([k, v]) => `<label>${esc(k)} <input readonly value="${esc(v)}"></label>`).join('');
+  }
+  async function loadProfile() {
+    if (!isMulti()) return;
+    try { renderProfile(await api('GET', '/api/account/profile')); } catch (e) { toast(e.message); }
+  }
+  async function saveProfile(patch, done) {
+    try { renderProfile(await api('PUT', '/api/account/profile', patch)); toast(done); } catch (e) { toast(e.message); }
+  }
+  $('#me-profile').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveProfile({ displayName: $('#me-display').value, ...(prof?.idp?.email ? {} : { email: $('#me-email').value }) }, 'Profile saved');
+  });
+  $('#btn-avatar').onclick = () => $('#avatar-file').click();
+  $('#btn-avatar-remove').onclick = () => saveProfile({ avatar: null }, 'Picture removed');
+  $('#avatar-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    // The middle square at 256 × 256, so a phone photo stays small (and leaves its location data behind).
+    let url;
+    try {
+      const img = await createImageBitmap(file), side = Math.min(img.width, img.height), c = document.createElement('canvas');
+      c.width = c.height = 256;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      url = c.toDataURL('image/png');
+    } catch { return toast('That picture can\'t be read: use a PNG, JPEG, WebP or GIF'); }
+    saveProfile({ avatar: url }, 'Picture saved');
+  };
 
   async function signOut() {
     if (!(await confirmDlg('Sign out of Tickmark on this device?', { ok: 'Sign out' }))) return;
@@ -57,10 +104,10 @@ export function initAccounts(ctx) {
     ul.innerHTML = '';
     for (const u of list) {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="who">${esc(u.name)}${u.admin ? '<span class="badge">admin</span>' : ''}` +
+      li.innerHTML = `${avatarHTML(u.name, u)}<span class="who">${nameHTML(u.name, u)}${u.admin ? '<span class="badge">admin</span>' : ''}` +
         `${u.sso ? `<span class="badge">SSO</span>` : ''}` +
         `${u.ssoPending ? `<span class="badge pending" title="Will be paired with the SSO account ${esc(u.ssoPending)} when it first signs in">SSO: ${esc(u.ssoPending)}?</span>` : ''}` +
-        `${u.sso && u.ssoLabel ? ` <span class="note">${esc(u.ssoLabel)}</span>` : ''}` +
+        `${u.email || (u.sso && u.ssoLabel) ? ` <span class="note">${esc(u.email || u.ssoLabel)}</span>` : ''}` +
         `${!u.hasPassword && !u.sso ? ' <span class="note">(no password)</span>' : ''}</span>` +
         `<button type="button" class="icon-btn" aria-label="Actions for ${esc(u.name)}"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button>`;
       const self = u.name === S.me.user.name;
@@ -280,5 +327,5 @@ export function initAccounts(ctx) {
     } catch (err) { $('#login-msg').textContent = err.message; }
   });
 
-  return { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut };
+  return { clearApiCache, loadProfile, loadSso, loadUsers, renderMe, showLogin, signOut };
 }

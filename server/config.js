@@ -37,8 +37,10 @@ const DEFAULTS = {
 // the rest off (TICKMARK_FEATURES changes that); a setup saved before add-ons existed keeps all of
 // them on, so an upgrade takes nothing away. An add-on that came later (Habits, Writing tools, Meeting notes, Shared folders) starts off for setups
 // that already had switches: nobody's app changes under them.
-export const FEATURES = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks', 'habits', 'writing', 'meetingNotes', 'folderShare'];
-const BEFORE_ADDONS = ['calendar', 'kanban', 'vim', 'themes', 'api', 'collab', 'publicLinks'];
+// The writing tools have a switch each; they were one (`writing`), which still sets them all.
+export const WRITING = ['outline', 'wordGoal', 'writingStats', 'dailyNote', 'mentions'];
+export const FEATURES = ['calendar', 'kanban', 'vim', 'api', 'collab', 'publicLinks', 'habits', ...WRITING, 'meetingNotes', 'folderShare'];
+const BEFORE_ADDONS = ['calendar', 'kanban', 'vim', 'api', 'collab', 'publicLinks'];
 const allFeatures = (on) => Object.fromEntries(FEATURES.map((f) => [f, on]));
 const DEFAULT_FEATURES = 'calendar,kanban';
 /** What a new setup starts with: Calendar and Kanban, or TICKMARK_FEATURES ("all", "none", or names like "calendar,api"). */
@@ -46,12 +48,14 @@ function newSetupFeatures(env = process.env) {
   const v = String(env.TICKMARK_FEATURES ?? DEFAULT_FEATURES).trim().toLowerCase();
   if (v === 'all') return allFeatures(true);
   const want = new Set(v.split(/[\s,]+/).filter(Boolean));
-  return Object.fromEntries(FEATURES.map((f) => [f, want.has(f.toLowerCase())]));
+  return Object.fromEntries(FEATURES.map((f) => [f, want.has(f.toLowerCase()) || (want.has('writing') && WRITING.includes(f))]));
 }
 /** Merge a features patch into the saved switches; unknown names are dropped. */
 export function cleanFeatures(prev, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Object.assign(new Error('Features must be an object'), { status: 400 });
-  const out = { ...allFeatures(false), ...(prev || {}) };
+  const out = allFeatures(false);
+  for (const f of FEATURES) if (prev?.[f] !== undefined) out[f] = prev[f] === true;
+  if (patch.writing !== undefined) for (const f of WRITING) out[f] = patch.writing === true;
   for (const f of FEATURES) if (patch[f] !== undefined) out[f] = patch[f] === true;
   return out;
 }

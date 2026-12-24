@@ -25,7 +25,7 @@ export default async function () {
       ok('late skip: it says due today, not skipped today', /Due today/.test(await ev(`${row}.querySelector('.hb-state').textContent`)), await ev(`${row}.querySelector('.hb-state').textContent`));
       ok('late skip: today is not marked skipped', !(await ev(`!!${row}.querySelector('.hb-cell.today.skip')`)));
       const heat = await ev(`[...document.querySelectorAll('.hv-heatmap .hv-heat[title]')].slice(-2).map(c=>c.title.split(': ')[1])`);
-      ok('late skip: the heat map has it on yesterday, and today still due', heat.join('|') === '1 skipped|0 of 1 done', heat.join('|'));
+      ok('late skip: the heat map has it on yesterday, and today still due', heat.join('|') === '0 of 1 done, 1 skipped|0 of 1 done', heat.join('|'));
       ok('late skip: no page errors', !t.errors.length, t.errors.join('\n'));
     } finally { await t.close(); }
   } finally { await br.stop(); await srv.stop(); }

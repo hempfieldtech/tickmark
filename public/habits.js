@@ -180,7 +180,7 @@ export function initHabits(ctx) {
     for (let d = weekAgo; d <= hb.today; d = addDays(d, 1)) { const c = count(d); wkDone += c.done; wkDue += c.due; }
     function count(d) {
       let done = 0, due = 0, skipped = 0, tracked = false;
-      for (const h of shown) { const s = days(h)[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; else if (s === 'skip') skipped++; }
+      for (const h of shown) { const s = days(h)[d]; if (s && s !== 'before') tracked = true; if (s === 'done') { done++; due++; } else if (s === 'missed' || s === 'due') due++; else if (s === 'skip') { due++; skipped++; } }
       return { done, due, skipped, tracked };
     }
     const cellFor = (d, label = '') => {
@@ -188,8 +188,8 @@ export function initHabits(ctx) {
       const { done, due, skipped, tracked } = count(d);
       if (!tracked) return `<span class="hv-heat none" title="${esc(fmtDay(d))}: before tracking began">${label}</span>`;
       const lvl = !due ? (done ? 4 : 0) : Math.ceil((done / due) * 4);
-      // A skip isn't due any more, so it leaves the colour alone; the day it was for still says so.
-      const what = [due || !skipped ? `${done} of ${due} done` : '', skipped ? `${skipped} skipped` : ''].filter(Boolean).join(', ');
+      // A skip counts as not done on the day it was for, and the hover text says it was skipped.
+      const what = `${done} of ${due} done${skipped ? `, ${skipped} skipped` : ''}`;
       return `<span class="hv-heat l${lvl}${d === hb.today ? ' today' : ''}" title="${esc(fmtDay(d))}: ${what}">${label}</span>`;
     };
     const cells = [];

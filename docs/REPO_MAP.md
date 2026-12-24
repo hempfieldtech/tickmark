@@ -82,6 +82,7 @@ flowchart LR
 | `history.js` | Note history, kept with git |
 | `config.js` | Each person's settings: CalDAV accounts, add-ons, preferences |
 | `users.js`, `oidc.js` | Users, sessions, and single sign-on |
+| `profiles.js` | Display names, emails and pictures; what the sign-in provider says |
 | `secrets.js` | Encrypts saved passwords at rest |
 | `server-settings.js` | Server-wide settings (single sign-on) |
 | `api.js`, `tokens.js` | The REST API (`/api/v1`) and personal API tokens |
@@ -113,6 +114,7 @@ flowchart LR
 | `presence.js` | Live collaboration: who's where |
 | `properties.js`, `templates.js`, `note-history.js`, `attachments.js` | Note tools in the ⋯ menu |
 | `shared-folders.js` | "Shared with me" in the sidebar, and who you share folders and notes with |
+| `people.js` | How a person is shown: display name and picture |
 | `share-dialog.js` | The Share… dialog: people here, then a public link |
 | `themes.js`, `branding.js`, `accounts.js`, `recovery.js`, `api-panel.js`, `public-links.js`, `about.js`, `help.js` | Settings pages and dialogs |
 | `meeting-note.js` | Meeting notes: an event's note, from the Calendar |

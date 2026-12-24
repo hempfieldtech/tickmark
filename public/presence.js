@@ -1,6 +1,6 @@
 // Live collaboration, presence part: each tab tells the server which note it has open and where its
-// cursor is; chips in the title bar show who else is in the note. Part of the "Live collaboration"
-// add-on (Settings → Features).
+// cursor is; chips in the title bar show who else is in the note. On for notes people here can edit
+// together, and with Live collaboration (Settings → Features) for public links too.
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
@@ -26,7 +26,12 @@ export function initPresence(ctx) {
   }
   const slowPresence = debounce(sendPresence, 600), quickPresence = debounce(sendPresence, 150);
   // With someone else in the note, cursors move for them within a moment.
-  const reportPresence = () => (!feat('collab') ? null : othersHere().length ? quickPresence() : slowPresence());
+  // `again`: what's shared changed, so the server is asked again even if the cursor didn't move.
+  const reportPresence = ({ again = false } = {}) => {
+    if (again) sendPresence.at = 0;
+    if (!feat('collab') && !feat('sharing')) { if (S.collab) { S.collab = false; renderPresence(); } return; }
+    if (othersHere().length) quickPresence(); else slowPresence();
+  };
   setInterval(() => { if (document.visibilityState === 'visible' && S.mode === 'note') reportPresence(); }, 25000);
   el.editor.addEventListener('keyup', () => reportPresence());
   el.editor.addEventListener('click', () => reportPresence());
@@ -37,9 +42,9 @@ export function initPresence(ctx) {
     const others = othersHere();
     const watching = S.collab && S.mode === 'note' ? S.presence.publicViewers?.[S.path] || 0 : 0;
     box.innerHTML = others.map((p) => {
-      const who = p.name || 'You';
+      const who = p.displayName && p.displayName !== p.name ? `${p.displayName} (${p.name})` : p.name || 'You';
       const label = `${who} · ${p.device}${p.line != null ? ` · line ${p.line + 1}` : ''}`;
-      return `<span class="pchip" style="--h:${hue(p.id)}" title="${esc(label)}">${esc((p.name || p.device || '?')[0].toUpperCase())}</span>`;
+      return `<span class="pchip" style="--h:${hue(p.id)}" title="${esc(label)}">${esc([...(p.displayName || p.name || p.device || '?')][0].toUpperCase())}</span>`;
     }).join('') + (watching ? `<span class="pchip watch" title="${watching} ${watching === 1 ? 'person is' : 'people are'} viewing through the public link">👁 ${watching}</span>` : '');
     box.title = others.length ? 'Also editing this note' : '';
     renderCursors();

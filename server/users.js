@@ -117,6 +117,7 @@ export class UserStore {
     }
     if (patch.oidc !== undefined) u.oidc = patch.oidc;
     if (patch.oidcPending !== undefined) { if (patch.oidcPending) u.oidcPending = patch.oidcPending; else delete u.oidcPending; }
+    for (const k of ['profile', 'idp']) if (patch[k] !== undefined) { if (patch[k]) u[k] = patch[k]; else delete u[k]; } // see profiles.js
     this.save();
     return u;
   }

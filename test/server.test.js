@@ -232,7 +232,7 @@ async function mockIdp() {
     if (url.pathname === '/userinfo') {
       const sub = (req.headers.authorization || '').replace('Bearer at-', '');
       const u = [st.user].find((x) => x?.sub === sub) || st.lastUsers?.get(sub);
-      return send({ sub, groups: u?.groups || [] });
+      return send({ sub, groups: u?.groups || [], ...(u?.profile || {}) });
     }
     send({ error: 'not found' }, 404);
   });
@@ -285,6 +285,24 @@ test('SSO sign-in via OpenID Connect', async (t) => {
       as({ sub: 'u-1', username: 'renamed-at-idp', groups: ['notes', 'admins'] });
       await ssoSignIn(again, idp);
       assert.equal((await again.call('GET', '/api/auth/me')).data.user.name, 'alex.h');
+    });
+
+    await t.test('the profile from the provider is shown read-only; an own display name and picture go first', async () => {
+      const x = client(srv.base);
+      as({ sub: 'u-1', username: 'alex.h', email: 'k@example.com', groups: ['notes', 'admins'], profile: { name: 'Alex\u202e  Hill', picture: 'https://idp.example.com/alex.png' } });
+      await ssoSignIn(x, idp);
+      let p = (await x.call('GET', '/api/account/profile')).data;
+      assert.deepEqual(p.idp, { name: 'Alex Hill', username: 'alex.h', email: 'k@example.com', picture: 'https://idp.example.com/alex.png' });
+      assert.deepEqual([p.displayName, p.email, p.avatar], ['Alex Hill', 'k@example.com', 'https://idp.example.com/alex.png']);
+      assert.equal((await x.call('PUT', '/api/account/profile', { email: 'me@example.com' })).status, 400, 'the email is the provider\'s');
+      assert.equal((await x.call('PUT', '/api/account/profile', { idp: { name: 'Root' } })).data.idp.name, 'Alex Hill');
+      p = (await x.call('PUT', '/api/account/profile', { displayName: 'Lex', avatar: 'data:image/png;base64,iVBORw0KGgo=' })).data;
+      assert.equal(p.displayName, 'Lex');
+      const pic = await fetch(srv.base + p.avatar, { headers: { Cookie: [...x.jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+      assert.deepEqual([pic.status, pic.headers.get('content-type')], [200, 'image/png']);
+      assert.equal((await fetch(srv.base + p.avatar)).status, 401, 'not without signing in');
+      assert.equal((await x.call('GET', '/api/auth/me')).data.user.name, 'alex.h', 'the user name stays');
+      await x.call('PUT', '/api/account/profile', { displayName: '', avatar: null });
     });
 
     await t.test('a name clash gets a suffix, never someone else’s account', async () => {
@@ -1451,7 +1469,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const c = client(srv.base);
     const cfg = (await c.call('GET', '/api/config')).data;
-    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, themes: false, api: false, collab: false, publicLinks: false, habits: false, writing: false, meetingNotes: false, folderShare: false }, 'a new setup starts with every add-on off');
+    assert.deepEqual(cfg.features, { calendar: false, kanban: false, vim: false, api: false, collab: false, publicLinks: false, habits: false, outline: false, wordGoal: false, writingStats: false, dailyNote: false, mentions: false, meetingNotes: false, folderShare: false }, 'a new setup starts with every add-on off');
     assert.equal((await c.call('GET', '/api/habits')).status, 404);
     // No public URL with a domain: public links (and, without sign-in, live collaboration) can't work yet.
     assert.match(cfg.featureNeeds.publicLinks, /public URL/);
@@ -1480,7 +1498,7 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   srv = await startServer({ TICKMARK_DATA: old, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
-    assert.ok(Object.entries(f).every(([k, v]) => v === !['habits', 'writing', 'meetingNotes', 'folderShare'].includes(k)), 'an upgrade takes nothing away (and adds nothing new)');
+    assert.ok(Object.entries(f).every(([k, v]) => v === !['habits', 'outline', 'wordGoal', 'writingStats', 'dailyNote', 'mentions', 'meetingNotes', 'folderShare'].includes(k)), 'an upgrade takes nothing away (and adds nothing new)');
   } finally { await srv.stop(); }
   // A setup that already had switches gets a newer add-on (Habits) switched off.
   const had = tmp();
@@ -1489,6 +1507,18 @@ test('add-ons (Settings → Features): off on a new setup, on for an older one, 
   try {
     const f = (await client(srv.base).call('GET', '/api/config')).data.features;
     assert.deepEqual(Object.keys(f).filter((k) => f[k]), ['calendar']);
+  } finally { await srv.stop(); }
+  // Writing tools were one switch: a setup that had them on keeps each on, and they part from there.
+  const wrote = tmp();
+  fs.writeFileSync(path.join(wrote, 'config.json'), JSON.stringify({ accounts: [], features: { writing: true, themes: false } }));
+  srv = await startServer({ TICKMARK_DATA: wrote, TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: 'none' });
+  try {
+    const c = client(srv.base), onNow = (f) => Object.keys(f).filter((k) => f[k]);
+    assert.deepEqual(onNow((await c.call('GET', '/api/config')).data.features), ['outline', 'wordGoal', 'writingStats', 'dailyNote', 'mentions']);
+    assert.deepEqual(onNow((await c.call('PUT', '/api/config', { features: { writingStats: false, dailyNote: false } })).data.features), ['outline', 'wordGoal', 'mentions']);
+    assert.equal((await c.call('GET', '/api/writing/stats')).status, 404);
+    assert.equal((await c.call('GET', '/api/writing/mentions?path=x.md')).status, 200);
+    assert.match((await c.call('GET', '/api/changelog')).data.markdown, /^# Changelog/);
   } finally { await srv.stop(); }
   // Unset, a new setup starts with Calendar and Kanban.
   srv = await startServer({ TICKMARK_DATA: tmp(), TICKMARK_VAULT: tmp(), TICKMARK_FEATURES: undefined });

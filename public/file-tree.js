@@ -486,7 +486,7 @@ export function initFileTree(ctx) {
       { label: 'History…', run: () => openHistory() },
       { label: 'Insert task list…', run: () => setTimeout(insertTaskList) },
       { label: 'Print or save as PDF…', run: () => printNote() },
-      { label: 'Outline', feature: 'writing', run: () => toggleOutline() },
+      { label: 'Outline', feature: 'outline', run: () => toggleOutline() },
       { label: 'Properties…', run: () => openProps() },
       { label: 'Share…', demoOff: true, feature: 'sharing', run: () => openShare(S.path, false) },
       isBoardNote(el.editor.value) ? { label: 'Show as text', run: () => setBoardNote(false) } : { label: 'Show as board', feature: 'kanban', run: () => setBoardNote(true) },

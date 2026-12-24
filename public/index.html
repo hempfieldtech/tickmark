@@ -351,6 +351,7 @@
         <section data-sec="about" class="set-body">
           <div id="about-update" class="about-update" role="status" hidden></div>
           <dl id="about-list" class="about"><dt>Loading…</dt></dl>
+          <p><button type="button" class="btn" id="about-changelog">Changelog…</button></p>
           <label class="check about-diag-on"><input type="checkbox" id="about-diag-on"> Show diagnostics on this device</label>
           <div id="about-diag" hidden>
             <dl id="about-diag-list" class="about"></dl>
@@ -473,6 +474,24 @@
 
         <section data-sec="account" class="set-body">
           <p class="me-line">Signed in as <b id="me-name"></b> <span id="me-badges"></span></p>
+          <form class="card" id="me-profile">
+            <h4>Profile</h4>
+            <div class="profile-pic"><span id="me-avatar"></span>
+              <button type="button" class="btn" id="btn-avatar">Choose a picture…</button>
+              <button type="button" class="btn" id="btn-avatar-remove" hidden>Remove picture</button>
+              <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            </div>
+            <div class="row end">
+              <label>Display name <input id="me-display" maxlength="60" autocomplete="name"></label>
+              <label id="me-email-row">Email <input id="me-email" type="email" maxlength="200" autocomplete="email"></label>
+              <button type="submit" class="btn" id="btn-profile">Save</button>
+            </div>
+            <p class="note">How others here see you. You still sign in, and are managed, as <b id="me-name2"></b>.</p>
+            <div id="me-idp" hidden>
+              <div class="row end" id="me-idp-fields"></div>
+              <p class="note">These come from your sign-in provider and update when you sign in. Change them there.</p>
+            </div>
+          </form>
           <div class="card" id="me-password">
             <h4 id="me-password-title">Change password</h4>
             <div class="row end">
@@ -743,6 +762,15 @@
     </div>
   </dialog>
 
+  <dialog id="dlg-changelog" class="dlg help-dlg" aria-labelledby="changelog-title">
+    <header class="set-head">
+      <h3 id="changelog-title">Changelog</h3>
+      <button type="button" class="icon-btn" data-close aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="help-body"><article id="changelog" class="md readme" tabindex="0"><p class="note">Loading…</p></article></div>
+  </dialog>
+
   <dialog id="dlg-help" class="dlg help-dlg" aria-labelledby="help-title">
     <header class="set-head">
       <h3 id="help-title">Help</h3>
@@ -849,9 +877,9 @@
         <p class="note" id="share-people-what"></p>
       </section>
       <section id="share-public" aria-labelledby="share-public-h">
-        <div class="share-head"><h4 id="share-public-h">Public link</h4><button type="button" id="btn-share-create" class="btn" hidden>Create public link</button></div>
+        <div class="publink-head"><h4 id="share-public-h">Public link</h4><button type="button" id="btn-share-create" class="btn" hidden>Create public link</button></div>
         <p class="note warn-note" id="share-blocked" hidden></p>
-        <p class="note" id="share-collab-off" hidden>Can edit needs Live collaboration, which is off (Settings → Features). Without it, links are read only.</p>
+        <p class="note" id="share-collab-off" hidden>Can edit needs Live collaboration, which is off (Settings → Features → Sharing). Without it, links are read only.</p>
         <ul class="users" id="share-public-row" hidden><li><span class="who"><b>Anyone with the link</b></span><select id="share-public-access" aria-label="What anyone with the link can do"></select></li></ul>
         <div id="share-on" hidden>
           <div class="row"><input id="share-url" readonly aria-label="Public link"><button type="button" id="btn-share-copy" class="btn">Copy</button></div>

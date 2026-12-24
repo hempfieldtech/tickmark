@@ -16,7 +16,7 @@ ENV NODE_ENV=production \
 RUN apk add --no-cache tzdata git
 
 WORKDIR /app
-COPY package.json README.md ./
+COPY package.json README.md CHANGELOG.md ./
 COPY server ./server
 COPY public ./public
 COPY demo ./demo

@@ -35,8 +35,8 @@ export function initThemes(ctx) {
       `</button>`).join('');
     $('#themes').innerHTML = [['light', 'Light theme'], ['dark', 'Dark theme']].map(([k, name]) =>
       `<h5 class="theme-side" id="theme-side-${k}">${name}${k === side ? ' <span class="note">showing now</span>' : ''}</h5><div class="themes" role="radiogroup" aria-labelledby="theme-side-${k}">${opts(k)}</div>`).join('') +
-      (feat('themes') ? `<h5 class="theme-side">Your own</h5><div class="themes"><button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
-      `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button></div>` : '');
+      `<h5 class="theme-side">Your own</h5><div class="themes"><button type="button" class="theme-opt" data-new title="Make a theme of your own by picking colours">` +
+      `<span class="sw-wrap"><span class="sw-new"><b>+</b>Make your own</span></span><span class="theme-name">Custom theme</span></button></div>`;
   }
   // Light, Dark or Follow device: for this device only.
   const modeBox = $('#theme-mode');

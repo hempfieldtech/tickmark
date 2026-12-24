@@ -6,6 +6,15 @@ tags it, which publishes `:latest` and the version tags.
 
 ## Unreleased
 
+### Accounts and Settings
+
+- **Profiles** (Settings → Account): a display name, an email and a picture, shown in the Share dialog, beside cursors and in the admins' user list. Signing in, sharing and managing users still go by the user name. With single sign-on, the name, user name and email from the provider are shown read-only and refreshed at each sign-in; an own display name and picture go first.
+- **Each writing tool has its own switch** in Settings → Features (Outline, Word goals, Writing stats, Daily note, Unlinked mentions). If Writing tools was on, all five are.
+- **Features has four groups**: Task management, Writing, Sharing and API. Themes and custom CSS are no longer an add-on: they're always there.
+- **The arrows in Settings' left pane unfold a section without opening it**; a click on a heading goes there and lights it up for a moment.
+- **The changelog in the app**: Settings → About → Changelog…, or the command palette.
+- The README is reorganised, so every heading holds only what belongs to it, with a contents list and the settings that were missing.
+
 ### Task lists
 - **A `tasks` code block lists tasks from all your notes** in the preview, so a Today or This week page is just a note. Readable filter lines (overdue, due …, tag, folder, note, heading, text, priority, state, `not`, `or`), `sort by`, `group by` and `limit`, close to Obsidian's Tasks plugin; a line it can't read says so. Tasks tick in place by their own note's rules, with Undo, right-click for other states, and the note's name opens it at the task. Follows changes live. ⋯ → Insert task list… or the palette adds a ready-made one. Public links leave lists out. New: `GET /api/tasks/list`, `public/task-lists.js`, `public/shared/task-list-query.js`.
 
@@ -18,6 +27,7 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Calendar
 
+- **Tapping a day's number no longer makes a daily note**; it picks the day, like the rest of the cell. The day's list has a button for its daily note.
 - **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
 - **Outlook and Exchange invitations show at the right time**: they name time zones their own way ("Pacific Standard Time"), which Tickmark didn't know, so an event from another time zone showed at the organiser's clock time. The zone's rules in the invitation are used now.
 - Hovering an event shows its description as readable text, without HTML tags, rulers and doubled links.
@@ -29,18 +39,23 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Editing
 
+- **Draft saved**: while the Save button is there, the time beside it says the typing is saved but not finished (your task app gets it at Save, and it can still be discarded).
+- The preview no longer shows a note's frontmatter; ⋯ → Properties… and Source do.
+- Saving a board card says just "Saved", unless a field you see had really changed elsewhere meanwhile: then it names it.
 - **The Save button shows only while there's something to save**: it appears when you type and goes once it's saved, in Preview too. Ctrl+S works as before.
 - **Diagrams and maths** (Settings → Editor, off until you switch it on): ` ```mermaid ` blocks show as diagrams and `$x^2$`, `$$ … $$` or ` ```math ` as formulas, the way Obsidian and GitHub write them, in the preview, embeds, descriptions, public links, print and the HTML export (Word keeps the source). Amounts like $5 stay text. Mermaid 12.4.1 and KaTeX 0.19.1 are part of Tickmark, load only for a note that uses them, and are kept for offline use after that. Diagrams are drawn in a separate hidden page with its own strict policy and shown as pictures, so nothing in one can run, load anything or restyle the app.
 
 ### Sharing
 
+- **Live collaboration belongs to public links now**: its switch is under Public links and only decides whether a link can be set to Can edit. Between people here, Can edit always works, live cursors included, with no switch.
+- **Create public link showed nothing with Brave Shields or a social blocklist on**: their rules hide anything with the class `share-head`, which the dialog used.
 - **Share a folder or a note with someone else on the same server**, to read or to edit together. A new add-on in Settings → Features (Shared folders and notes), off until you switch it on, and both people need it on. The other person sees it under **Shared with me** in the sidebar and works in the owner's own files: there's one copy, changes and (with Live collaboration) cursors show live, its tasks sync with the owner's task list only, and what's deleted in a shared folder goes to the owner's trash. A note shared by itself is only its owner's to rename, move or delete. Stopping, or leaving, ends it at once. `/api/folder-shares`, `<data>/folder-shares.json`.
 - **One Share… dialog** for folders and notes: the people who sign in here first, then a public link for anyone. Share or Create public link starts it, a menu sets Read only or Can edit, and Remove ends it. A link's Can edit is only offered while Live collaboration is on; with it off, a line under Public link says so. Public links are now listed under Shared folders and notes in Settings → Features (they still work without it), and Settings → Public links is now **Sharing**, with everything you share.
 
 ### Habits
 
 - Skipping an overdue habit (yesterday's, after midnight) now skips that day only: the skip shows on the day it was for, and today's stays due instead of the task jumping past today.
-- The Overview heat map says how many habits were skipped on a day ("1 skipped", on the day it was due); before, a skipped day read "0 of 0 done".
+- The Overview heat map counts a skipped habit as not done on the day it was due, and its hover text says so ("0 of 1 done, 1 skipped"); before, a skipped day read "0 of 0 done".
 
 ## 0.29.0
 

@@ -184,8 +184,7 @@ export function initCalendar(ctx) {
       const late = list.some((t) => key < today && OPEN_STATES.has(t.state));
       const chips = [...evs.map((e) => evChip(e, key)), ...list.map((t) => calChip(t, today))];
       html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
-        (dailyOn() ? `<button type="button" class="cal-num cal-daynote${hasDaily(key) ? ' has-note' : ''}" data-daynote="${key}" title="${hasDaily(key) ? 'Open' : 'Make'} the daily note for ${esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}">${d.getDate()}</button>`
-          : `<span class="cal-num">${d.getDate()}</span>`) +
+        `<span class="cal-num${dailyOn() && hasDaily(key) ? ' has-note" title="Has a daily note' : ''}">${d.getDate()}</span>` +
         `<div class="cal-tasks">${chips.slice(0, max).join('')}${chips.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${chips.length - max} more</button>` : ''}</div>` +
         (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map((e) => `<i class="event"${evColor(e)}></i>`), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
     }
@@ -205,7 +204,8 @@ export function initCalendar(ctx) {
       (evs.length ? `<div class="cal-list">${evs.map((e) => evChip(e, cal.sel).replace(/<\/button>$/, `<span class="cal-in">${esc(e.allDay ? 'All day' : `${evTime(e.start)}–${evTime(e.end)}`)}${e.location ? ' · ' + esc(e.location) : ''}</span></button>`)).join('')}</div>` : '') +
       (list.length ? `<div class="cal-list">${list.map((t) => calChip(t, today).replace(/<\/button>$/, `<span class="cal-in">${esc(basename(t.path))}</span></button>`)).join('')}</div>`
         : evs.length ? '' : `<p class="note">Nothing due this day${esc(scope)}. Drag a task here to move it.</p>`) +
-      `<button type="button" class="kb-add cal-add" data-day="${cal.sel}">+ New on this day</button>`;
+      `<button type="button" class="kb-add cal-add" data-day="${cal.sel}">+ New on this day</button>` +
+      (dailyOn() ? `<button type="button" class="kb-add cal-daynote" data-daynote="${cal.sel}">${hasDaily(cal.sel) ? 'Open the daily note' : '+ Daily note'}</button>` : '');
   }
   function updateCalCount(tasks) {
     const today = ymd(new Date());
@@ -435,7 +435,7 @@ export function initCalendar(ctx) {
     });
   };
   calView.addEventListener('click', (e) => {
-    const dn = e.target.closest('[data-daynote]'); // writing tools: a day's number opens its daily note
+    const dn = e.target.closest('[data-daynote]'); // the button under the day's list; picking a day never makes one
     if (dn) { openDaily(dn.dataset.daynote); return; }
     const add = e.target.closest('.cal-add');
     if (add) { openCalNew(add.dataset.day); return; }

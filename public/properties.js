@@ -14,8 +14,8 @@ export function initProperties(ctx) {
     { key: 'kanban', example: 'true', hint: 'true shows the note as a kanban board in the preview' },
     { key: 'kanban-columns', kind: 'list', example: 'Review | doing | review | #c9a227', hint: "a board's columns, one per line: name | state (todo, doing, done, cancelled) | tag | colour; clicking a column's name on the board sets it" },
     { key: 'sort-tasks', example: 'due, priority', hint: 'keep checklist items sorted: due, priority, state, name' },
-    { key: 'word-goal', example: '1500', hint: 'a word goal for this note: progress in the bar under it and a ring beside it in the sidebar (Writing tools)' },
-    { key: 'word-goal-due', example: '2026-12-31', hint: 'when the word goal should be reached: the bar then says how many words a day are left (Writing tools)' },
+    { key: 'word-goal', example: '1500', hint: 'a word goal for this note: progress in the bar under it and a ring beside it in the sidebar (with Word goals on)' },
+    { key: 'word-goal-due', example: '2026-12-31', hint: 'when the word goal should be reached: the bar then says how many words a day are left (with Word goals on)' },
     { key: 'calendar-event', example: '4f2a9c01d7be@2026-12-15T09:00Z', hint: 'the calendar event this is the meeting note of (written by Meeting notes; remove it to unlink them)' },
     { key: 'due-headers', example: 'today, tomorrow', hint: 'keep open tasks under due-date headings: overdue, today, tomorrow, week, later (=Heading renames)' },
   ];

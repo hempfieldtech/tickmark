@@ -25,7 +25,8 @@ const DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
 export function initWriting(ctx) {
   const { $, S, api, applyEdit, ask, basename, closeOnBackdrop, editEmbedded, effectiveView, el, enc, esc, feat,
     loadBacklinks, loadTree, localDate, mobile, open, openProps, replaceRange, store, templateName, templates, toast } = ctx;
-  const on = () => feat('writing');
+  // Each tool has its own switch (Settings → Features → Writing).
+  const outlineOn = () => feat('outline'), goalOn = () => feat('wordGoal'), statsOn = () => feat('writingStats'), dailyOn = () => feat('dailyNote'), mentionsOn = () => feat('mentions');
   const today = () => localDate(new Date());
   const num = (n) => Number(n || 0).toLocaleString();
   const words = (n) => `${num(n)} word${n === 1 ? '' : 's'}`;
@@ -72,9 +73,9 @@ export function initWriting(ctx) {
   // ---- word goal (add-on): `word-goal: 1500` (and `word-goal-due: 2026-12-31`) in the frontmatter
   function renderGoal(text, n) {
     const b = $('#wc-goal');
-    const g = on() && S.mode === 'note' ? noteGoal(text) : null;
+    const g = goalOn() && S.mode === 'note' ? noteGoal(text) : null;
     b.hidden = !g;
-    if (!g) { if (on() && S.mode === 'note') goalChanged(S.path, null); return; }
+    if (!g) { if (goalOn() && S.mode === 'note') goalChanged(S.path, null); return; }
     const p = goalProgress(n, g, today());
     b.innerHTML = `<span class="wg-bar" aria-hidden="true"><i></i></span><span>${num(n)} of ${num(g.goal)} words${p.met ? ' · reached' : p.late ? ` · was due ${esc(fmtDay(p.due))}` : p.perDay != null ? ` · ${num(p.perDay)} a day to ${esc(fmtDay(p.due))}` : ''}</span>`;
     b.querySelector('i').style.width = `${Math.round(p.pct * 100)}%`;
@@ -86,7 +87,7 @@ export function initWriting(ctx) {
   }
   /** A note's goal (or null: none) changed, here or elsewhere: keep S.goals and its sidebar ring in step. */
   function goalChanged(path, g) {
-    if (!S.goals || !on()) return;
+    if (!S.goals || !goalOn()) return;
     const before = S.goals[path];
     if (!g && !before) return;
     if (g) S.goals[path] = g; else delete S.goals[path];
@@ -102,7 +103,7 @@ export function initWriting(ctx) {
   /** A small progress ring for a note with a word goal (beside its name in the sidebar). */
   const ring = (p) => `<span class="wg-ring${p.met ? ' met' : ''}${p.late ? ' late' : ''}" title="Word goal: ${num(p.words)} of ${num(p.goal)} words${p.met ? ' (reached)' : ''}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle class="v" cx="8" cy="8" r="6" stroke-dasharray="${(p.pct * 37.7).toFixed(1)} 40" transform="rotate(-90 8 8)"/></svg></span>`;
   function treeBadge(path) {
-    const g = on() && S.goals?.[path];
+    const g = goalOn() && S.goals?.[path];
     return g ? ring(goalProgress(g.words, g, today())) : '';
   }
   /** Set (or with an empty answer remove) the open note's word goal. */
@@ -126,12 +127,12 @@ export function initWriting(ctx) {
     if (S.mode !== 'note') return;
     const box = $('#wc-pop'), text = el.editor.value;
     const s = proseStats(text), { chars } = textStats(text), sel = selectionText();
-    const g = on() ? noteGoal(text) : null;
+    const g = goalOn() ? noteGoal(text) : null;
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
     box.innerHTML = `<dl class="wc-stats">${row('Words', num(s.words))}${row('Characters', num(chars))}${row('Sentences', num(s.sentences))}` +
       `${row('Paragraphs', num(s.paragraphs))}${row('Average sentence', s.sentences ? `${num(s.avgSentence)} words` : '–')}${row('Reading time', s.words ? esc(readingTime(s.words).replace(' read', '')) : '–')}` +
       `${sel ? row('Selected', `${esc(words(countWords(sel)))}, ${num(textStats(sel).chars)} characters`) : ''}</dl>` +
-      (on() ? `<div class="wc-pop-actions"><button type="button" class="btn small" data-act="goal">${g ? 'Change the word goal…' : 'Set a word goal…'}</button><button type="button" class="btn small" data-act="stats">Writing stats…</button></div>` : '');
+      (goalOn() || statsOn() ? `<div class="wc-pop-actions">${goalOn() ? `<button type="button" class="btn small" data-act="goal">${g ? 'Change the word goal…' : 'Set a word goal…'}</button>` : ''}${statsOn() ? '<button type="button" class="btn small" data-act="stats">Writing stats…</button>' : ''}</div>` : '');
     box.hidden = false;
     pop.path = S.path;
     const r = $('#wc-words').getBoundingClientRect();
@@ -161,17 +162,17 @@ export function initWriting(ctx) {
     if (ol.open) renderOutline(true);
   }
   function applyOutline() {
-    const show = ol.open && on();
+    const show = ol.open && outlineOn();
     el.app.classList.toggle('outline-open', show);
     $('#outline').hidden = !show;
   }
-  const toggleOutline = () => { if (on()) setOutline(!ol.open); };
+  const toggleOutline = () => { if (outlineOn()) setOutline(!ol.open); };
   $('#outline-close').onclick = () => setOutline(false);
   // On a phone the outline is a drawer over the note: a tap outside it closes it.
   document.addEventListener('pointerdown', (e) => { if (mobile.matches && ol.open && !$('#outline').hidden && !e.target.closest('#outline, #menu, #btn-more, .dlg')) setOutline(false); });
 
   function renderOutline(force = false) {
-    if (!ol.open || !on() || S.mode !== 'note') return;
+    if (!ol.open || !outlineOn() || S.mode !== 'note') return;
     const text = el.editor.value;
     if (!force && text === ol.text && list.dataset.path === S.path) return updateCurrent();
     ol.text = text; ol.tops = null;
@@ -219,7 +220,7 @@ export function initWriting(ctx) {
     return at < 0 ? -1 : ol.items[at].line;
   }
   function updateCurrent() {
-    if (!ol.open || !on() || S.mode !== 'note') return;
+    if (!ol.open || !outlineOn() || S.mode !== 'note') return;
     const i = sectionAt(ol.items, currentLine());
     if (i === ol.cur) return;
     ol.cur = i;
@@ -318,10 +319,10 @@ export function initWriting(ctx) {
   // ---------------------------------------------------------------- daily note (add-on)
   const dailyPref = () => S.config?.prefs?.daily || null;
   const findFile = (p) => S.files.find((f) => f.path.toLowerCase() === p.toLowerCase());
-  const hasDaily = (day) => { const p = on() && dailyPref(); return !!(p && findFile(dailyPath(p.folder, day, p.name))); };
+  const hasDaily = (day) => { const p = dailyOn() && dailyPref(); return !!(p && findFile(dailyPath(p.folder, day, p.name))); };
   /** Open the daily note of `day` (today by default), made from the chosen template if it doesn't exist yet. */
   async function openDaily(day = today()) {
-    if (!on()) return;
+    if (!dailyOn()) return;
     let p = dailyPref();
     if (!p && !(p = await setupDaily())) return;
     const path = dailyPath(p.folder, day, p.name);
@@ -395,7 +396,7 @@ export function initWriting(ctx) {
   closeOnBackdrop($('#dlg-daily'));
   function renderDailySetting() {
     const box = $('#daily-set'), p = dailyPref();
-    box.hidden = !on();
+    box.hidden = !dailyOn();
     $('#daily-set-text').innerHTML = p ? `Daily notes go in <b>${esc(p.folder || 'the top of your notes')}</b>${p.name ? `, named like <b>${esc(dailyName(p.name, today()))}</b>` : ''}${p.template ? `, made from the template <b>${esc(p.template)}</b>` : ', with the date as a heading'}.`
       : 'Daily notes: not set up yet (the first Today\'s note asks).';
     $('#btn-daily-set').textContent = p ? 'Change…' : 'Set up…';
@@ -405,7 +406,7 @@ export function initWriting(ctx) {
   /** ‹ Today › beside a daily note's name: the nearest daily notes before and after it. */
   function renderDailyNav() {
     const nav = $('#daily-nav'), p = dailyPref();
-    const day = on() && p && S.mode === 'note' ? dailyDay(p.folder, S.path, p.name) : null;
+    const day = dailyOn() && p && S.mode === 'note' ? dailyDay(p.folder, S.path, p.name) : null;
     nav.hidden = !day;
     if (!day) return;
     const paths = S.files.map((f) => f.path), t = today();
@@ -431,7 +432,7 @@ export function initWriting(ctx) {
   closeOnBackdrop(dlgStats);
   let statsData = null;
   async function openStats() {
-    if (!on()) return;
+    if (!statsOn()) return;
     $('#writing-range').value = store.get('writingHeat', 'year') === 'month' ? 'month' : 'year';
     if (!dlgStats.open) dlgStats.showModal();
     if (!statsData) $('#writing-body').innerHTML = '<p class="note">Loading…</p>';
@@ -497,7 +498,7 @@ export function initWriting(ctx) {
   async function loadMentions() {
     const box = $('#mentions');
     const path = S.path;
-    if (!on() || !path || S.mode !== 'note') { box.hidden = true; return; }
+    if (!mentionsOn() || !path || S.mode !== 'note') { box.hidden = true; return; }
     let list;
     try { list = await api('GET', `/api/writing/mentions?path=${enc(path)}`); } catch { box.hidden = true; return; }
     if (S.path !== path) return;
@@ -531,28 +532,27 @@ export function initWriting(ctx) {
   // ---------------------------------------------------------------- switches, commands, keys
   /** After loading or changing the add-on switches (and at start). */
   function applyWriting() {
-    $('#btn-daily').hidden = !on();
+    $('#btn-daily').hidden = !dailyOn();
     applyOutline();
     renderDailySetting();
-    if (!on()) { $('#mentions').hidden = true; $('#daily-nav').hidden = true; $('#wc-goal').hidden = true; }
-    else if (S.mode === 'note') { renderOutline(true); renderDailyNav(); renderGoal(el.editor.value, countWords(el.editor.value)); loadMentions(); }
+    if (S.mode === 'note') { renderOutline(true); renderDailyNav(); renderGoal(el.editor.value, countWords(el.editor.value)); loadMentions(); }
   }
   /** Palette commands (the palette drops them while the add-on is off). */
   const commands = () => [
-    { id: 'writing-daily', feature: 'writing', label: 'Today\'s note', hint: 'Alt+Shift+D', detail: 'the daily note for today', run: () => openDaily() },
-    { id: 'writing-daily-set', feature: 'writing', label: 'Daily note: Choose folder and template…', run: () => setupDaily() },
-    { id: 'writing-stats', feature: 'writing', label: 'Writing stats…', detail: 'words written per day, streaks, busiest notes', run: () => openStats() },
+    { id: 'writing-daily', feature: 'dailyNote', label: 'Today\'s note', hint: 'Alt+Shift+D', detail: 'the daily note for today', run: () => openDaily() },
+    { id: 'writing-daily-set', feature: 'dailyNote', label: 'Daily note: Choose folder and template…', run: () => setupDaily() },
+    { id: 'writing-stats', feature: 'writingStats', label: 'Writing stats…', detail: 'words written per day, streaks, busiest notes', run: () => openStats() },
     ...(S.mode === 'note' ? [
-      { id: 'writing-outline', feature: 'writing', label: `Note: ${ol.open ? 'Hide' : 'Show'} outline`, hint: 'Ctrl+Shift+O', run: () => toggleOutline() },
-      { id: 'writing-goal', feature: 'writing', label: 'Note: Set word goal…', run: () => setGoal() },
+      { id: 'writing-outline', feature: 'outline', label: `Note: ${ol.open ? 'Hide' : 'Show'} outline`, hint: 'Ctrl+Shift+O', run: () => toggleOutline() },
+      { id: 'writing-goal', feature: 'wordGoal', label: 'Note: Set word goal…', run: () => setGoal() },
       { id: 'note-text-stats', label: 'Note: Word count and reading time', run: () => setTimeout(openPop) },
     ] : []),
   ];
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o' && on() && S.mode === 'note') { e.preventDefault(); toggleOutline(); }
-    else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyD' && on()) { e.preventDefault(); openDaily(); }
+    if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o' && outlineOn() && S.mode === 'note') { e.preventDefault(); toggleOutline(); }
+    else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyD' && dailyOn()) { e.preventDefault(); openDaily(); }
   });
 
-  return { wordBar, goalChanged, loadMentions, applyWriting, treeBadge, toggleOutline, openDaily, hasDaily, openStats, setGoal, commands, outlineOpen: () => ol.open && on() };
+  return { wordBar, goalChanged, loadMentions, applyWriting, treeBadge, toggleOutline, openDaily, hasDaily, openStats, setGoal, commands, outlineOpen: () => ol.open && outlineOn() };
 }

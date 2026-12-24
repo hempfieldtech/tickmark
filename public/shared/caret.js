@@ -44,7 +44,7 @@ export function lineCol(ta) {
 export const hue = (id) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
 /** A short label for a person: their name and device. */
-export const personLabel = (p) => [p.name, p.device].filter(Boolean).join(' · ') || 'Someone';
+export const personLabel = (p) => [p.displayName || p.name, p.device].filter(Boolean).join(' · ') || 'Someone';
 
 /**
  * Markup for other people's carets over textarea `ta`, positioned inside `layer` (an absolutely

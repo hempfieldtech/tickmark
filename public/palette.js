@@ -4,7 +4,7 @@
 // whole interface) and gets back what the app uses of it.
 
 export function initPalette(ctx) {
-  const { $, writing, extraCommands, allThemes, switchMode, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
+  const { $, writing, extraCommands, allThemes, switchMode, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openChangelog, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut, SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath } = ctx;
 
   // ---------------------------------------------------------------- quick switcher
   const sw = { dlg: $('#dlg-switcher'), input: $('#switcher-input'), list: $('#switcher-list'), items: [], sel: 0 };
@@ -128,6 +128,7 @@ export function initPalette(ctx) {
       ...allThemes().map(([id, name]) => ({ id: 'theme-' + id, label: `Theme: ${name}`, run: () => { window.tickmarkTheme?.set(id); toast(`Theme: ${name}`); } })),
       ...extraCommands(), // the writing tools (public/writing-tools.js)
       { id: 'help', label: 'Help', run: () => openHelp() },
+      { id: 'changelog', label: 'Changelog', detail: 'what changed in each version', run: () => openChangelog() },
       { id: 'keys', label: 'Keybindings', hint: 'Ctrl+/', run: () => openKeys() },
       ...(isMulti() ? [{ id: 'sign-out', label: 'Sign out', run: () => signOut() }] : []),
     ];

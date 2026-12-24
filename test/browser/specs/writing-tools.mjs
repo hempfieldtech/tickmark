@@ -2,6 +2,7 @@
 // count's box, and the "writing" add-on: outline (jump, step and drag sections, current section),
 // word goal per note (bar + sidebar ring), daily notes (setup, template, arrows, Calendar day
 // numbers), unlinked mentions (Link), writing stats, and everything gone when the add-on is off.
+import fs from 'node:fs';
 import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
 
 const STORY = `---
@@ -138,10 +139,12 @@ export default async function () {
     // the Calendar's day numbers
     await ev(`document.querySelector('#btn-calendar').click()`); await sleep(1200);
     ok('the arrows are gone in the Calendar', !(await visible('#daily-nav')));
-    ok('today\'s number is marked as having a note', await ev(`!!document.querySelector('[data-daynote="${today}"].has-note')`));
-    const other = await ev(`[...document.querySelectorAll('[data-daynote]')].map(b=>b.dataset.daynote).find(d=>d!=='${today}' && !document.querySelector('[data-daynote="'+d+'"].has-note'))`);
-    await ev(`document.querySelector('[data-daynote="${other}"]').click()`); await sleep(1800);
-    ok('a day\'s number opens (makes) its daily note', (await ev(`document.title.split(' · ')[0]`)) === other && srv.read(`Journal/${other}.md`).startsWith(`# Day ${other}`));
+    ok('today\'s number is marked as having a note', await ev(`!!document.querySelector('.cal-cell[data-day="${today}"] .cal-num.has-note')`));
+    const other = await ev(`[...document.querySelectorAll('.cal-cell')].map(b=>b.dataset.day).find(d=>d!=='${today}' && !document.querySelector('.cal-cell[data-day="'+d+'"] .has-note'))`);
+    await ev(`document.querySelector('.cal-cell[data-day="${other}"] .cal-num').click()`); await sleep(1200);
+    ok('a day\'s number only picks the day: no note is made', await ev(`document.querySelector('.cal-cell[data-day="${other}"]').classList.contains('sel') && !document.querySelector('#cal-view').hidden`) && !fs.existsSync(`${srv.vault}/Journal/${other}.md`));
+    await ev(`document.querySelector('#cal-day [data-daynote="${other}"]').click()`); await sleep(1800);
+    ok('the button under the day makes its daily note', (await ev(`document.title.split(' · ')[0]`)) === other && srv.read(`Journal/${other}.md`).startsWith(`# Day ${other}`));
 
     // ---- palette and menu
     const cmds = await ev(`(()=>{document.querySelector('#btn-more').click();const m=[...document.querySelectorAll('#menu button')].map(b=>b.textContent);document.body.click();return m.join('|')})()`);

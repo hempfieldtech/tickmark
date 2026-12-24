@@ -183,6 +183,7 @@ export function initSharedFolders(ctx) {
       const via = x.kind === 'folder' && path.startsWith(x.path + '/') ? x.path : '';
       if (x.path === path || (via && !rows.get(x.to)?.access)) rows.set(x.to, { name: x.to, access: x.edit ? 'edit' : 'read', via, paused: x.paused });
     }
+    for (const r of rows.values()) r.profile = S.shared?.profiles?.[r.name] || null;
     return [...rows.values()].sort((a, b) => cmp(a.name, b.name));
   }
   /** Give `to` access to a note or folder of yours ('read' or 'edit'), change it, or end it (''). */

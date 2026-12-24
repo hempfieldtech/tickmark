@@ -1,4 +1,4 @@
-// Writing tools (the "writing" add-on, plus the bottom bar's reading time and selection count):
+// Writing tools (five add-ons, plus the bottom bar's reading time and selection count):
 // pure functions shared by the app (public/writing-tools.js) and the server (server/db.js), unit-tested in
 // test/writing.test.js. Nothing here touches the page or the disk.
 

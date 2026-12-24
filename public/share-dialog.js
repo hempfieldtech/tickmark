@@ -4,6 +4,8 @@
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
+import { avatarHTML, nameHTML } from './people.js';
+
 export function initShareDialog(ctx) {
   const { $, api, basename, confirmDlg, enc, esc, feat, loadShareIndex, S, SF, toast } = ctx;
   const dlg = $('#dlg-share'), peopleBox = $('#share-people'), publicBox = $('#share-public'), access = $('#share-public-access');
@@ -28,7 +30,7 @@ export function initShareDialog(ctx) {
     peopleBox.hidden = !sf?.sharingOn();
     if (peopleBox.hidden) return;
     const list = sf.peopleOf(st.path);
-    $('#share-people-list').innerHTML = list.map((p) => `<li data-to="${esc(p.name)}"><span class="who"><b>${esc(p.name)}</b>`
+    $('#share-people-list').innerHTML = list.map((p) => `<li data-to="${esc(p.name)}">${avatarHTML(p.name, p.profile)}<span class="who">${nameHTML(p.name, p.profile)}`
       + `${p.paused ? ' <span class="badge pending">paused: they switched sharing off</span>' : ''}${p.via ? `<span class="note">through the folder “${esc(p.via)}”</span>` : ''}</span>`
       + (p.via ? `<span class="note">${p.access === 'edit' ? 'Can edit' : 'Read only'}</span>`
         : !p.access ? `<button type="button" class="btn" data-act="share" aria-label="Share with ${esc(p.name)}">Share</button>`

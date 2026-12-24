@@ -44,6 +44,22 @@ export function initHelp(ctx) {
       markHelpSection();
     } catch (e) { box.innerHTML = `<p class="note err">${esc(e.message)}</p>`; }
   }
+  // ---- Changelog (Settings → About)
+  async function openChangelog() {
+    const dlg = $('#dlg-changelog'), box = $('#changelog');
+    if (!dlg.open) dlg.showModal();
+    if (box.dataset.loaded) return;
+    try {
+      const { markdown } = await api('GET', '/api/changelog');
+      if (!markdown) { box.innerHTML = '<p class="note">The changelog isn\'t available on this server.</p>'; return; }
+      resetCheckboxes();
+      box.innerHTML = md(markdown.replace(/^# .*\n+/, ''), '#changelog');
+      box.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
+      box.dataset.loaded = '1';
+    } catch (e) { box.innerHTML = `<p class="note err">${esc(e.message)}</p>`; }
+  }
+  $('#about-changelog').onclick = () => openChangelog();
+
   /** In-page links (the tree, and links inside the README) scroll the README. */
   helpDlg.addEventListener('click', (e) => {
     if (e.target.closest('.toc-toggle')) { $('#help-toc').classList.toggle('open'); return; }
@@ -99,7 +115,7 @@ export function initHelp(ctx) {
     { group: 'Views and panels', items: [
       ['Ctrl+E', 'Switch between Source, Split and Preview'], ['Ctrl+\\', 'Show or hide the sidebar'], ['Ctrl+Shift+Enter', 'Zen mode on or off (Esc also leaves it)'],
       ['Ctrl+/', 'These keybindings'], ['Esc', 'Close a dialog, menu or the Properties panel'],
-      ['Ctrl+Shift+O', 'Show or hide the outline of the open note (Writing tools)'], ['Alt+Shift+D', 'Today\'s daily note (Writing tools)'],
+      ['Ctrl+Shift+O', 'Show or hide the outline of the open note (with Outline on)'], ['Alt+Shift+D', 'Today\'s daily note (with Daily note on)'],
     ] },
     { group: 'Writing', items: [
       ['Enter', 'Continue a list or checklist; on an empty item, end the list'],
@@ -168,5 +184,5 @@ export function initHelp(ctx) {
 
   const slug = (t) => t.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-');
 
-  return { kbdHtml, openHelp, openKeys };
+  return { kbdHtml, openChangelog, openHelp, openKeys };
 }

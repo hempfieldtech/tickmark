@@ -476,7 +476,7 @@ export function initBoards(ctx) {
     if (cardFields() === cardEd.start) { $('#dlg-card').close(); return; }
     const now = { title, notes: normNotesUI($('#card-notes').value), due: date ? (time ? `${date} ${time}` : date) : null, recur: recur || null, state: $('#card-state').value };
     const changed = Object.keys(now).filter((k) => now[k] !== cardEd.was[k]);
-    let gone = false, merged = false, refused = false;
+    let gone = false, refused = false, also = [];
     // The dialog closes once the change is in the note on screen; the upload carries on behind it (an
     // embedded board's note used to keep Save waiting for the server with nothing to show for it).
     let applied;
@@ -487,13 +487,17 @@ export function initBoards(ctx) {
     try { await Promise.race([ready, done]); } finally { cardSaving = false; $('#card-form').classList.remove('busy'); }
     if (gone) { $('#card-msg').textContent = 'That item isn\'t in the note any more (removed or moved elsewhere meanwhile). Copy what you need, then close this.'; return; }
     $('#dlg-card').close();
-    toast(refused ? 'Saved, but its state stays: finish its sub-items first' : merged ? 'Saved, along with a change made meanwhile' : 'Saved');
+    toast(refused ? 'Saved, but its state stays: finish its sub-items first' : also.length ? `Saved. Its ${also.join(' and ')} had changed elsewhere while this was open, and that's kept too` : 'Saved');
     function cardEdit(text) {
       const t = findCardItem(text);
       if (!t) { gone = true; return text; }
       const lines = text.split('\n');
       const cur = lines[t.line];
-      if (cur !== cardEd.orig) merged = true;
+      // What someone (or a sync) changed on this item since it was opened, besides what you did. A new id
+      // or another line number isn't worth a word.
+      const live = { title: t.title, notes: normNotesUI(itemNotes(lines, t.line).text), due: t.due || null, recur: t.recur || null, state: stateOf(cur) };
+      const NAMES = { title: 'name', notes: 'description', due: 'due date', recur: 'repeat', state: 'state' };
+      also = Object.keys(NAMES).filter((k) => live[k] !== cardEd.was[k] && !changed.includes(k)).map((k) => NAMES[k]);
       // Only what you changed goes in; the rest of the line stays as it is now. A new name rebuilds the
       // line (as sync does); the date and repeat change in place; the priority stays as typed (🔺 and ⏬
       // have no model value of their own).

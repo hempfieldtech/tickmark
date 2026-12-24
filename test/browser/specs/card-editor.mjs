@@ -32,13 +32,14 @@ export default async function () {
     await sleep(2500); // the open note picks up the change
     await save();
     ok('Save after the line changed meanwhile: your new name plus their new date', /^- \[ \] Write the report 📅 2026-12-09 \^trep0001$/m.test(file()), file());
-    ok('it says it merged', /along with a change made meanwhile/.test(await toastText()), await toastText());
+    ok('it says what had changed elsewhere', /Its due date had changed elsewhere/.test(await toastText()), await toastText());
     // An item without an id, found by its old text after lines moved above it.
     await openCard('Call Jo');
     await ev(`document.querySelector('#card-date').value='2026-12-12'`);
     srv.write('Board.md', file().replace('---\n- [ ]', '---\n- [ ] Another new item\n- [ ]'));
     await sleep(2500);
     await save();
+    ok('lines moving around it is not worth a word', (await toastText()).startsWith('Saved') && !/elsewhere/.test(await toastText()), await toastText());
     ok('an item without an id is found again after lines moved', /^- \[ \] Call Jo 📅 2026-12-12$/m.test(file()), file());
     // Removed meanwhile: the dialog stays open and says so.
     await openCard('Call Jo');

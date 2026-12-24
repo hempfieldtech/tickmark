@@ -24,6 +24,7 @@ import net from 'node:net';
 import { CalDAV, CalDAVError, destinationPolicy, refusePrivate } from './caldav.js';
 import { eventsFromICS, buildEvent, changeEvent, withNoteId } from './events.js';
 import { Workspace } from './workspace.js';
+import { Profiles, idpProfile } from './profiles.js';
 import { UserStore, Sessions, LoginLimiter, AuthError, normName, archiveUserFolders } from './users.js';
 import { OIDC, OIDCError } from './oidc.js';
 import { settingsCipher } from './secrets.js';
@@ -77,6 +78,7 @@ privateDir(DATA);
 privateDir(path.join(DATA, 'users'));
 
 const users = new UserStore(DATA);
+const profiles = new Profiles(DATA, users);
 const serverSettings = new ServerSettings(DATA);
 const branding = new Branding(DATA);
 const tokens = new Tokens(DATA);
@@ -90,6 +92,7 @@ const workspaces = new Map();
 const folderShares = new FolderSharing({
   store: new FolderShares(DATA), people: users, active: () => MULTI,
   workspaceFor: (name) => workspaceFor(name), openWorkspace: (name) => workspaces.get(name), openWorkspaces: () => [...workspaces.values()],
+  profileOf: (name) => { const u = users.get(name); return u ? profiles.of(u) : null; },
   featuresOf(name) {
     const ws = workspaces.get(name), u = !ws && users.get(name);
     if (ws) return ws.config.get().features;
@@ -410,6 +413,8 @@ const PUBLIC_STREAMS_PER_LINK = 30, PUBLIC_STREAMS_TOTAL = 300, PUBLIC_STREAMS_P
 /** End the live pages of a link that was removed or changed, so they reconnect with what it allows now. */
 /** Is add-on `f` (Settings → Features, see config.js FEATURES) switched on for this workspace's owner? */
 const featureOn = (ws, f) => ws.config.get().features?.[f] !== false;
+/** Live collaboration belongs to public links: with those off, it is too. */
+const collabOn = (ws) => featureOn(ws, 'publicLinks') && featureOn(ws, 'collab');
 // Habits: only a habit that exists now can be marked, skipped or hidden, and only for days in reach,
 // so a request can't fill the log with made-up keys or dates (a demo visitor's sandbox included).
 const HABIT_DAYS_BACK = 731;
@@ -424,7 +429,7 @@ function habitKeyOf(ws, body) {
   if (!key || key.length > 2000 || !ws.index.habits().some((h) => h.key === key)) throw Object.assign(new Error('Which habit?'), { status: 400 });
   return key;
 }
-const OFF_NAMES = { folderShare: 'Shared folders and notes', habits: 'Habits', writing: 'Writing tools', calendar: 'The Calendar', meetingNotes: 'Meeting notes', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
+const OFF_NAMES = { folderShare: 'Shared folders and notes', habits: 'Habits', mentions: 'Unlinked mentions', writingStats: 'Writing stats', calendar: 'The Calendar', meetingNotes: 'Meeting notes', api: 'The API', publicLinks: 'Public links', collab: 'Live collaboration' };
 function needFeature(ws, f) {
   if (!featureOn(ws, f)) throw Object.assign(new Error(`${OFF_NAMES[f] || f} is switched off (Settings → Features)`), { status: 404 });
 }
@@ -436,8 +441,7 @@ function featureNeeds() {
   const out = {};
   const blocker = DEMO ? 'Public links are off in the demo.' : shareBlocker(oidc.publicUrl);
   if (blocker) out.publicLinks = blocker;
-  // With sign-in, people's own devices and tabs share a note live; without it, only public links do.
-  if (!MULTI && blocker) out.collab = 'Without sign-in, live collaboration only happens through public links, and they need a public URL with a domain name (TICKMARK_PUBLIC_URL).';
+  if (blocker) out.collab = 'Live collaboration is part of public links, and they need a public URL with a domain name (TICKMARK_PUBLIC_URL).';
   if (!MULTI) out.folderShare = DEMO ? 'Sharing with people is off in the demo.' : 'Sharing with someone here takes two people with their own sign-in (Settings → Users).';
   return out;
 }
@@ -450,7 +454,7 @@ function publicEvents(req, res, token, sub) {
     const s = shares.get(token);
     publicShare(token, sub); // validates the token and the path
     ws = workspaceFor(s.owner ?? undefined);
-    entry = { res, token, ip: clientIp(req), kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit && featureOn(ws, 'collab') };
+    entry = { res, token, ip: clientIp(req), kind: s.kind, path: s.kind === 'folder' && sub ? `${s.path}/${sub}` : s.path, edit: !!s.edit && collabOn(ws) };
     if (s.kind === 'folder' && sub) entry.kind = 'note';
     // An editable link's page has an id, so its caret shows to others (see POST …/presence).
     const pid = String(req.url && new URL(req.url, 'http://x').searchParams.get('pid') || '').slice(0, 64);
@@ -568,8 +572,9 @@ function sessionUser(req) {
   return u;
 }
 
+const signedIn = (user) => { if (!MULTI || !user) throw new AuthError('Profiles need sign-in (Settings → Users)', 404); };
 const publicUser = (u) => ({ name: u.name, admin: !!u.admin, sso: !!u.oidc, ssoLabel: u.oidc?.label || null, ssoPending: u.oidcPending || null,
-  hasPassword: !!u.hash, created: u.created });
+  hasPassword: !!u.hash, created: u.created, ...profiles.of(u) });
 
 // ---------------------------------------------------------------- SSO
 async function oidcSignIn(claims) {
@@ -583,6 +588,7 @@ async function oidcSignIn(claims) {
   const link = { iss: claims.iss, sub: claims.sub, ...(label ? { label } : {}) };
 
   let u = users.byOidc(link.iss, link.sub);
+  const keepProfile = (x) => { const idp = idpProfile(claims, oidc.usernameClaim); return JSON.stringify(x.idp || null) === JSON.stringify(idp) ? x : users.update(x.name, { idp }); };
   if (u && label && u.oidc.label !== label) u = users.update(u.name, { oidc: link });
   // An admin paired a local user with this SSO account before it ever signed in (Settings → Users).
   if (!u) {
@@ -606,7 +612,7 @@ async function oidcSignIn(claims) {
     // Admin rights follow the provider's groups, but never remove the last admin.
     try { users.update(u.name, { admin }); } catch {}
   }
-  return u;
+  return keepProfile(u);
 }
 
 // ---------------------------------------------------------------- API
@@ -615,7 +621,7 @@ const treeSig = (t) => crypto.createHash('sha1').update(JSON.stringify([t.files.
 const fileMtime = (ws, rel) => { try { return fs.statSync(ws.vault.resolve(rel)).mtimeMs; } catch { return undefined; } };
 // Handlers get (ctx, query, body); ctx = { ws, user, req, res }.
 const routes = {
-  'GET /api/tree': ({ ws }) => { const t = ws.vault.list(); return { ...t, sig: treeSig(t), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md', ...(featureOn(ws, 'writing') ? { goals: ws.index.goals() } : {}) }; },
+  'GET /api/tree': ({ ws }) => { const t = ws.vault.list(); return { ...t, sig: treeSig(t), inbox: ws.config.get().accounts[0]?.inboxFile || 'Inbox.md', ...(featureOn(ws, 'wordGoal') ? { goals: ws.index.goals() } : {}) }; },
   // What an app coming back (from the background, offline, a dropped stream) needs to tell what it missed:
   // the current hash and modified time of the notes it shows (null: gone), and the note list's signature
   // (changes only when notes or folders are added, renamed, moved or removed). One small request instead
@@ -658,9 +664,10 @@ const routes = {
     const id = String(body.id || '').slice(0, 64);
     if (!id) throw Object.assign(new Error('Missing id'), { status: 400 });
     const rel = body.path ? String(body.path) : null;
-    if (!rel || !featureOn(ws, 'collab') || !collabAllowed(user, rel)) { ws.dropPresence(id); return { allowed: false }; }
+    // A note someone here can edit with you is always live; otherwise it takes Live collaboration.
+    if (!rel || !((collabOn(ws) && collabAllowed(user, rel)) || (MULTI && folderShares.editedWith(user.name, rel)))) { ws.dropPresence(id); return { allowed: false }; }
     const int = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
-    ws.setPresence({ id, path: rel, line: int(body.line), col: int(body.col), name: user?.name || null, device: deviceName(req.headers['user-agent']) });
+    ws.setPresence({ id, path: rel, line: int(body.line), col: int(body.col), name: user?.name || null, ...(user ? { displayName: profiles.of(user).displayName } : {}), device: deviceName(req.headers['user-agent']) });
     return { allowed: true };
   },
   'DELETE /api/presence': ({ ws }, q) => { ws.dropPresence(String(q.get('id') || '')); return { ok: true }; },
@@ -766,6 +773,10 @@ const routes = {
   'GET /api/readme': () => {
     try { return { markdown: fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8') }; } catch { return { markdown: null }; }
   },
+  // ---- the changelog, for Settings → About
+  'GET /api/changelog': () => {
+    try { return { markdown: fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8') }; } catch { return { markdown: null }; }
+  },
   // ---- public links
   'GET /api/shares': ({ user }) => {
     const blocker = shareBlocker(oidc.publicUrl);
@@ -822,8 +833,8 @@ const routes = {
   'GET /api/search': ({ ws }, q) => ws.index.search(q.get('q') || ''),
   'GET /api/backlinks': ({ ws }, q) => ws.index.backlinks(q.get('path') || ''),
   // ---- writing tools (public/writing-tools.js): unlinked mentions of a note, and words written per day
-  'GET /api/writing/mentions': ({ ws }, q) => { needFeature(ws, 'writing'); return ws.index.mentions(q.get('path') || ''); },
-  'GET /api/writing/stats': ({ ws }) => { needFeature(ws, 'writing'); return ws.index.writingStats(); },
+  'GET /api/writing/mentions': ({ ws }, q) => { needFeature(ws, 'mentions'); return ws.index.mentions(q.get('path') || ''); },
+  'GET /api/writing/stats': ({ ws }) => { needFeature(ws, 'writingStats'); return ws.index.writingStats(); },
   'GET /api/config': ({ ws }) => ({ ...ws.config.public(), featureNeeds: featureNeeds() }),
   'PUT /api/config': ({ ws, user }, q, body) => {
     const c = ws.updateConfig(body);
@@ -922,6 +933,13 @@ const routes = {
   },
 
   // ---- signed-in user
+  'GET /api/account/profile': ({ user }) => { signedIn(user); return profiles.own(user); },
+  'PUT /api/account/profile': ({ user }, q, body) => {
+    signedIn(user);
+    const r = profiles.update(user.name, { displayName: body.displayName, email: body.email, avatar: body.avatar });
+    folderShares.profileChanged(user.name);
+    return r;
+  },
   'PUT /api/account/password': ({ user, req, res }, q, body) => {
     if (!LOCAL_LOGIN) throw new AuthError('Password sign-in is turned off on this server');
     const key = `${clientIp(req)}|${user.name}`;
@@ -1009,7 +1027,7 @@ const routes = {
       patch.admin = !!body.admin;
     }
     if (body.password) patch.password = String(body.password);
-    if (body.unlinkSso) patch.oidc = null;
+    if (body.unlinkSso) { patch.oidc = null; patch.idp = null; } // what the provider said goes with it
     // Pair this user with an SSO account: either the one another user is signed in with (that user
     // loses it and is signed out), or one that hasn't signed in yet, by its username or email.
     if (body.pairWith !== undefined || body.ssoPending !== undefined) {
@@ -1021,7 +1039,7 @@ const routes = {
         if (!from?.oidc) throw new AuthError(`${body.pairWith} isn't signed in with SSO`);
         if (from.name === target.name) throw new AuthError('Pick another user');
         const link = from.oidc;
-        users.update(from.name, { oidc: null });
+        users.update(from.name, { oidc: null, idp: null });
         sessions.destroyUser(from.name);
         patch.oidc = link; patch.oidcPending = null;
       } else {
@@ -1038,6 +1056,7 @@ const routes = {
     if (name === user.name) throw new AuthError("You can't remove yourself");
     const old = users.get(name);
     users.remove(name);
+    profiles.removeFiles(name);
     sessions.destroyUser(name);
     shares.removeOwner(name);
     tokens.removeOwner(name);
@@ -1065,7 +1084,7 @@ function publicShare(token, sub) {
   if (!featureOn(ws, 'publicLinks')) gone(); // the owner switched public links off: every link stops
   const read = (rel) => { try { return ws.vault.read(rel).content; } catch { return gone(); } };
   const name = (rel) => rel.split('/').pop().replace(/\.md$/i, '');
-  const edit = !!s.edit && featureOn(ws, 'collab'); // guests editing is live collaboration: read-only without it
+  const edit = !!s.edit && collabOn(ws); // guests editing is live collaboration: read-only without it
   if (s.kind === 'note') return { kind: 'note', name: name(s.path), content: read(s.path), edit, rel: s.path, ws };
   const files = ws.vault.list().files.map((f) => f.path).filter((p) => p.startsWith(s.path + '/'))
     .map((p) => p.slice(s.path.length + 1)).sort((a, b) => a.localeCompare(b));
@@ -1319,6 +1338,13 @@ const server = http.createServer(async (req, res) => {
     if (MULTI && !user) return json(res, 401, { error: 'Not signed in' });
 
     const wsOf = () => (DEMO ? demo.get(req, res) : workspaceFor(user?.name));
+    if (key === 'GET /api/avatar') {
+      // Your own picture, an admin's view of anyone's, or someone you can share with; anything else is just "not found".
+      const u = user && users.get(url.searchParams.get('user'));
+      const may = u && (u.name === user.name || user.admin || folderShares.knows(user, u.name));
+      if (!may || !profiles.serve(u, res)) json(res, 404, { error: 'Not found' });
+      return;
+    }
     if (url.pathname === '/api/events') {
       const ws = wsOf();
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -1387,7 +1413,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// `kill -USR2 <pid>` (or `docker kill -s USR2 tickmark`) syncs every user's notes now and logs when
+// `kill -USR2 <pid>` (or `docker exec tickmark kill -USR2 1`) syncs every user's notes now and logs when
 // each is done: a way to get a current sync from the host without signing in.
 process.on('SIGUSR2', async () => {
   const names = DEMO ? [] : MULTI ? users.list().map((u) => u.name) : [null];

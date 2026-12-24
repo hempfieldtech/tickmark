@@ -65,8 +65,8 @@ export class FolderShares {
  * add-on switches without opening it. `renamed` / `trashed` (owner, …) tell public links what happened.
  */
 export class FolderSharing {
-  constructor({ store, people, active, workspaceFor, openWorkspace, openWorkspaces, featuresOf, renamed, trashed }) {
-    Object.assign(this, { store, people, active, workspaceFor, openWorkspace, openWorkspaces, featuresOf, renamed, trashed });
+  constructor({ store, people, active, workspaceFor, openWorkspace, openWorkspaces, featuresOf, profileOf, renamed, trashed }) {
+    Object.assign(this, { store, people, active, workspaceFor, openWorkspace, openWorkspaces, featuresOf, profileOf, renamed, trashed });
     this.sigs = new Map(); // share id → the note list last announced
   }
 
@@ -128,6 +128,14 @@ export class FolderSharing {
     return this.people.list().filter((u) => u.name !== user.name && this.featuresOf(u.name)?.folderShare === true).map((u) => u.name).sort();
   }
 
+  /** May `user` see `name`'s picture? People they can share with, or share something with already. */
+  knows(user, name) {
+    return (this.featuresOf(user.name)?.folderShare === true && this.partners(user).includes(name))
+      || this.store.all().some((s) => this.valid(s) && ((s.owner === user.name && s.to === name) || (s.to === user.name && s.owner === name)));
+  }
+  /** Someone's name or picture changed: the people they share with fetch it again. */
+  profileChanged(name) { for (const s of this.store.all()) if (s.owner === name || s.to === name) this.tell(s); }
+
   notesIn(ws, s) {
     const all = ws.vault.list();
     return {
@@ -153,7 +161,12 @@ export class FolderSharing {
         ...ows.config.allTags(), moveCompleted: cfg.moveCompleted !== false, syncs: cfg.accounts.some((a) => a.url && a.calendarUrl),
       });
     }
-    return { people: this.partners(user), outgoing, incoming };
+    const people = this.partners(user), profiles = {};
+    for (const n of new Set([...people, ...outgoing.map((s) => s.to), ...incoming.map((s) => s.owner)])) {
+      const p = this.profileOf?.(n); // how they're shown; never their email
+      if (p?.displayName || p?.avatar) profiles[n] = { displayName: p.displayName, avatar: p.avatar };
+    }
+    return { people, profiles, outgoing, incoming };
   }
 
   // ---------------------------------------------------------------- sharing, stopping, leaving
@@ -267,19 +280,22 @@ export class FolderSharing {
   }
   /** People in the notes shared with this workspace's user, at the paths that user knows. */
   peopleFor(ws) {
-    if (!this.on(ws) || !this.cursors(ws)) return [];
+    if (!this.on(ws)) return [];
     const out = [], mine = `${ws.name} `;
     for (const s of this.store.for(ws.name)) {
       const ows = this.openWorkspace(s.owner);
-      if (!ows || !this.live(s) || !this.cursors(ows)) continue;
+      if (!ows || !this.live(s) || !this.cursors(s, ws, ows)) continue;
       for (const p of ows.presence.values()) {
         if (!covers(s, p.path)) continue;
-        out.push({ id: p.id.startsWith(mine) ? p.id.slice(mine.length) : p.id, name: p.name, device: p.device, line: p.line, col: p.col, path: this.virtual(s, p.path) });
+        out.push({ id: p.id.startsWith(mine) ? p.id.slice(mine.length) : p.id, name: p.name, displayName: p.displayName, device: p.device, line: p.line, col: p.col, path: this.virtual(s, p.path) });
       }
     }
     return out;
   }
-  cursors(ws) { return ws.config.get().features?.collab !== false; }
+  /** Who's in the note shows live wherever both can edit; in a read-only share only if both have Live collaboration on. */
+  cursors(s, ...both) { return !!s.edit || both.every((ws) => { const f = ws.config.get().features; return f?.publicLinks !== false && f?.collab !== false; }); }
+  /** Does `owner` share the note at `rel` with someone who can edit it? */
+  editedWith(owner, rel) { return this.store.by(owner).some((s) => s.edit && covers(s, rel) && this.live(s)); }
   /** A tab closed, or went to another note: it's gone from every shared note except one in `keep`. */
   leaveNotes(user, id, keep = null) {
     const key = `${user.name} ${id}`;
@@ -366,10 +382,10 @@ export class FolderSharing {
         mine.dropPresence(id);
         let a = null;
         try { a = isNote(this.at(user, body.path)); } catch {}
-        if (!a || !this.cursors(mine) || !this.cursors(a.ws)) { this.leaveNotes(user, id); return { allowed: false }; }
+        if (!a || !this.cursors({ edit: a.edit }, mine, a.ws)) { this.leaveNotes(user, id); return { allowed: false }; }
         this.leaveNotes(user, id, a.ws);
         const int = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
-        a.ws.setPresence({ id: `${user.name} ${id}`, user: user.name, path: a.rel, line: int(body.line), col: int(body.col), name: user.name, device: deviceName(req.headers['user-agent']) });
+        a.ws.setPresence({ id: `${user.name} ${id}`, user: user.name, path: a.rel, line: int(body.line), col: int(body.col), name: user.name, displayName: this.profileOf?.(user.name)?.displayName, device: deviceName(req.headers['user-agent']) });
         return { allowed: true };
       }
       case 'DELETE /api/presence': { this.leaveNotes(user, String(q.get('id') || '')); return; }

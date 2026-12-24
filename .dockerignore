@@ -7,4 +7,5 @@ contrib
 *.md
 !public/**/*.md
 !README.md
+!CHANGELOG.md
 !demo/**/*.md

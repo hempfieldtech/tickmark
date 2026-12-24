@@ -549,8 +549,9 @@ function renderPreview(opts) {
   const t0 = performance.now();
   const text = el.editor.value;
   let body = text, head = '';
+  // The frontmatter isn't part of the text: Properties and Source show it.
   const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
-  if (fm) { body = text.slice(fm[0].length); head = `<div class="frontmatter">${esc(fm[1])}</div>`; }
+  if (fm) body = text.slice(fm[0].length);
   const nConf = countConflicts(text);
   if (nConf) {
     head = `<div class="conflict-banner"><span>This note has ${nConf === 1 ? 'a merge conflict' : `${nConf} merge conflicts`}: edits made here and elsewhere touched the same lines. Its tasks don't sync until it's settled.</span> <button type="button" class="btn small conflict-resolve">Resolve…</button></div>` + head;
@@ -650,8 +651,8 @@ function renderPreview(opts) {
   if (cut < 0) previewMs = performance.now() - t0;
 }
 
-/** The preview's sync scopes: a 📅 on each heading with a section tag (#sync), and a line under the
- * frontmatter when the note's own tags include one (then every checklist item in it syncs). */
+/** The preview's sync scopes: a 📅 on each heading with a section tag (#sync), and a line at the
+ * top when the note's own tags include one (then every checklist item in it syncs). */
 /** The name of the CalDAV connection a section tag routes to (Settings → CalDAV), or a generic one. */
 function accountNameFor(tag) {
   if (sharedHere()) return `${sharedHere().owner}'s task list`;
@@ -674,8 +675,8 @@ function markSyncScopes(root, text) {
     note.className = 'sync-scope-note';
     note.append(mark(''), ` Every checklist item in this note syncs with ${accountNameFor(hit)}.`);
     note.title = `#${hit} in the note's tags`;
-    const fmBox = root.querySelector(':scope > .frontmatter');
-    if (fmBox) fmBox.after(note); else root.prepend(note);
+    const banner = root.querySelector(':scope > .conflict-banner');
+    if (banner) banner.after(note); else root.prepend(note);
   }
 }
 
@@ -1919,9 +1920,9 @@ function updateSaveState(kind) {
   if (kind === 'offline' || store.get(pendingKey(S.path))) { s.textContent = S.offline ? 'Saved on this device' : 'Offline: saved on this device'; s.className = 'warn'; }
   else if (kind === 'error') { s.textContent = 'Save failed'; s.className = 'err'; }
   else if (S.saving) { s.textContent = 'Saving…'; s.className = 'saving'; }
-  else s.textContent = savedLabel(S.savedAt);
-  s.title = s.textContent; // phones show just a ✓ (see style.css); tapping it says the rest
-  s.title = S.savedAt && !s.className ? new Date(S.savedAt).toLocaleString() : '';
+  else s.textContent = savePending() ? savedLabel(S.savedAt).replace('Saved', 'Draft saved') : savedLabel(S.savedAt);
+  s.title = !S.savedAt || s.className ? '' : new Date(S.savedAt).toLocaleString() + (savePending()
+    ? `\nWhat you type is kept by itself. Save finishes it${S.hold ? ' and sends its tasks to your task app' : ''}; until then you can still discard it when you leave the note.` : '');
   renderSaveButtons();
   renderConflictBar();
 }
@@ -2339,11 +2340,12 @@ async function saveAndSync() {
   await flushSave();
   await runSync({ manual: true, release });
 }
+/** Is something typed still waiting for Save? (A tick or a new task in Preview saves at once, so it isn't.) */
+const savePending = () => S.mode === 'note' && !!S.path && !el.editor.readOnly && (!!S.hold || typedChanges());
 /** The Save button beside "Saved …", and on a phone a floating one: there only while something typed
  *  waits for it (to go to the task app, or to be kept for good), in every view. */
 function renderSaveButtons() {
-  // A tick or a new task in Preview saves at once, so it brings no button.
-  const pending = S.mode === 'note' && !!S.path && !el.editor.readOnly && (!!S.hold || typedChanges());
+  const pending = savePending();
   $('#btn-save').hidden = !pending;
   $('#btn-save-fab').hidden = !pending || !mobile.matches;
 }
@@ -2927,6 +2929,7 @@ const setDlg = $('#dlg-settings');
 /** Is add-on `f` on? (On until the server says otherwise, so nothing flickers away while loading.) */
 function feat(f) {
   if (f === 'sharing') return feat('publicLinks') || (isMulti() && feat('folderShare')); // Share… has something to offer
+  if (f === 'collab' && !feat('publicLinks')) return false; // part of public links
   return S.config?.features?.[f] !== false && !S.config?.featureNeeds?.[f]; // off, or can't work here yet
 }
 const FEATURE_INFO = [
@@ -2934,10 +2937,13 @@ const FEATURE_INFO = [
   ['meetingNotes', 'Meeting notes', 'Click an event in the Calendar to open its note, or make one. The note is named by the event\'s day and title, and stays its note when either is renamed or moved. Nothing is written to your calendar.'],
   ['habits', 'Habits', 'Your repeating tasks as habits: streaks, the days kept, and a grid of the last 15 weeks, in the sidebar.'],
   ['kanban', 'Kanban boards', 'Checklists as boards: ![[Note|kanban]] embeds and notes with kanban: true. Off, they show as ordinary lists.'],
-  ['writing', 'Writing tools', 'An outline of the open note (jump to and move sections), a word goal per note, writing stats, a daily note, and unlinked mentions under the backlinks.'],
-  ['collab', 'Live collaboration', 'See each other\'s cursors when a note is open in more than one place, and let guests edit through public links.'],
+  ['outline', 'Outline', 'A panel with the open note\'s headings: jump to a section, or drag it somewhere else (Ctrl+Shift+O).'],
+  ['wordGoal', 'Word goals', 'Set how many words a note should get, by when if you like. Progress shows under the note and in the sidebar.'],
+  ['writingStats', 'Writing stats', 'Words written per day, streaks and your busiest notes.'],
+  ['dailyNote', 'Daily note', 'A note for each day, from the sidebar, the Calendar or Alt+Shift+D.'],
+  ['mentions', 'Unlinked mentions', 'Under a note\'s backlinks: other notes that name it without linking to it.'],
+  ['collab', 'Live collaboration', 'Let people with a public link edit the note, and see each other\'s cursors as you type. People you share with here always can, without this.'],
   ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
-  ['themes', 'Theme editor and custom CSS', 'Make your own themes, and style the app with your own CSS (Settings → Appearance).'],
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
   ['folderShare', 'Shared folders and notes', 'Share a folder or a note with someone else who signs in here, to read or to edit together (Share… in its menu). While it\'s on, others who have it on can pick your name.'],
   ['publicLinks', 'Public links', 'Also share with anyone, signed in or not, by a link (Share… too; needs a domain for this server). Works by itself as well. Off, every link stops working.'],
@@ -2947,13 +2953,14 @@ const FEATURE_INFO = [
 // its own shows them under its switch while it's on. Vim isn't listed: its switch is in Settings → Editor.
 const FEATURE_GROUPS = [
   { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
-  { id: 'writing', name: 'Writing', desc: 'Help with longer writing, and writing together.', items: ['writing', 'collab'] },
-  { id: 'other', name: 'Customising and sharing', desc: 'Your own look, access for scripts, and notes for other people.', items: ['themes', 'api', 'folderShare'] },
+  { id: 'writing', name: 'Writing', desc: 'Help with longer writing and daily notes.', items: ['outline', 'wordGoal', 'writingStats', 'dailyNote', 'mentions'] },
+  { id: 'sharing', name: 'Sharing', desc: 'Notes for other people, here or anywhere.', items: ['folderShare'] },
+  { id: 'api', name: 'API', desc: 'Access to your notes and tasks for scripts and other programs.', items: ['api'] },
 ];
 // Meeting notes are an option of the Calendar: a switch under its own.
 // Public links go further than sharing with people here: listed under it, but each works without the other.
 const FEATURE_UNDER = { folderShare: 'publicLinks' };
-const FEATURE_OPTIONS = { calendar: () => featureRow('meetingNotes'), meetingNotes: () => meetings.settingsHTML(), habits: () => habitScopeHTML(), writing: () => '<div id="daily-slot"></div>' };
+const FEATURE_OPTIONS = { calendar: () => featureRow('meetingNotes'), meetingNotes: () => meetings.settingsHTML(), habits: () => habitScopeHTML(), dailyNote: () => '<div id="daily-slot"></div>', publicLinks: () => featureRow('collab') };
 function featureRow(id) {
   const [, name, note] = FEATURE_INFO.find((x) => x[0] === id);
   const needs = S.config?.featureNeeds || {};
@@ -2968,7 +2975,7 @@ function renderFeatures() {
   const daily = $('#daily-set');
   $('#features-list').innerHTML = FEATURE_GROUPS.map((g) =>
     `<div class="feat-group" data-group="${g.id}"><h4 class="sub-head">${esc(g.name)}</h4><p class="note">${esc(g.desc)}</p>${g.items.map(featureRow).join('')}</div>`).join('');
-  // The daily note's folder and template (writing tools) keep their own element and buttons.
+  // The daily note's folder and template keep their own element and buttons.
   const slot = $('#daily-slot');
   if (slot && daily) slot.replaceWith(daily); else if (daily) $('#features-parking').append(daily);
 }
@@ -3017,7 +3024,7 @@ function applyFeatures() {
   if (!feat('habits') && S.mode === 'habits') closeNote();
   if (!feat('vim') && S.vim) { S.vim = false; vim.disable(); $('#vim-mode').hidden = true; } // the saved choice stays for when it's back
   else if (feat('vim') && !S.vim && S.config?.prefs?.vim) { S.vim = true; vim.enable(); }
-  $('.css-card').hidden = !feat('themes');
+  reportPresence();
   if (S.booted) SF?.loadShared();
   W?.applyWriting();
   if (S.mode === 'note') schedulePreview(); // boards ↔ lists
@@ -3029,7 +3036,7 @@ const isAdmin = () => isMulti() && !!S.me.user.admin;
 const DEMO_HIDDEN = new Set(['caldav', 'users', 'sso', 'shares', 'account', 'api', 'backup']);
 function sectionVisible(sec) {
   if (S.me?.demo && DEMO_HIDDEN.has(sec)) return false; // the demo server refuses these anyway
-  if (sec === 'account') return isMulti() && !!S.me.user.hasPassword; // nothing to manage without a password
+  if (sec === 'account') return isMulti();
   if (sec === 'users' || sec === 'sso') return !isMulti() || isAdmin(); // single-user: offers turning sign-in on
   if (sec === 'api') return feat('api');
   if (sec === 'shares') return feat('sharing') || isAdmin(); // admins still see everyone's links
@@ -3041,6 +3048,7 @@ const LOCAL_SECTIONS = new Set(['about', 'appearance', 'editor']);
 function showSection(sec) {
   if (!SECTIONS[sec] || !sectionVisible(sec)) sec = S.me?.demo ? 'appearance' : 'caldav';
   if (S.offline && !LOCAL_SECTIONS.has(sec)) sec = 'about';
+  if (S.settingsSection !== sec) navShut = null;
   S.settingsSection = sec;
   $('#set-title').textContent = SECTIONS[sec];
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
@@ -3052,6 +3060,7 @@ function showSection(sec) {
   form.hidden = sec !== 'caldav';
   form.querySelectorAll(':scope > section').forEach((x) => (x.hidden = x.dataset.sec !== sec));
   setDlg.querySelectorAll('.set-main > [data-sec]').forEach((x) => (x.hidden = x.dataset.sec !== sec));
+  if (sec === 'account') loadProfile();
   if (sec === 'users') loadUsers();
   if (sec === 'sso') loadSso();
   if (sec === 'appearance') {
@@ -3073,12 +3082,11 @@ function showSection(sec) {
 }
 
 // ---- Settings navigation as a tree: the open section lists its headings (and, for CalDAV, its
-// accounts) underneath; picking another section folds this one away. Clicking one scrolls to it,
+// accounts) underneath, and any other does once its arrow is pressed. Clicking one scrolls to it,
 // and the one in view is marked as you scroll.
 const sectionBody = (sec) => (sec === 'caldav' ? form : setDlg.querySelector(`.set-main > [data-sec="${sec}"]`));
-const visibleIn = (x) => x.offsetParent !== null || x.getClientRects().length > 0;
 // Whether a heading would show once its section is open: nothing between it and the section is hidden.
-// (Sections other than the open one are hidden themselves, so visibleIn can't tell for them.)
+// (Sections other than the open one are hidden themselves, so its size on screen says nothing.)
 function shownIn(x, body) {
   for (let e = x; e && e !== body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === 'none') return false;
   return true;
@@ -3089,7 +3097,7 @@ function subnavTargets(sec) {
   const root = sec === 'caldav' ? body.querySelector('section[data-sec="caldav"]') : body;
   const out = [];
   for (const x of root.querySelectorAll('h4, .account')) {
-    if (!visibleIn(x)) continue;
+    if (!shownIn(x, root)) continue;
     if (x.matches('.account')) {
       const name = x.querySelector('[data-f="name"]')?.value.trim() || 'New account';
       out.push({ el: x, label: name, level: 1 });
@@ -3097,41 +3105,75 @@ function subnavTargets(sec) {
   }
   return out;
 }
+const navOpen = new Set(); // sections unfolded with their arrow
+let navShut = null; // the open section, folded with its arrow
+const navUnfolded = (sec) => (sec === S.settingsSection ? navShut !== sec : navOpen.has(sec));
+// Each section's arrow is a button of its own beside it: it lists the headings without going there.
+setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
+  const row = document.createElement('div'), tw = document.createElement('button');
+  row.className = 'set-row';
+  tw.type = 'button'; tw.className = 'set-twist'; tw.hidden = true;
+  tw.innerHTML = CHEV;
+  b.replaceWith(row);
+  row.append(b, tw);
+  tw.onclick = () => {
+    const sec = b.dataset.sec, open = navUnfolded(sec);
+    if (sec === S.settingsSection) navShut = open ? sec : null;
+    if (open) navOpen.delete(sec); else navOpen.add(sec);
+    renderSubnav();
+  };
+});
 function renderSubnav() {
   setDlg.querySelectorAll('.set-nav .set-sub').forEach((x) => x.remove());
-  const sec = S.settingsSection;
   setDlg.querySelectorAll('.set-nav [data-sec]').forEach((b) => {
+    const sec = b.dataset.sec, tw = b.nextElementSibling;
     // The arrow only on sections with headings to list (some have headings only shown in some setups).
-    const body = sectionBody(b.dataset.sec);
-    const root = body && (b.dataset.sec === 'caldav' ? body.querySelector('section[data-sec="caldav"]') : body);
-    const has = !!root && [...root.querySelectorAll('h4, .account')].some((x) => (x.matches('.account') || !x.closest('.account')) && shownIn(x, root));
-    b.classList.toggle('has-sub', has);
-    if (has) b.setAttribute('aria-expanded', String(b.dataset.sec === sec)); else b.removeAttribute('aria-expanded');
+    const targets = b.hidden ? [] : subnavTargets(sec), open = targets.length > 0 && navUnfolded(sec);
+    b.classList.toggle('has-sub', targets.length > 0);
+    tw.hidden = !targets.length;
+    tw.disabled = b.disabled;
+    tw.setAttribute('aria-expanded', String(open));
+    tw.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} what's in ${SECTIONS[sec]}`);
+    if (open && !b.disabled) b.parentElement.after(subnavBox(sec, targets));
   });
-  const btn = setDlg.querySelector(`.set-nav [data-sec="${sec}"]`);
-  const targets = subnavTargets(sec);
-  if (!btn || !targets.length) return;
+  markSubnav();
+}
+function subnavBox(sec, targets) {
   const box = document.createElement('div');
   box.className = 'set-sub';
+  box.dataset.of = sec;
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', `${SECTIONS[sec]} sections`);
-  for (const t of targets) {
+  targets.forEach((t, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = t.label;
     b.className = `lvl-${t.level}`;
-    b.onclick = () => {
-      t.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      t.el.classList.remove('flash'); void t.el.offsetWidth; t.el.classList.add('flash');
-    };
+    b.onclick = () => goToHeading(sec, t.label, i);
     b._target = t.el;
     box.append(b);
-  }
-  btn.after(box);
-  markSubnav();
+  });
+  return box;
+}
+/** Show a heading of a section (opening the section first if needed), and light it up for a moment. */
+function goToHeading(sec, label, i) {
+  const moved = S.settingsSection !== sec;
+  if (moved) { navOpen.add(sec); showSection(sec); }
+  const find = () => { const all = subnavTargets(sec); return (all[i]?.label === label ? all[i] : all.find((x) => x.label === label))?.el; };
+  const show = (behavior) => {
+    const x = find();
+    if (!x || S.settingsSection !== sec) return;
+    x.scrollIntoView({ behavior, block: 'start' });
+    x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash');
+  };
+  if (!moved) return show('smooth');
+  // A section just opened may still load its lists and push the heading down: go again once it has.
+  show('instant');
+  const at = find()?.getBoundingClientRect().top;
+  setTimeout(() => { const x = find(); if (x && Math.abs(x.getBoundingClientRect().top - at) > 4) show('instant'); }, 450);
 }
 function markSubnav() {
-  const box = setDlg.querySelector('.set-nav .set-sub');
+  const box = setDlg.querySelector(`.set-nav .set-sub[data-of="${S.settingsSection}"]`);
   const body = sectionBody(S.settingsSection);
   if (!box || !body) return;
   const top = body.getBoundingClientRect().top + 40;
@@ -3160,7 +3202,7 @@ function setDrawer(open) {
 }
 setMenuBtn.onclick = () => setDrawer(!setWrap.classList.contains('nav-open'));
 setDlg.querySelector('.set-scrim').onclick = () => setDrawer(false);
-setDlg.querySelector('.set-nav').addEventListener('click', (e) => { if (e.target.closest('button') && mobile.matches) setTimeout(() => setDrawer(false), 120); });
+setDlg.querySelector('.set-nav').addEventListener('click', (e) => { if (e.target.closest('button') && !e.target.closest('.set-twist') && mobile.matches) setTimeout(() => setDrawer(false), 120); });
 // Esc with the drawer open closes just the drawer: caught at the key, before the dialog's own close
 // request (a browser may close a dialog anyway when its cancel event is refused).
 setDlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && setWrap.classList.contains('nav-open')) { e.preventDefault(); e.stopPropagation(); setDrawer(false); } }, true);
@@ -3170,7 +3212,7 @@ setDlg.addEventListener('close', () => setDrawer(false));
 closeOnBackdrop(setDlg);
 // The dialogs that only show things (lists, help, history) close on a click outside too. Ones with a
 // form to fill in (new habit/event, theme, share link, board column) don't: a stray click would lose it.
-for (const id of ['dlg-trash', 'dlg-deleted', 'dlg-help', 'dlg-keys', 'dlg-synclog', 'dlg-attach', 'dlg-history', 'dlg-switcher']) {
+for (const id of ['dlg-trash', 'dlg-deleted', 'dlg-help', 'dlg-changelog', 'dlg-keys', 'dlg-synclog', 'dlg-attach', 'dlg-history', 'dlg-switcher']) {
   const d = document.getElementById(id);
   if (d) closeOnBackdrop(d);
 }
@@ -3282,7 +3324,7 @@ function connectEvents() {
     if (othersHere().length && el.editor.value !== S.base) flushSave();
     else reloadIfClean();
   });
-  es.addEventListener('folder-shares', () => SF?.scheduleShared());
+  es.addEventListener('folder-shares', () => { SF?.scheduleShared(); reportPresence({ again: true }); });
   es.addEventListener('presence', (e) => { S.presence = JSON.parse(e.data); renderPresence(); });
   // Sent only when notes or folders are added, renamed, moved or removed (a changed note's date comes with its own notice).
   es.addEventListener('tree', (e) => { taskLists.changed(); if (JSON.parse(e.data || '{}').by === TAB) return; scheduleTree(); loadHabits(); followCalendar(); });
@@ -3416,7 +3458,7 @@ const { openShare, renderSharePeople } = initShareDialog({ $, api, basename, con
 const { openHistory } = initNoteHistory({ $, api, basename, confirmDlg, enc, esc, flushSave, relTime, renderPreview,
   S, setEditorText, toast, updateSaveState });
 // public/help.js
-const { kbdHtml, openHelp, openKeys } = initHelp({ $, api, CHEV, debounce, esc, md, mobile, resetCheckboxes, S });
+const { kbdHtml, openChangelog, openHelp, openKeys } = initHelp({ $, api, CHEV, debounce, esc, md, mobile, resetCheckboxes, S });
 // public/api-panel.js
 const { loadApi } = initApiPanel({ $, api, confirmDlg, enc, esc, localDate, relTime, S, toast });
 // public/attachments.js
@@ -3453,7 +3495,7 @@ const { openCalendar, loadEvents, followCalendar } = initCalendar({ $, confirmDl
   atPointer, basename, closeNote, closeProps, leaveNote, cmp, dirname, editBoard, el, enc, esc, flushSave, form, isTemplate,
   kanbanInsert, loadTree, mobile, open, removeTask, renderPresence, renderTree, reportPresence, scheduleSync,
   searchMenu, setTaskStateFiled, showMenu, sizeTitle, store, toast, today, updateSaveState,
-  dailyOn: () => feat('writing'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d), meetings });
+  dailyOn: () => feat('dailyNote'), hasDaily: (d) => !!W?.hasDaily(d), openDaily: (d) => W?.openDaily(d), meetings });
 // public/habits.js
 const { openHabits, loadHabits } = initHabits({ $, S, api, applyView, basename, closeNote, closeProps, leaveNote, editBoard, el, esc,
   flushSave, isTemplate, kanbanInsert, loadTree, mobile, open, renderPresence, renderTree, reportPresence, scheduleSync,
@@ -3471,9 +3513,9 @@ SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, cmp,
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ switchMode, $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ switchMode, $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openChangelog, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
-const { clearApiCache, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
+const { clearApiCache, loadProfile, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,
   toast });
 

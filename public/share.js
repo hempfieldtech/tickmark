@@ -138,9 +138,9 @@ async function fillBoards(content) {
 function render(content, name) {
   const body = content.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
   // Show the note's name as its title unless it starts with its own heading.
-  const head = /^\s*#\s/.test(body) ? '' : `<h1 class="share-title">${esc(name)}</h1>`;
+  const head = /^\s*#\s/.test(body) ? '' : `<h1 class="publink-title">${esc(name)}</h1>`;
   if (isBoard(content)) {
-    $('#doc').innerHTML = `<h1 class="share-title">${esc(name)}</h1><div class="board-note kanban">${staticBoardHTML(content, null, today())}</div>`;
+    $('#doc').innerHTML = `<h1 class="publink-title">${esc(name)}</h1><div class="board-note kanban">${staticBoardHTML(content, null, today())}</div>`;
     $('#doc').classList.add('wide-board');
     $('#doc').classList.toggle('editable', doc.edit);
     return;

@@ -1,7 +1,7 @@
-// Settings → Features: add-ons in groups (Task management, Writing, Customising and sharing), each a
+// Settings → Features: add-ons in groups (Task management, Writing, Sharing, API), each a
 // heading with a line under it, like the other Settings pages, so the left pane lists the groups under
 // Features (no folds). An add-on with options shows them under its switch while it's on. The daily note
-// setup is in Writing tools' options, Live collaboration sits beside it in Writing; Vim is only in
+// setup is under the Daily note switch, Live collaboration under Public links; Vim is only in
 // Settings → Editor. And the left pane's arrow is only on sections that list headings when opened.
 import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
 
@@ -18,19 +18,21 @@ export default async function () {
     ok('Task management groups Calendar, Habits and Kanban', await ev(`(() => { const g = ${group('tasks')}; return !!g && ['calendar','habits','kanban'].every((f) => g.querySelector('[data-feature="' + f + '"]')); })()`));
     ok('no folds in Features', !(await ev(`!!document.querySelector('#features-list details')`)));
     ok('Vim is not in Features', !(await ev(`!!document.querySelector('#features-list [data-feature="vim"]')`)));
-    ok('every group has a heading and a description', await ev(`[...document.querySelectorAll('#features-list .feat-group')].map((g) => !!g.querySelector('h4').textContent && !!g.querySelector('h4 + .note').textContent).join() === 'true,true,true'`));
+    ok('every group has a heading and a description', await ev(`[...document.querySelectorAll('#features-list .feat-group')].map((g) => !!g.querySelector('h4').textContent && !!g.querySelector('h4 + .note').textContent).join() === 'true,true,true,true'`));
     ok('every add-on is in a group', await ev(`[...document.querySelectorAll('#features-list [data-feature]')].every((i) => i.closest('.feat-group'))`));
     const subnav = () => ev(`[...document.querySelectorAll('.set-nav .set-sub button')].map((b) => b.textContent).join()`);
-    ok('the left pane lists the groups under Features', (await subnav()) === 'Task management,Writing,Customising and sharing', await subnav());
-    await ev(`[...document.querySelectorAll('.set-nav .set-sub button')].find((b) => b.textContent === 'Customising and sharing').click()`); await sleep(700);
+    ok('the left pane lists the groups under Features', (await subnav()) === 'Task management,Writing,Sharing,API', await subnav());
+    await ev(`[...document.querySelectorAll('.set-nav .set-sub button')].find((b) => b.textContent === 'API').click()`); await sleep(700);
     // (the last group may not reach the top of a short page, so: in view, and marked)
-    ok('picking one scrolls to it', await ev(`(() => { const h = ${group('other')}.querySelector('h4'); const b = h.closest('.set-body').getBoundingClientRect(); const r = h.getBoundingClientRect(); return r.top >= b.top - 2 && r.bottom <= b.bottom && h.classList.contains('flash'); })()`));
-    ok('Writing tools shows its options (the daily note) under its switch', await ev(`!!document.querySelector('.feat-opts[data-opts="writing"] #daily-set')`));
+    ok('picking one scrolls to it', await ev(`(() => { const h = ${group('api')}.querySelector('h4'); const b = h.closest('.set-body').getBoundingClientRect(); const r = h.getBoundingClientRect(); return r.top >= b.top - 2 && r.bottom <= b.bottom && h.classList.contains('flash'); })()`));
+    ok('each writing tool has its own switch, all on after the single one was', await ev(`['outline','wordGoal','writingStats','dailyNote','mentions'].every((f) => ${group('writing')}.querySelector('[data-feature="' + f + '"]')?.checked)`));
+    ok('Daily note shows its options under its switch', await ev(`!!document.querySelector('.feat-opts[data-opts="dailyNote"] #daily-set')`));
+    ok('no switch for themes and custom CSS: always there', await ev(`!document.querySelector('[data-feature="themes"]') && !document.querySelector('.css-card').hidden`));
     ok('Habits shows where it looks under its switch', await ev(`!!document.querySelector('.feat-opts[data-opts="habits"] #habit-scope')`));
-    ok('Live collaboration sits in the Writing group', await ev(`!!${group('writing')}.querySelector('[data-feature="collab"]')`));
+    ok('without public links there is no Live collaboration switch', !(await ev(`!!document.querySelector('[data-feature="collab"]')`)));
     await ev(`(() => { const i = document.querySelector('[data-feature="habits"]'); i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(600);
     ok('switching Habits off hides its options', !(await ev(`!!document.querySelector('.feat-opts[data-opts="habits"]')`)));
-    ok('…and the left pane still lists the groups', (await subnav()) === 'Task management,Writing,Customising and sharing', await subnav());
+    ok('…and the left pane still lists the groups', (await subnav()) === 'Task management,Writing,Sharing,API', await subnav());
     // The arrow in the left pane: on a section exactly when opening it lists headings under it.
     const secs = await ev(`[...document.querySelectorAll('.set-nav [data-sec]')].filter((b) => !b.hidden).map((b) => b.dataset.sec)`);
     const wrong = [];
@@ -40,6 +42,19 @@ export default async function () {
       if (arrow !== !!(await subnav())) wrong.push(`${sec}: arrow ${arrow}, listed "${await subnav()}"`);
     }
     ok('an arrow only on sections that list headings', !wrong.length, wrong.join('; '));
+    // The arrow lists a section's headings without opening it; picking one goes there and lights it up.
+    await ev(`document.querySelector('.set-nav [data-sec="about"]').click()`); await sleep(500);
+    const twist = (sec) => `document.querySelector('.set-nav [data-sec="${sec}"] + .set-twist')`;
+    const listed = (sec) => ev(`[...document.querySelectorAll('.set-nav .set-sub[data-of="${sec}"] button')].map((b) => b.textContent).join()`);
+    await ev(`${twist('features')}.click()`); await sleep(200);
+    ok('the arrow lists the headings and stays on the page', (await listed('features')) === 'Task management,Writing,Sharing,API' && (await ev(`document.querySelector('#set-title').textContent`)) === 'About', await listed('features'));
+    await ev(`${twist('appearance')}.click()`); await sleep(200);
+    ok('two can be open at once', !!(await listed('appearance')) && !!(await listed('features')));
+    await ev(`${twist('appearance')}.click()`); await sleep(200);
+    ok('the arrow folds it again', !(await listed('appearance')) && (await ev(`${twist('appearance')}.getAttribute('aria-expanded')`)) === 'false');
+    await ev(`[...document.querySelectorAll('.set-nav .set-sub[data-of="features"] button')].find((b) => b.textContent === 'Sharing').click()`); await sleep(250);
+    ok('a heading in another section opens it there, lit up', await ev(`(() => { const h = ${group('sharing')}.querySelector('h4'), b = h.closest('.set-body').getBoundingClientRect(), r = h.getBoundingClientRect(); return document.querySelector('#set-title').textContent === 'Features' && r.top >= b.top - 2 && r.bottom <= b.bottom && h.classList.contains('flash'); })()`));
+    await sleep(500);
     await ev(`document.querySelector('.set-nav [data-sec="features"]').click()`); await sleep(400);
     // Switching an add-on inside a group still works.
     await ev(`(() => { const i = document.querySelector('[data-feature="kanban"]'); i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(500);

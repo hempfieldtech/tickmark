@@ -50,6 +50,7 @@ export default async function () {
     ok('a note: people here first, then the public link', await a.ev(`(()=>{const p=document.querySelector('#share-people').getBoundingClientRect(),q=document.querySelector('#share-public').getBoundingClientRect();return p.height>0&&q.height>0&&p.bottom<=q.top})()`));
     ok('each name shows beside its button', await a.ev(`[...document.querySelectorAll('#share-people-list li')].every(l=>{const b=l.querySelector('b').getBoundingClientRect(),x=l.querySelector('select,button').getBoundingClientRect();return b.width>20&&b.height<30&&b.right<=x.left&&x.width<160})`));
     ok('not shared yet: a Share button per person, no menus and no link', await seen(a, SAM + ' [data-act="share"]') && !(await seen(a, PERSON)) && !(await seen(a, '#share-public-access')) && !(await seen(a, '#share-url')) && !(await seen(a, '#btn-share-remove')));
+    ok('no class an ad blocker hides (Brave Shields took .share-head)', await a.ev(`!document.querySelector('.share-head, .share-title, .share-wrap')`));
     ok('Create public link is on the line of its heading', await a.ev(`(()=>{const h=document.querySelector('#share-public-h').getBoundingClientRect(),b=document.querySelector('#btn-share-create').getBoundingClientRect();return b.width>0&&b.left>h.right&&Math.abs((b.top+b.bottom)/2-(h.top+h.bottom)/2)<4})()`));
     await shot(a, 'share-none');
     await click(a, SAM + ' [data-act="share"]');
@@ -119,6 +120,7 @@ export default async function () {
     ok('Features: Public links is listed under Shared folders and notes', await a.ev(`!!document.querySelector('[data-feature="folderShare"]').closest('.feat-item').querySelector('.feat-opts [data-feature="publicLinks"]')`));
     await a.ev(`document.querySelector('[data-feature="folderShare"]').scrollIntoView({block:'center'})`); await shot(a, 'settings-features');
     await a.ev(`document.querySelector('[data-feature="folderShare"]').click()`); await sleep(900);
+    ok('…with Live collaboration under them', await a.ev(`!!document.querySelector('[data-opts="publicLinks"] [data-feature="collab"]')`));
     ok('…and stays there by itself with that off', await a.ev(`(()=>{const x=document.querySelector('[data-feature="publicLinks"]');return x.checked&&!x.disabled})()`));
     await close(a, '#dlg-settings');
     await menu(a, '#tree [data-path="Work/Other.md"]', 'Share…');

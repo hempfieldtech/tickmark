@@ -122,8 +122,8 @@ export class OIDC {
     if (!tok.id_token) throw new OIDCError('Provider returned no ID token (is the "openid" scope allowed?)');
     const claims = await this.verifyIdToken(tok.id_token, p.nonce);
 
-    // Groups and usernames are often only in userinfo.
-    if (doc.userinfo_endpoint && tok.access_token && (!claims[this.groupsClaim] || !claims[this.usernameClaim])) {
+    // Groups, usernames and the profile (name, email, picture) are often only in userinfo.
+    if (doc.userinfo_endpoint && tok.access_token && [this.groupsClaim, this.usernameClaim, 'name', 'email', 'picture'].some((c) => !claims[c])) {
       try {
         const info = await this.fetchJSON(doc.userinfo_endpoint, { headers: { Authorization: `Bearer ${tok.access_token}`, Accept: 'application/json' } });
         if (info.sub === claims.sub) for (const [k, v] of Object.entries(info)) if (claims[k] === undefined) claims[k] = v;
