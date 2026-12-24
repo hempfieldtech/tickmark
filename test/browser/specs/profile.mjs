@@ -2,7 +2,7 @@
 // dialog, Users); managing stays by user name. And the preview without frontmatter, the draft label
 // beside Save, live cursors between people who can edit without Live collaboration, and the changelog.
 import fs from 'node:fs';
-import { ok, sleep, startServer, startBrowser, tab, waitFor } from '../lib.mjs';
+import { ok, sleep, startServer, startBrowser, tab, tapOn, waitFor } from '../lib.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 export default async function () {
@@ -28,6 +28,10 @@ export default async function () {
     await login(a, 'alex'); await login(s, 'sam');
 
     await s.ev(`document.querySelector('#btn-settings').click()`); await sleep(400);
+    if (await s.ev(`!document.querySelector('.set-wrap').classList.contains('nav-open')`)) { await tapOn(s, '.set-menu-btn'); await sleep(400); }
+    await tapOn(s, '.set-nav [data-sec="features"] + .set-twist'); await sleep(500);
+    ok('phone: an arrow unfolds its section and leaves the menu open', await s.ev(`(()=>{const b=document.querySelector('.set-nav .set-sub[data-of="features"] button');const r=b?.getBoundingClientRect();return !!r&&r.width>0&&r.left>=0&&document.querySelector('#set-title').textContent!=='Features'})()`));
+    await shot(s, 'settings-phone');
     await s.ev(`document.querySelector('.set-nav [data-sec="account"]').click()`); await sleep(700);
     await s.ev(`(()=>{document.querySelector('#me-display').value='Sam <b>Lee</b>';document.querySelector('#me-email').value='sam@example.com';document.querySelector('#me-profile').requestSubmit()})()`); await sleep(700);
     const prof = await (await call('GET', '/api/account/profile', null, cs)).json();

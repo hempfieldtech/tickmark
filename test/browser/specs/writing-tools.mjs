@@ -170,6 +170,15 @@ export default async function () {
     ok('phone: it is a drawer over the note', await p.ev(`getComputedStyle(document.querySelector('#outline')).position==='fixed'`));
     await p.ev(`document.querySelectorAll('#outline .ol-go')[1].click()`); await sleep(400);
     ok('phone: picking a heading closes it', await p.ev(`document.querySelector('#outline').hidden`));
+    // ---- phone: tapping a date in the Calendar picks it and makes no note
+    const notes = () => fs.readdirSync(`${srv.vault}/Journal`).sort().join();
+    await p.goto(srv.url + '/?r=2#:calendar'); await sleep(1500);
+    const before = notes(), at = await p.ev(`(()=>{const c=[...document.querySelectorAll('.cal-cell')].find(c=>!c.querySelector('.has-note')&&!c.classList.contains('sel'));const r=c.querySelector('.cal-num').getBoundingClientRect();return JSON.stringify({day:c.dataset.day,x:r.x+r.width/2,y:r.y+r.height/2})})()`).then(JSON.parse);
+    await p.tap(at.x, at.y);
+    await sleep(1200);
+    ok('phone: tapping a date picks it, makes no note and stays in the Calendar', notes() === before && await p.ev(`document.querySelector('.cal-cell[data-day="${at.day}"]').classList.contains('sel') && !document.querySelector('#cal-view').hidden`), JSON.stringify(at) + notes());
+    ok('phone: the button for that day\'s note is under the grid', await p.ev(`document.querySelector('#cal-day [data-daynote="${at.day}"]').getClientRects().length > 0`));
+    if (process.env.TICKMARK_SHOTS && !p.page) fs.writeFileSync(`${process.env.TICKMARK_SHOTS}/cal-phone.png`, Buffer.from((await p.send('Page.captureScreenshot')).result.data, 'base64'));
     ok('no errors in the page', !t.errors.length && !p.errors.length, [...t.errors, ...p.errors].join('\n'));
     await p.close();
   } finally {
