@@ -211,7 +211,7 @@ Source / split / preview (Ctrl+E cycles). The preview leaves out the frontmatter
 
 ### Saving
 
-What you type is saved by itself whenever you pause, on the server, so closing the app loses nothing. **Save** is about the rest: it says you're done, so the note's tasks may go to your task app, and what you typed can no longer be discarded in one go. Until then the time beside the button reads *Draft saved*; after it, *Saved*.
+What you type is saved by itself whenever you pause, on the server, so closing the app loses nothing. **Save** is about the rest: it says you're done, so the note's tasks may go to your task app, and what you typed can no longer be discarded in one go. The button shows only while something typed waits for it, and the corner stays quiet meanwhile, unless saving fails or you're offline. After Save it says *Saved*.
 
 A note you're typing in doesn't sync while you type: the server holds it back from every sync, so you can stop mid-item for as long as you like without a half-written task reaching your task app. **Save** (a button beside the saved time, on a phone a round one, there only while something you typed waits for it, in every view), **Ctrl+S** or Vim's `:w` saves and syncs at once, and leaving the note, opening the Calendar or closing the app lets it sync too. Clicks (a checkbox in the preview, a board card, a menu) sync straight away as before. A hold the app stops renewing (a closed laptop) runs out after ten minutes.
 
