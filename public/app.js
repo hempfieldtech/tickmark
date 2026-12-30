@@ -1918,11 +1918,12 @@ function updateSaveState(kind) {
   s.className = '';
   if (S.mode !== 'note') { s.textContent = ''; return; }
   if (kind === 'offline' || store.get(pendingKey(S.path))) { s.textContent = S.offline ? 'Saved on this device' : 'Offline: saved on this device'; s.className = 'warn'; }
-  else if (kind === 'error') { s.textContent = 'Save failed'; s.className = 'err'; }
+  else if (S.saveFailed === S.path && el.editor.value !== S.base) { s.textContent = 'Save failed'; s.className = 'err'; }
+  // Something typed waits for Save: the Save button says so, and the saving in between is quiet.
+  else if (savePending()) s.textContent = '';
   else if (S.saving) { s.textContent = 'Saving…'; s.className = 'saving'; }
-  else s.textContent = savePending() ? savedLabel(S.savedAt).replace('Saved', 'Draft saved') : savedLabel(S.savedAt);
-  s.title = !S.savedAt || s.className ? '' : new Date(S.savedAt).toLocaleString() + (savePending()
-    ? `\nWhat you type is kept by itself. Save finishes it${S.hold ? ' and sends its tasks to your task app' : ''}; until then you can still discard it when you leave the note.` : '');
+  else s.textContent = savedLabel(S.savedAt);
+  s.title = !S.savedAt || !s.textContent || s.className ? '' : new Date(S.savedAt).toLocaleString();
   renderSaveButtons();
   renderConflictBar();
 }
@@ -1976,6 +1977,7 @@ async function save() {
     try {
       const r = await api('PUT', `/api/file?path=${enc(path)}`, { content, baseContent });
       store.del(pendingKey(path));
+      if (S.saveFailed === path) S.saveFailed = null;
       ownWrite(path, r, r.merged ? r.content : content);
       if (S.path !== path) return;
       S.hash = r.hash;
@@ -1990,7 +1992,7 @@ async function save() {
       updateSaveState();
       if (S.hold !== path && !isShared(path)) scheduleSync(250); // a note being typed in syncs on Save (or when you leave it)
     } catch (e) {
-      if (e.status && e.status !== 401) { updateSaveState('error'); toast(`Couldn't save: ${e.message}`); }
+      if (e.status && e.status !== 401) { S.saveFailed = path; updateSaveState(); toast(`Couldn't save: ${e.message}`); }
       else { // offline, or signed out: keep the edit on this device until it can be saved
         queuePending(path, content, baseContent);
         updateSaveState('offline');
@@ -2332,12 +2334,14 @@ async function saveAndSync() {
   if (isShared(S.path)) {
     const to = sharedHere()?.syncs ? `Saved. Its tasks go to ${sharedHere().owner}'s task list.` : 'Saved';
     await flushSave(); await releaseHold({ sync: false });
-    return toast(to);
+    updateSaveState();
+    return toast(S.saveFailed === S.path ? "Couldn't save" : to);
   }
   const release = S.hold;
-  if (!syncConfigured()) { releaseHold({ sync: false }); await flushSave(); return toast('Saved'); }
+  if (!syncConfigured()) { releaseHold({ sync: false }); await flushSave(); updateSaveState(); return toast(S.saveFailed === S.path ? "Couldn't save" : 'Saved'); }
   releaseHold({ sync: false, send: false });
   await flushSave();
+  updateSaveState(); // already saved by itself, perhaps: the corner still has to say so
   await runSync({ manual: true, release });
 }
 /** Is something typed still waiting for Save? (A tick or a new task in Preview saves at once, so it isn't.) */

@@ -41,7 +41,7 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Editing
 
-- **Draft saved**: while the Save button is there, the time beside it says the typing is saved but not finished (your task app gets it at Save, and it can still be discarded).
+- **No "Saved" while the Save button is there**: typing is still saved by itself, but only the button shows until you press it. Then it says Saved. Offline still shows at once, and so does a failed save, which used to vanish the moment it appeared.
 - The preview no longer shows a note's frontmatter; ⋯ → Properties… and Source do.
 - Saving a board card says just "Saved", unless a field you see had really changed elsewhere meanwhile: then it names it.
 - **The Save button shows only while there's something to save**: it appears when you type and goes once it's saved, in Preview too. Ctrl+S works as before.

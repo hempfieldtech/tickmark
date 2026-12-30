@@ -62,7 +62,6 @@ export default async function () {
 
     await a.view('edit');
     await a.ev(`(()=>{const e=document.querySelector('#editor');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()`); await a.type('More.'); await sleep(300);
-    ok('typed text says Draft beside the Save button', /^Draft saved/.test(await a.ev(`document.querySelector('#save-state').textContent`)) && !(await a.ev(`document.querySelector('#btn-save').hidden`)), await a.ev(`document.querySelector('#save-state').textContent`));
     await a.ev(`document.querySelector('#btn-save').click()`); await sleep(900);
     ok('Save makes it just Saved, and the button goes', /^Saved/.test(await a.ev(`document.querySelector('#save-state').textContent`)) && await a.ev(`document.querySelector('#btn-save').hidden`));
 
