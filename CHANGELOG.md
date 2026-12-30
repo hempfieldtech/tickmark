@@ -10,7 +10,9 @@ tags it, which publishes `:latest` and the version tags.
 
 - **Profiles** (Settings → Account): a display name, an email and a picture, shown in the Share dialog, beside cursors and in the admins' user list. Signing in, sharing and managing users still go by the user name. With single sign-on, the name, user name and email from the provider are shown read-only and refreshed at each sign-in; an own display name and picture go first.
 - **Each writing tool has its own switch** in Settings → Features (Outline, Word goals, Writing stats, Daily note, Unlinked mentions). If Writing tools was on, all five are.
-- **Features has four groups**: Task management, Writing, Sharing and API. Themes and custom CSS are no longer an add-on: they're always there.
+- **One background sync interval for the whole server**: `TICKMARK_SYNC_MINUTES`. While it's set, the option in Settings → CalDAV accounts is greyed out and says what the interval is.
+- **Editor and Templates moved into Settings → Features**, each under its own heading. Offline, Features opens for the Editor options.
+- **Features has four groups of add-ons**: Task management, Writing, Sharing and API. Themes and custom CSS are no longer an add-on: they're always there.
 - **The arrows in Settings' left pane unfold a section without opening it**; a click on a heading goes there and lights it up for a moment.
 - **The changelog in the app**: Settings → About → Changelog…, or the command palette.
 - The README is reorganised, so every heading holds only what belongs to it, with a contents list and the settings that were missing.
@@ -27,7 +29,7 @@ tags it, which publishes `:latest` and the version tags.
 
 ### Calendar
 
-- **Tapping a day's number no longer makes a daily note**; it picks the day, like the rest of the cell. The day's list has a button for its daily note.
+- **Tapping a day's number on a phone no longer makes a daily note**; it picks the day, like the rest of the cell. With a mouse on a computer, a click on the number opens or makes that day's note. The day's list has a button for it everywhere.
 - **Meeting notes** (Settings → Features → Calendar → Meeting notes, off until you switch it on): click an event to make its note or open it. Named by the event's day and title, from a template and in a folder picked the first time; one note per occurrence of a repeating event. The link is a `calendar-event` line in the note's frontmatter, so it lasts through renames, moves and a retitled event, and nothing is written to the calendar. An event's own text goes in as plain text.
 - **Outlook and Exchange invitations show at the right time**: they name time zones their own way ("Pacific Standard Time"), which Tickmark didn't know, so an event from another time zone showed at the organiser's clock time. The zone's rules in the invitation are used now.
 - Hovering an event shows its description as readable text, without HTML tags, rulers and doubled links.

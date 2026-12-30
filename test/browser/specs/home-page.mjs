@@ -1,4 +1,4 @@
-// Settings → Editor → Start on: what the app opens when it starts (the note open last by default,
+// Settings → Features → Editor → Start on: what the app opens when it starts (the note open last by default,
 // nothing, one chosen note, the Calendar or Habits). An address with a note or view in it still wins.
 // Each device has its own choice (prefs.homes[device id]); the old shared prefs.home is the fallback.
 import { ok, sleep, startServer, startBrowser, tab } from '../lib.mjs';
@@ -15,7 +15,7 @@ export default async function () {
   const putPrefs = (prefs) => ev(`fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefs:${JSON.stringify(prefs)}})})`);
   const settings = async () => {
     await ev(`document.querySelector('#btn-settings').click()`); await sleep(500);
-    await ev(`document.querySelector('#set-nav [data-sec="editor"]').click()`); await sleep(300);
+    await ev(`document.querySelector('#set-nav [data-sec="features"]').click()`); await sleep(300);
   };
   const pick = async (v) => { await ev(`(()=>{const s=document.querySelector('#opt-home');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'))})()`); await sleep(900); };
   const restart = async (hash = '') => { await t.goto(srv.url + '/' + hash); await sleep(1300); };

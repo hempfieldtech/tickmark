@@ -1,5 +1,5 @@
 // Note templates: notes in the Templates folder (their checklist items never sync), filling one in
-// for a new note or at the cursor, and Settings → Templates to list, create, edit, rename and delete them.
+// for a new note or at the cursor, and Settings → Features → Templates to list, create, edit, rename and delete them.
 // app.js calls the init function once with what this needs from the app (the `ctx` names below are its
 // whole interface) and gets back what the app uses of it.
 
@@ -16,7 +16,7 @@ export function initTemplates(ctx) {
   const templates = () => S.files.filter((f) => isTemplate(f.path)).sort((a, b) => cmp(a.path, b.path));
   const templateName = (p) => p.slice(TEMPLATES.length + 1).replace(/\.md$/i, '');
 
-  // ---- Settings → Templates: list, create, edit, rename and delete them
+  // ---- Settings → Features → Templates: list, create, edit, rename and delete them
   const tpl = { editing: null, base: '' }; // editing: the template's path, or '' for a new one
   function renderTemplates() {
     const list = templates(), ul = $('#tpl-list');
@@ -101,7 +101,7 @@ export function initTemplates(ctx) {
   function pickTemplate(anchor) {
     searchMenu(anchor, 'Search templates', (q) => {
       const list = templates();
-      if (!list.length) return [{ label: 'No templates yet', sub: 'Make one in Settings → Templates', disabled: true }];
+      if (!list.length) return [{ label: 'No templates yet', sub: 'Make one in Settings → Features → Templates', disabled: true }];
       return list.filter((f) => templateName(f.path).toLowerCase().includes(q.toLowerCase()))
         .map((f) => ({ label: templateName(f.path), run: () => applyTemplate(f.path) }));
     });
@@ -133,7 +133,7 @@ export function initTemplates(ctx) {
       try { await api('PUT', `/api/file?path=${enc(path)}`, { content: el.editor.value }); } catch (e2) { return toast(e2.message); }
     }
     await loadTree();
-    toast(`Saved as template “${name.trim()}” (Settings → Templates). Use {{date}}, {{time}} or {{title}} in it to fill those in; {{date:DD.MM.YYYY}} picks a format.`);
+    toast(`Saved as template “${name.trim()}” (Settings → Features → Templates). Use {{date}}, {{time}} or {{title}} in it to fill those in; {{date:DD.MM.YYYY}} picks a format.`);
   }
 
   return { applyTemplate, pickTemplate, isTemplate, isTemplateDir, linkVars, renderTemplates,

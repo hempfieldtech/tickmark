@@ -339,7 +339,7 @@ export function initWriting(ctx) {
     await loadTree();
     await open(findFile(path)?.path || path);
   }
-  /** The first time (or Settings → Editor → Change…): which folder, name and template. Resolves to the saved choice, or null. */
+  /** The first time (or Settings → Features → Editor → Change…): which folder, name and template. Resolves to the saved choice, or null. */
   const NEW_FOLDER = '//new'; // no folder starts with a slash
   /** Folders a daily note can go in: every folder but Templates (and what's in it) and hidden ones. */
   const dailyFolders = () => (S.folders || []).filter((f) => !/^templates(\/|$)/i.test(f) && !f.split('/').some((x) => x.startsWith('.')))

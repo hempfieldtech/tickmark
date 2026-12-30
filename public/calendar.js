@@ -184,7 +184,7 @@ export function initCalendar(ctx) {
       const late = list.some((t) => key < today && OPEN_STATES.has(t.state));
       const chips = [...evs.map((e) => evChip(e, key)), ...list.map((t) => calChip(t, today))];
       html += `<div class="cal-cell${d.getMonth() !== m.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}${key === cal.sel ? ' sel' : ''}${late ? ' late' : ''}" data-day="${key}" role="gridcell" tabindex="-1">` +
-        `<span class="cal-num${dailyOn() && hasDaily(key) ? ' has-note" title="Has a daily note' : ''}">${d.getDate()}</span>` +
+        `<span class="cal-num${dailyOn() ? ` daily${hasDaily(key) ? ' has-note' : ''}" title="${hasDaily(key) ? 'Open' : 'Make'} the daily note` : ''}">${d.getDate()}</span>` +
         `<div class="cal-tasks">${chips.slice(0, max).join('')}${chips.length > max ? `<button type="button" class="cal-more" data-day="${key}">+${chips.length - max} more</button>` : ''}</div>` +
         (chips.length ? `<span class="cal-dots" aria-hidden="true">${[...evs.map((e) => `<i class="event"${evColor(e)}></i>`), ...list.map((t) => `<i class="${t.state}${key < today && OPEN_STATES.has(t.state) ? ' overdue' : ''}"></i>`)].slice(0, 3).join('')}${chips.length > 3 ? '<b>+</b>' : ''}</span>` : '') + '</div>';
     }
@@ -435,8 +435,12 @@ export function initCalendar(ctx) {
     });
   };
   calView.addEventListener('click', (e) => {
-    const dn = e.target.closest('[data-daynote]'); // the button under the day's list; picking a day never makes one
+    const dn = e.target.closest('[data-daynote]'); // the button under the day's list
     if (dn) { openDaily(dn.dataset.daynote); return; }
+    // With a mouse, a day's number opens (or makes) its daily note. On a phone or with a finger it only
+    // picks the day like the rest of the cell: too easy to hit by accident there.
+    const num = e.target.closest('.cal-num.daily');
+    if (num && !mobile.matches && e.pointerType !== 'touch') { openDaily(num.closest('[data-day]').dataset.day); return; }
     const add = e.target.closest('.cal-add');
     if (add) { openCalNew(add.dataset.day); return; }
     const task = e.target.closest('.cal-task');

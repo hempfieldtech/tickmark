@@ -204,12 +204,10 @@
         <button type="button" data-sec="backup">Backup</button>
         <button type="button" data-sec="caldav">CalDAV accounts</button>
         <button type="button" data-sec="deleted">Deleted tasks</button>
-        <button type="button" data-sec="editor">Editor</button>
         <button type="button" data-sec="features">Features</button>
         <button type="button" data-sec="shares">Sharing</button>
         <button type="button" data-sec="sso">Single sign-on</button>
         <button type="button" data-sec="tasks">Tasks</button>
-        <button type="button" data-sec="templates">Templates</button>
         <button type="button" data-sec="users">Users</button>
         <button type="button" id="btn-logout" class="nav-logout" hidden>Sign out</button>
       </nav>
@@ -237,6 +235,7 @@
               <label>Sync while open, every (min) <input name="clientSyncMinutes" type="number" min="0" step="1" title="0 is off. Only used while server background sync is off."></label>
               <label>Server background sync (min, 0 = off) <input name="serverSyncMinutes" type="number" min="0" step="1" title="0 is off"></label>
             </div>
+            <p class="note warn-note" id="sync-global" hidden></p>
             <label class="check"><input name="moveCompleted" type="checkbox"> Move checked items under a “Complete” heading, and cancelled ones under “Cancelled”, at the end of their section (and back out when reopened)</label>
           </section>
           <footer class="set-foot"><button class="btn primary">Save</button></footer>
@@ -314,35 +313,54 @@
           </div>
         </section>
 
-        <section data-sec="editor" class="set-body">
-          <p class="note">How the app opens and the editor behaves. Saved with your account, so every device you use gets the same.</p>
-          <div class="row home-row"><label>Start on this device <select id="opt-home"><option value="last">The note open last</option><option value="none">Nothing open</option><option value="note">A note…</option><option value="calendar">Calendar</option><option value="habits">Habits</option></select></label>
-            <label class="grow" id="opt-home-note-wrap" hidden>Note <input id="opt-home-note" list="home-notes" placeholder="Note name" autocomplete="off" spellcheck="false"></label>
-            <datalist id="home-notes"></datalist></div>
-          <p class="note" id="opt-home-msg">What the app shows when it starts on this device; each phone or computer has its own choice. A link to a note, the Calendar or Habits still opens that.</p>
-          <label class="check"><input type="checkbox" id="opt-vim"><span><span class="check-title">Vim mode</span>
-            <span class="note">(normal, insert and visual modes, motions, operators, counts, text objects, search, marks and <code>:</code> commands; the bottom bar shows the mode)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-lines"><span><span class="check-title">Line numbers</span>
-            <span class="note">(beside the text, and the note's line count in the bottom bar)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-tabs"><span><span class="check-title">Tabs</span>
-            <span class="note">(keep several notes open in a row of tabs above the note, on this device; not on phones. Opening a note replaces the current tab unless you've typed in it; middle-click, or Open in new tab in a note's menu, opens another)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-wide"><span><span class="check-title">Wide notes</span>
-            <span class="note">(the editor and preview use the whole width of the window instead of a centred reading column; handy for kanban boards and tables)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-zero"><span><span class="check-title">Zero task counts</span>
-            <span class="note">(in a note with checklist items, the bar under the note always shows "to do" and "in progress", even at 0, so you can click them to filter; off shows only the states a note has)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-diagrams"><span><span class="check-title">Diagrams and maths</span>
-            <span class="note">(a <code>```mermaid</code> block shows as a diagram and <code>$x^2$</code> or <code>$$…$$</code> as a formula, in notes and on your public links. Amounts like $5 stay as they are)</span></span></label>
-          <label class="check"><input type="checkbox" id="opt-zen"><span><span class="check-title">Zen mode</span>
-            <span class="note">(adds a Zen button at the top right; Zen hides the sidebar and both bars so only the text is left, and pointing at the top edge brings the bar back. The button, Ctrl+Shift+Enter or the command palette switch it; Esc leaves it)</span></span></label>
-          <label class="check sub"><input type="checkbox" id="opt-zen-focus"><span><span class="check-title">Focus</span>
-            <span class="note">(in Zen mode, dims everything but the paragraph you're in; this device)</span></span></label>
-          <label class="check sub"><input type="checkbox" id="opt-zen-type"><span><span class="check-title">Typewriter</span>
-            <span class="note">(in Zen mode, keeps the line you type on in the middle of the screen; this device)</span></span></label>
-        </section>
-
         <section data-sec="features" class="set-body">
+          <p class="note warn-note" id="features-offline" hidden>Offline: only the Editor options can be changed until the server answers again.</p>
           <p class="note">Tickmark's core is always on: notes, checklists that sync with your CalDAV task apps, and signing in. These add-ons can each be switched on or off, just for you. Switching one off hides it and the server refuses it too; your notes and settings for it are kept for when it's back.</p>
           <div id="features-list"></div>
+          <div id="set-editor" class="set-part">
+            <h4 class="sub-head">Editor</h4>
+            <p class="note">How the app opens and the editor behaves. Saved with your account, so every device you use gets the same.</p>
+            <div class="row home-row"><label>Start on this device <select id="opt-home"><option value="last">The note open last</option><option value="none">Nothing open</option><option value="note">A note…</option><option value="calendar">Calendar</option><option value="habits">Habits</option></select></label>
+              <label class="grow" id="opt-home-note-wrap" hidden>Note <input id="opt-home-note" list="home-notes" placeholder="Note name" autocomplete="off" spellcheck="false"></label>
+              <datalist id="home-notes"></datalist></div>
+            <p class="note" id="opt-home-msg">What the app shows when it starts on this device; each phone or computer has its own choice. A link to a note, the Calendar or Habits still opens that.</p>
+            <label class="check"><input type="checkbox" id="opt-vim"><span><span class="check-title">Vim mode</span>
+              <span class="note">(normal, insert and visual modes, motions, operators, counts, text objects, search, marks and <code>:</code> commands; the bottom bar shows the mode)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-lines"><span><span class="check-title">Line numbers</span>
+              <span class="note">(beside the text, and the note's line count in the bottom bar)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-tabs"><span><span class="check-title">Tabs</span>
+              <span class="note">(keep several notes open in a row of tabs above the note, on this device; not on phones. Opening a note replaces the current tab unless you've typed in it; middle-click, or Open in new tab in a note's menu, opens another)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-wide"><span><span class="check-title">Wide notes</span>
+              <span class="note">(the editor and preview use the whole width of the window instead of a centred reading column; handy for kanban boards and tables)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-zero"><span><span class="check-title">Zero task counts</span>
+              <span class="note">(in a note with checklist items, the bar under the note always shows "to do" and "in progress", even at 0, so you can click them to filter; off shows only the states a note has)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-diagrams"><span><span class="check-title">Diagrams and maths</span>
+              <span class="note">(a <code>```mermaid</code> block shows as a diagram and <code>$x^2$</code> or <code>$$…$$</code> as a formula, in notes and on your public links. Amounts like $5 stay as they are)</span></span></label>
+            <label class="check"><input type="checkbox" id="opt-zen"><span><span class="check-title">Zen mode</span>
+              <span class="note">(adds a Zen button at the top right; Zen hides the sidebar and both bars so only the text is left, and pointing at the top edge brings the bar back. The button, Ctrl+Shift+Enter or the command palette switch it; Esc leaves it)</span></span></label>
+            <label class="check sub"><input type="checkbox" id="opt-zen-focus"><span><span class="check-title">Focus</span>
+              <span class="note">(in Zen mode, dims everything but the paragraph you're in; this device)</span></span></label>
+            <label class="check sub"><input type="checkbox" id="opt-zen-type"><span><span class="check-title">Typewriter</span>
+              <span class="note">(in Zen mode, keeps the line you type on in the middle of the screen; this device)</span></span></label>
+          </div>
+          <div id="set-templates" class="set-part">
+            <h4 class="sub-head">Templates</h4>
+            <p class="note">Templates are notes kept in the vault's <code>Templates</code> folder, which the sidebar doesn't show. Apply one from a note's
+              <b>⋯</b> menu → <b>Apply template</b>. <code>{{date}}</code>, <code>{{time}}</code>, <code>{{datetime}}</code> and <code>{{title}}</code> are filled in when it's applied,
+              and checklist items in a template never sync.</p>
+            <ul id="tpl-list" class="users"></ul>
+            <p class="note" id="tpl-empty" hidden>No templates yet.</p>
+            <div class="row"><button type="button" id="btn-tpl-new" class="btn">+ New template</button>
+              <button type="button" id="btn-tpl-from-note" class="btn" hidden>+ From the open note</button></div>
+            <div class="card tpl-edit" id="tpl-edit" hidden>
+              <label>Name <input id="tpl-name" autocomplete="off" spellcheck="false" placeholder="Meeting notes"></label>
+              <label>Content <textarea id="tpl-content" rows="12" spellcheck="false" placeholder="# {{title}}&#10;&#10;Date: {{date}}&#10;&#10;## Actions&#10;- [ ] "></textarea></label>
+              <div id="tpl-preview" class="md tpl-preview" hidden></div>
+              <div class="row"><button type="button" id="btn-tpl-save" class="btn primary">Save</button>
+                <button type="button" id="btn-tpl-cancel" class="btn">Cancel</button>
+                <button type="button" id="btn-tpl-preview" class="btn" aria-pressed="false">Preview</button><span class="note" id="tpl-state"></span></div>
+            </div>
+          </div>
           <div id="features-parking" hidden>
             <div class="row daily-row" id="daily-set" hidden><span class="grow" id="daily-set-text"></span><button type="button" class="btn" id="btn-daily-set">Change…</button></div>
           </div>
@@ -378,24 +396,6 @@
           <ul id="set-deleted-list" class="users deleted"></ul>
           <p class="note" id="set-deleted-empty" hidden>Nothing deleted recently.</p>
           <div><button type="button" id="btn-set-empty-deleted" class="btn danger" hidden>Empty Deleted tasks…</button></div>
-        </section>
-
-        <section data-sec="templates" class="set-body">
-          <p class="note">Templates are notes kept in the vault's <code>Templates</code> folder, which the sidebar doesn't show. Apply one from a note's
-            <b>⋯</b> menu → <b>Apply template</b>. <code>{{date}}</code>, <code>{{time}}</code>, <code>{{datetime}}</code> and <code>{{title}}</code> are filled in when it's applied,
-            and checklist items in a template never sync.</p>
-          <ul id="tpl-list" class="users"></ul>
-          <p class="note" id="tpl-empty" hidden>No templates yet.</p>
-          <div class="row"><button type="button" id="btn-tpl-new" class="btn">+ New template</button>
-            <button type="button" id="btn-tpl-from-note" class="btn" hidden>+ From the open note</button></div>
-          <div class="card tpl-edit" id="tpl-edit" hidden>
-            <label>Name <input id="tpl-name" autocomplete="off" spellcheck="false" placeholder="Meeting notes"></label>
-            <label>Content <textarea id="tpl-content" rows="12" spellcheck="false" placeholder="# {{title}}&#10;&#10;Date: {{date}}&#10;&#10;## Actions&#10;- [ ] "></textarea></label>
-            <div id="tpl-preview" class="md tpl-preview" hidden></div>
-            <div class="row"><button type="button" id="btn-tpl-save" class="btn primary">Save</button>
-              <button type="button" id="btn-tpl-cancel" class="btn">Cancel</button>
-              <button type="button" id="btn-tpl-preview" class="btn" aria-pressed="false">Preview</button><span class="note" id="tpl-state"></span></div>
-          </div>
         </section>
 
 

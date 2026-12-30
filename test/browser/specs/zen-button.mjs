@@ -1,4 +1,4 @@
-// Settings → Editor → Zen mode makes Zen available: a button at the top right switches it, with
+// Settings → Features → Editor → Zen mode makes Zen available: a button at the top right switches it, with
 // "Enter Zen Mode (Ctrl+Shift+Enter)" / "Exit Zen Mode (Esc)" as its tooltip. Switching the setting on
 // doesn't enter Zen. Off, there's no button, Ctrl+Shift+Enter does nothing and Focus and Typewriter are
 // greyed out.

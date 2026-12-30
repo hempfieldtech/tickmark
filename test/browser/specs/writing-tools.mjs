@@ -142,9 +142,15 @@ export default async function () {
     ok('today\'s number is marked as having a note', await ev(`!!document.querySelector('.cal-cell[data-day="${today}"] .cal-num.has-note')`));
     const other = await ev(`[...document.querySelectorAll('.cal-cell')].map(b=>b.dataset.day).find(d=>d!=='${today}' && !document.querySelector('.cal-cell[data-day="'+d+'"] .has-note'))`);
     await ev(`document.querySelector('.cal-cell[data-day="${other}"] .cal-num').click()`); await sleep(1200);
-    ok('a day\'s number only picks the day: no note is made', await ev(`document.querySelector('.cal-cell[data-day="${other}"]').classList.contains('sel') && !document.querySelector('#cal-view').hidden`) && !fs.existsSync(`${srv.vault}/Journal/${other}.md`));
-    await ev(`document.querySelector('#cal-day [data-daynote="${other}"]').click()`); await sleep(1800);
-    ok('the button under the day makes its daily note', (await ev(`document.title.split(' · ')[0]`)) === other && srv.read(`Journal/${other}.md`).startsWith(`# Day ${other}`));
+    ok('with a mouse, a day\'s number makes its daily note', (await ev(`document.title.split(' · ')[0]`)) === other && srv.read(`Journal/${other}.md`).startsWith(`# Day ${other}`));
+    await ev(`document.querySelector('#btn-calendar').click()`); await sleep(1200);
+    const third = await ev(`[...document.querySelectorAll('.cal-cell')].map(b=>b.dataset.day).find(d=>!document.querySelector('.cal-cell[data-day="'+d+'"] .has-note'))`);
+    await ev(`document.querySelector('.cal-cell[data-day="${third}"] .cal-tasks').click()`); await sleep(900);
+    ok('the rest of the cell only picks the day', await ev(`document.querySelector('.cal-cell[data-day="${third}"]').classList.contains('sel') && !document.querySelector('#cal-view').hidden`) && !fs.existsSync(`${srv.vault}/Journal/${third}.md`));
+    await ev(`document.querySelector('.cal-cell[data-day="${third}"] .cal-num').dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'touch' }))`); await sleep(900);
+    ok('a finger on the number of a big touch screen only picks it too', await ev(`!document.querySelector('#cal-view').hidden`) && !fs.existsSync(`${srv.vault}/Journal/${third}.md`));
+    await ev(`document.querySelector('#cal-day [data-daynote="${third}"]').click()`); await sleep(1800);
+    ok('the button under the day makes its daily note', (await ev(`document.title.split(' · ')[0]`)) === third && srv.read(`Journal/${third}.md`).startsWith(`# Day ${third}`));
 
     // ---- palette and menu
     const cmds = await ev(`(()=>{document.querySelector('#btn-more').click();const m=[...document.querySelectorAll('#menu button')].map(b=>b.textContent);document.body.click();return m.join('|')})()`);

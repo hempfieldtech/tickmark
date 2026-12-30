@@ -11,7 +11,7 @@ Tickmark is a markdown notes app whose checklists can sync both ways with a CalD
 - [ ] Open [[Tasks and states]] to see what a checklist can hold
 - [ ] Open [[Formatting]] for markdown, embeds and code blocks
 - [ ] Try a theme: Settings (the gear) → Appearance
-- [ ] Turn on Vim mode or line numbers in Settings → Editor
+- [ ] Turn on Vim mode or line numbers in Settings → Features → Editor
 - [ ] Open the ⋯ menu for this note's history, properties and templates
 - [ ] Open **Calendar** in the sidebar: tasks by due date. Drag one to another day, right-click it to change its state, or use + New
 - [ ] Open [[Projects/Launch board]]: a note shown as a kanban board. Drag cards between columns, click one to edit it, drag a column heading to reorder

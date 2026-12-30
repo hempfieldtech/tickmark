@@ -46,7 +46,7 @@ export function initFileTree(ctx) {
       }
       return n;
     };
-    // The Templates folder is managed in Settings → Templates, not the sidebar.
+    // The Templates folder is managed in Settings → Features → Templates, not the sidebar.
     for (const f of S.folders) if (!isTemplateDir(f)) node(f);
     for (const f of S.files) if (!isTemplate(f.path)) node(dirname(f.path)).files.push(f);
     return root;

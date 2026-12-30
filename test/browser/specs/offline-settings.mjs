@@ -1,4 +1,4 @@
-// Settings while the server can't be reached: About, Appearance and Editor still work (About shows what
+// Settings while the server can't be reached: About, Appearance and Editor still work, the Editor inside Features (About shows what
 // the server said last time, with the offline notice on top); the sections that need the server are
 // greyed out. A theme picked offline reaches the server once it's back.
 import { ok, sleep, startServer, startBrowser, tab, waitFor } from '../lib.mjs';
@@ -25,7 +25,11 @@ export default async function () {
     ok('About says it is running offline', about.includes('Tickmark is running offline') && about.includes('sync once the connection is back'), about);
     ok('About still shows the server details it saw last', about.includes('Server build') && about.includes('This device'), about);
     ok('server-only sections are greyed out', (await nav('caldav'))?.disabled && (await nav('users'))?.disabled && (await nav('backup'))?.disabled);
-    ok('Appearance and Editor stay available', !(await nav('appearance'))?.disabled && !(await nav('editor'))?.disabled);
+    ok('Appearance and Features stay available', !(await nav('appearance'))?.disabled && !(await nav('features'))?.disabled);
+    await go('features'); await sleep(600);
+    ok('Features offline: the switches and templates are greyed out, Editor works', await ev(`document.querySelector('#features-list').inert && document.querySelector('#set-templates').inert && !document.querySelector('#set-editor').inert && !document.querySelector('#features-offline').hidden`));
+    await ev(`document.querySelector('#opt-lines').click()`); await sleep(400);
+    ok('…line numbers switch on offline', await ev(`document.querySelector('#opt-lines').checked`));
     await go('appearance'); await sleep(600);
     ok('Appearance opens', (await nav('appearance'))?.active);
     await ev(`document.querySelector('#themes .theme-opt[data-id="sepia"]').click()`); await sleep(800);
@@ -35,6 +39,8 @@ export default async function () {
     await waitFor(async () => !(await nav('caldav'))?.disabled, 20000).catch(() => {});
     ok('back online: the sections come back', !(await nav('caldav'))?.disabled);
     await waitFor(async () => (await srv.api('GET', '/api/config')).prefs?.themes?.light === 'sepia', 10000).catch(() => {});
+    ok('back online: the Features switches work again', await waitFor(async () => { await go('features'); return ev(`!document.querySelector('#features-list').inert && document.querySelector('#features-offline').hidden`); }, 8000).then(() => true, () => false));
+    ok('the editor option picked offline is saved too', (await srv.api('GET', '/api/config')).prefs?.lineNumbers === true);
     ok('the theme picked offline is saved on the server', (await srv.api('GET', '/api/config')).prefs?.themes?.light === 'sepia', JSON.stringify((await srv.api('GET', '/api/config')).prefs));
   } finally { await t.close(); await br.stop(); if (paused) await srv.resume().catch(() => {}); await srv.stop(); }
 }
