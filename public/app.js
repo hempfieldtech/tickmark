@@ -1262,7 +1262,7 @@ async function leaveNote() {
   return confirmLeave();
 }
 
-// ---- Tabs (Settings → Editor → Tabs, per device; not on phones). A row of open notes above the note.
+// ---- Tabs (Settings → Features → Editor → Tabs, per device; not on phones). A row of open notes above the note.
 // Opening a note replaces the current tab, unless that tab has typed changes (then it opens in a new
 // one); a middle-click or "Open in new tab" always opens a new one. Switching tabs never asks; each
 // tab keeps its place, its cursor and what was typed (S.clean, for Discard). Closing a tab with typed
@@ -1647,7 +1647,7 @@ el.editor.addEventListener('scroll', () => {
   pw.scrollTop = ratio * (pw.scrollHeight - pw.clientHeight);
 });
 
-// ---- line numbers (Settings → Editor): a gutter beside the text, one number per line however it wraps
+// ---- line numbers (Settings → Features → Editor): a gutter beside the text, one number per line however it wraps
 const gutter = $('#gutter'), gutterIn = gutter.firstElementChild;
 S.zeroCounts = store.get('zeroCounts', true) !== false;
 function setZeroCounts(on) {
@@ -1690,7 +1690,7 @@ function setLineNumbers(on) {
 }
 el.app.classList.toggle('line-numbers', S.lineNumbers);
 
-// ---- zen mode: just the text; the top bar comes back when you point at it. Settings → Editor → Zen mode
+// ---- zen mode: just the text; the top bar comes back when you point at it. Settings → Features → Editor → Zen mode
 // makes it available (S.zenAvail): a button at the top right, Ctrl+Shift+Enter and the command palette
 // then switch it. Off, there's no button and Zen can't be entered. Devices from before the switch, that
 // were in Zen, start with it available.
@@ -1796,7 +1796,7 @@ function renderCursors() {
 }
 const renderCursorsSoon = (() => { let raf = 0; return () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(renderCursors); }; })();
 
-// ---- Vim mode (Settings → Editor, saved on the server with your other prefs)
+// ---- Vim mode (Settings → Features → Editor, saved on the server with your other prefs)
 const vim = new Vim(el.editor, {
   replace: (s0, e0, t) => replaceRange(s0, e0, t),
   // :w saves and then syncs straight away (no waiting for the typing pause), like Sync now.
@@ -1818,7 +1818,7 @@ S.vim = !!store.get('vim', false);
 if (S.vim) vim.enable();
 function setVim(on) {
   S.vim = !!on;
-  // Vim lives in Settings → Editor only: switching it on there turns its add-on back on if it was off.
+  // Vim lives in Settings → Features → Editor only: switching it on there turns its add-on back on if it was off.
   if (S.vim && S.config?.features?.vim === false) api('PUT', '/api/config', { features: { vim: true } }).then((c) => { S.config = c; store.set('config', c); }).catch((err) => toast(err.message));
   store.set('vim', S.vim);
   savePref('vim', S.vim);
@@ -2497,7 +2497,7 @@ async function loadBacklinks() {
 el.backlinks.addEventListener('click', (e) => { const a = e.target.closest('a[data-path]'); if (a) { e.preventDefault(); open(a.dataset.path); } });
 
 addEventListener('popstate', () => routeFromHash());
-// ---- where the app starts (Settings → Editor → Start on): the note open last (default), nothing,
+// ---- where the app starts (Settings → Features → Editor → Start on): the note open last (default), nothing,
 // one chosen note, the Calendar or Habits. An address with a note or view in it still wins.
 // Each device has its own choice (a phone may start on Habits, the computer on a note), saved on the
 // server under this device's id so a renamed note stays chosen; until a device picks, it uses the
@@ -2918,9 +2918,11 @@ async function discover(box) {
 // The settings pane: a menu of sections. CalDAV accounts and Sync share one form and Save button;
 // the others act immediately (account, users) or have their own Save (single sign-on).
 const SECTIONS = {
-  about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', backup: 'Backup', caldav: 'CalDAV accounts', deleted: 'Deleted tasks', editor: 'Editor',
-  features: 'Features', shares: 'Sharing', sso: 'Single sign-on', tasks: 'Tasks', templates: 'Templates', users: 'Users',
+  about: 'About', account: 'Account', api: 'API', appearance: 'Appearance', attachments: 'Attachments', backup: 'Backup', caldav: 'CalDAV accounts', deleted: 'Deleted tasks',
+  features: 'Features', shares: 'Sharing', sso: 'Single sign-on', tasks: 'Tasks', users: 'Users',
 };
+// Parts of Features that can be opened by name, like a section (openSettings, the command palette).
+const SECTION_PARTS = { editor: 'Editor', templates: 'Templates' };
 const setDlg = $('#dlg-settings');
 
 // ---- Settings → Features: Tickmark's core (notes, CalDAV task sync, sign-in) is always there; the
@@ -2943,14 +2945,15 @@ const FEATURE_INFO = [
   ['dailyNote', 'Daily note', 'A note for each day, from the sidebar, the Calendar or Alt+Shift+D.'],
   ['mentions', 'Unlinked mentions', 'Under a note\'s backlinks: other notes that name it without linking to it.'],
   ['collab', 'Live collaboration', 'Let people with a public link edit the note, and see each other\'s cursors as you type. People you share with here always can, without this.'],
-  ['vim', 'Vim mode', 'The Vim option in Settings → Editor.'],
+  ['vim', 'Vim mode', 'The Vim option under Editor.'],
   ['api', 'REST API', 'Personal tokens and /api/v1, for scripts (Settings → API).'],
   ['folderShare', 'Shared folders and notes', 'Share a folder or a note with someone else who signs in here, to read or to edit together (Share… in its menu). While it\'s on, others who have it on can pick your name.'],
   ['publicLinks', 'Public links', 'Also share with anyone, signed in or not, by a link (Share… too; needs a domain for this server). Works by itself as well. Off, every link stops working.'],
 ];
 // How Settings → Features is laid out: groups of add-ons, each a heading like the other Settings pages
 // (so the left pane lists them under Features) with a line on what's in it. An add-on with options of
-// its own shows them under its switch while it's on. Vim isn't listed: its switch is in Settings → Editor.
+// its own shows them under its switch while it's on. Vim isn't listed: its switch is under Editor,
+// which with Templates is a heading of its own below these (index.html).
 const FEATURE_GROUPS = [
   { id: 'tasks', name: 'Task management', desc: 'More ways to see and work with your tasks, besides the notes themselves.', items: ['calendar', 'habits', 'kanban'] },
   { id: 'writing', name: 'Writing', desc: 'Help with longer writing and daily notes.', items: ['outline', 'wordGoal', 'writingStats', 'dailyNote', 'mentions'] },
@@ -3044,7 +3047,8 @@ function sectionVisible(sec) {
 }
 
 // Offline, these work on the device alone (About shows what the server said last); the others need the server.
-const LOCAL_SECTIONS = new Set(['about', 'appearance', 'editor']);
+// In Features that's only the Editor part: the switches and the templates are greyed out.
+const LOCAL_SECTIONS = new Set(['about', 'appearance', 'features']);
 function showSection(sec) {
   if (!SECTIONS[sec] || !sectionVisible(sec)) sec = S.me?.demo ? 'appearance' : 'caldav';
   if (S.offline && !LOCAL_SECTIONS.has(sec)) sec = 'about';
@@ -3068,17 +3072,24 @@ function showSection(sec) {
   }
   if (sec === 'shares') loadShares();
   if (sec === 'deleted') loadDeleted('set');
-  if (sec === 'templates') renderTemplates();
   if (sec === 'about') loadAbout();
   if (sec === 'tasks') loadAboutTasks();
   if (sec === 'api') loadApi();
   if (sec === 'attachments') loadAttachments();
-  if (sec === 'features') renderFeatures();
+  if (sec === 'features') {
+    renderFeatures(); renderEditorOptions(); renderTemplates();
+    for (const id of ['#features-list', '#set-templates']) $(id).inert = !!S.offline;
+    $('#features-offline').hidden = !S.offline;
+  }
   if (sec === 'backup') $('#backup-server-box').hidden = isMulti() && !isAdmin(); // the whole server: admins, or the only user
-  if (sec === 'editor') { renderHome(); $('#opt-vim').checked = S.vim; $('#opt-lines').checked = S.lineNumbers; $('#opt-zen').checked = S.zenAvail; $('#opt-zero').checked = S.zeroCounts; $('#opt-diagrams').checked = S.diagrams; $('#opt-wide').checked = S.wide; $('#opt-tabs').checked = S.tabsOn; }
   $('#btn-logout').hidden = !isMulti();
   renderSubnav();
   setTimeout(renderSubnav, 400); // sections that load their content (Users, SSO…) may add or hide headings
+}
+function renderEditorOptions() {
+  renderHome();
+  const on = { vim: S.vim, lines: S.lineNumbers, zen: S.zenAvail, zero: S.zeroCounts, diagrams: S.diagrams, wide: S.wide, tabs: S.tabsOn };
+  for (const [k, v] of Object.entries(on)) $(`#opt-${k}`).checked = v;
 }
 
 // ---- Settings navigation as a tree: the open section lists its headings (and, for CalDAV, its
@@ -3227,15 +3238,21 @@ function openSettings(sec) {
   form.clientSyncMinutes.value = c.clientSyncMinutes ?? 5;
   form.moveCompleted.checked = c.moveCompleted !== false;
   form.serverSyncMinutes.value = c.serverSyncMinutes ?? 0;
+  // Set for the whole server (TICKMARK_SYNC_MINUTES): shown, not changeable here.
+  form.serverSyncMinutes.disabled = !!c.serverSyncGlobal;
+  $('#sync-global').hidden = !c.serverSyncGlobal;
+  $('#sync-global').textContent = `Server background sync is set globally, for everyone on this server: ${c.serverSyncMinutes > 0 ? `every ${c.serverSyncMinutes} min` : 'off'}. It comes from TICKMARK_SYNC_MINUTES in the server's settings and can't be changed here.`;
   renderMe();
   renderFeatures(); // drawn now, so the left pane knows Features has headings before it's opened
   $('#backup-server-box').hidden = isMulti() && !isAdmin(); // likewise for Backup's and Single sign-on's
   $('#sso-body').hidden = !isAdmin();
   // Settings opens on the first section in its list (About), unless a caller asks for a particular one.
   const first = [...setDlg.querySelectorAll('.set-nav [data-sec]')].map((b) => b.dataset.sec).find((x) => SECTIONS[x] && sectionVisible(x));
-  showSection(typeof sec === 'string' ? sec : first);
+  const part = typeof sec === 'string' && SECTION_PARTS[sec];
+  showSection(part ? 'features' : typeof sec === 'string' ? sec : first);
   if (!setDlg.open) setDlg.showModal();
   setDlg.querySelector('.set-nav .active')?.focus({ focusVisible: false });
+  if (part) goToHeading('features', part);
 }
 $('#btn-settings').onclick = () => openSettings();
 
@@ -3255,7 +3272,7 @@ form.addEventListener('submit', async (e) => {
     };
   // An untouched blank account box is not an account.
   }).filter((a) => a.id || a.url || a.calendarUrl);
-  const body = { accounts, clientSyncMinutes: form.clientSyncMinutes.value, serverSyncMinutes: form.serverSyncMinutes.value, moveCompleted: form.moveCompleted.checked };
+  const body = { accounts, clientSyncMinutes: form.clientSyncMinutes.value, ...(!S.config?.serverSyncGlobal && { serverSyncMinutes: form.serverSyncMinutes.value }), moveCompleted: form.moveCompleted.checked };
   try {
     S.config = await api('PUT', '/api/config', body);
     store.set('config', S.config);
@@ -3513,7 +3530,7 @@ SF = initSharedFolders({ $, api, ask, atPointer, basename, CHEV, closeNote, cmp,
 // public/writing-editor.js
 const writing = initWritingEditor({ $, applyView, effectiveView, el, folds, mobile, renderGutter, replaceRange, S, store, toast, vim });
 // public/palette.js
-const { openPalette, openPicker, openSwitcher } = initPalette({ switchMode, $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openChangelog, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
+const { openPalette, openPicker, openSwitcher } = initPalette({ switchMode, $, writing, extraCommands: () => [...(W?.commands() || []), ...taskLists.commands()], allThemes, applyTemplate, applyView, basename, closeNote, copyText, dirname, el, esc, exportAs, feat, folds, isBoardNote, isMulti, isTemplate, kbdHtml, mobile, moveToFolder, newFolder, newNote, open, openCalendar, openDeleted, openHabits, openChangelog, openHelp, openHistory, openKeys, openProps, openSettings, openShare, openSyncLog, openTrash, pickAttachment, printNote, renderTree, runSync, S, SECTIONS, SECTION_PARTS, sectionVisible, setBoardNote, setLineNumbers, setVim, setWide, setZen, signOut: (...a) => signOut(...a), SORT_KEYS, sortNote, store, templateName, templates, toast, toggleAllFolders, toggleSidebar, trashPath });
 // public/accounts.js
 const { clearApiCache, loadProfile, loadSso, loadUsers, renderMe, showLogin, signOut } = initAccounts({ $, api, applyLoginLook,
   ask, confirmDlg, enc, esc, flushSave, isAdmin, isLoginPreview, isMulti, openPicker, reloadFor, S, showMenu, store,

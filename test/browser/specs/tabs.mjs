@@ -1,4 +1,4 @@
-// Tabs (Settings → Editor → Tabs, per device): opening a note replaces the current tab unless it has
+// Tabs (Settings → Features → Editor → Tabs, per device): opening a note replaces the current tab unless it has
 // typed changes (then a new tab); a middle-click opens a new tab; switching never asks and keeps what
 // was typed; closing a tab with typed changes asks Save / Discard / Keep editing; the tabs come back
 // after a reload, follow a rename, the Calendar stays outside them, and a tab can be dragged elsewhere in the row.
@@ -18,7 +18,7 @@ export default async function () {
     await t.openNote('Alpha');
     ok('no tab row while tabs are off', await ev(`document.querySelector('#tabbar').hidden`));
     await ev(`document.querySelector('#btn-settings').click()`); await sleep(400);
-    await ev(`document.querySelector('.set-nav [data-sec="editor"]').click()`); await sleep(300);
+    await ev(`document.querySelector('.set-nav [data-sec="features"]').click()`); await sleep(300);
     await ev(`document.querySelector('#opt-tabs').click()`); await sleep(200);
     await ev(`document.querySelector('#dlg-settings').close()`); await sleep(300);
     ok('turning tabs on gives the open note a tab', (await tabs()) === 'Alpha*', await tabs());

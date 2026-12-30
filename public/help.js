@@ -141,7 +141,7 @@ export function initHelp(ctx) {
       ['↑ / ↓', 'Move through the switcher, palette, suggestions and template search'], ['Enter', 'Pick the highlighted entry'],
       ['Ctrl+S', 'Save the Properties panel or Custom CSS while you\'re in it'],
     ] },
-    { group: 'Vim mode (Settings → Editor)', id: 'vim', items: [
+    { group: 'Vim mode (Settings → Features → Editor)', id: 'vim', items: [
       ['Esc / Ctrl+[', 'Back to normal mode'], ['i a I A o O', 'Insert before, after, at line start/end, on a new line below/above'],
       ['h j k l', 'Left, down, up, right (with a count: 5j)'], ['w b e W B E ge', 'Word motions'], ['0 ^ $ g_', 'Line start, first non-blank, line end'],
       ['gg G 42G :42', 'First line, last line, line 42'], ['{ } %', 'Paragraph back/forward, matching bracket'],

@@ -24,6 +24,7 @@ import net from 'node:net';
 import { CalDAV, CalDAVError, destinationPolicy, refusePrivate } from './caldav.js';
 import { eventsFromICS, buildEvent, changeEvent, withNoteId } from './events.js';
 import { Workspace } from './workspace.js';
+import { globalSyncMinutes } from './config.js';
 import { Profiles, idpProfile } from './profiles.js';
 import { UserStore, Sessions, LoginLimiter, AuthError, normName, archiveUserFolders } from './users.js';
 import { OIDC, OIDCError } from './oidc.js';
@@ -1435,6 +1436,9 @@ server.listen(PORT, HOST, () => {
   setTimeout(() => updates.refresh(), 15000).unref?.(); // first look for a newer version, shortly after start
   console.log(`  vault: ${VAULT}${MULTI ? '/<user>' : ''}`);
   console.log(`  data:  ${DATA}`);
+  const syncEvery = globalSyncMinutes();
+  if (syncEvery !== null) console.log(`  background sync: ${syncEvery ? `every ${syncEvery} min` : 'off'} for everyone (TICKMARK_SYNC_MINUTES)`);
+  else if (process.env.TICKMARK_SYNC_MINUTES?.trim()) console.warn('  ⚠ TICKMARK_SYNC_MINUTES is not a number of minutes, so it is ignored');
   if (DEMO) {
     console.log(`  demo mode: a sandbox per visitor from ${demo.seed}, wiped after ${demo.idleMinutes} min idle (up to ${demo.max} at once)`);
   } else if (MULTI) {

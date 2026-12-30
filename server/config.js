@@ -177,6 +177,12 @@ export function cleanThemes(list) {
 /** Sync intervals in minutes: 0 is off, anything else at least 1 (a tiny one would flood the CalDAV server). */
 export const syncMinutes = (v) => { const n = Number(v) || 0; return n <= 0 ? 0 : Math.min(Math.max(1, n), 7 * 24 * 60); };
 
+/** The background sync interval set for the whole server (TICKMARK_SYNC_MINUTES, 0 = off), or null: each person's own. */
+export function globalSyncMinutes(env = process.env) {
+  const v = String(env.TICKMARK_SYNC_MINUTES ?? '').trim();
+  return v !== '' && Number(v) >= 0 ? syncMinutes(v) : null; // not a number: as if unset (index.js warns)
+}
+
 const tagList = (v) => [...new Set((typeof v === 'string' ? v.split(/[,\s]+/) : v || [])
   .map((t) => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean))];
 
@@ -234,6 +240,9 @@ export class Config {
 
   get() { return this.data; }
 
+  /** Minutes between background syncs. The server-wide setting wins; the person's own is kept for when it's gone. */
+  get serverSyncMinutes() { return globalSyncMinutes() ?? this.data.serverSyncMinutes; }
+
   /** Every tag that syncs somewhere (the index and the editor only need to know "synced or not"). */
   allTags() {
     const acc = this.data.accounts;
@@ -247,6 +256,8 @@ export class Config {
     return {
       ...this.data,
       ...this.allTags(),
+      serverSyncMinutes: this.serverSyncMinutes,
+      serverSyncGlobal: globalSyncMinutes() !== null,
       encrypted: this.cipher.enabled,
       accounts: this.data.accounts.map(({ password, ...a }) => ({ ...a, hasPassword: !!password })),
     };
@@ -301,6 +312,7 @@ export class Config {
       if (dup) throw Object.assign(new Error(`Two accounts use the same inbox note (${dup}). Give each its own.`), { status: 400 });
     }
     for (const k of ['serverSyncMinutes', 'clientSyncMinutes']) {
+      if (k === 'serverSyncMinutes' && globalSyncMinutes() !== null) continue; // set for the whole server
       if (patch[k] !== undefined) next[k] = syncMinutes(patch[k]);
     }
     if (patch.customCss !== undefined) {

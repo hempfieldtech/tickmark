@@ -85,6 +85,7 @@ Browsers only allow installing a PWA from `localhost` or over HTTPS. To use it f
 | `TICKMARK_TRUST_PROXY` | `false` | `true` behind a reverse proxy, so the visitor's address is used rather than the proxy's |
 | `TICKMARK_ALLOW_PRIVATE_CALDAV` | `false` | with several users, `true` lets everyone (not only admins) connect to a CalDAV server inside your network |
 | `TICKMARK_ATTACHMENT_MAX_MB` | `10` | the largest file that can be attached to a note |
+| `TICKMARK_SYNC_MINUTES` | unset | one background sync interval for everyone on this server, in minutes; `0` = off. Replaces each person's own setting (see [The two sync timers](#the-two-sync-timers)) |
 | `TICKMARK_CALDAV_PING_SECONDS` | `60` | how often to check that the CalDAV servers answer while an app is open; `0` = never |
 | `TICKMARK_EXTERNAL_SYNC_MS` | `3000` | how long after a note changes outside Tickmark to sync it |
 | `TICKMARK_HISTORY_DELAY_MS` | `30000` | how long after the last edit to record a version in the note's history |
@@ -93,7 +94,7 @@ Single sign-on has its own, under [Single sign-on](#single-sign-on-openid-connec
 
 ## Features (add-ons)
 
-Notes, checklists that sync both ways with your CalDAV task apps, signing in, themes and custom CSS are always there. Everything else is an add-on that each person switches on or off in **Settings → Features**. An add-on with settings of its own shows them under its switch while it's on.
+Notes, checklists that sync both ways with your CalDAV task apps, signing in, themes and custom CSS are always there. Everything else is an add-on that each person switches on or off in **Settings → Features**. The editor's options and your templates are on the same page, under **Editor** and **Templates**. An add-on with settings of its own shows them under its switch while it's on.
 
 | Add-on | What it adds |
 |---|---|
@@ -115,7 +116,7 @@ Notes, checklists that sync both ways with your CalDAV task apps, signing in, th
 | **API** | |
 | REST API | personal tokens and `/api/v1` (see [REST API](#rest-api)) |
 
-Vim mode is switched in Settings → Editor.
+Vim mode is an editor option: Settings → Features → Editor.
 
 An add-on that can't work on this server yet is greyed out with what it needs (Public links need `TICKMARK_PUBLIC_URL` with a domain, and Live collaboration needs Public links), and becomes selectable once that's set up. Switching one off hides it, and the server refuses its endpoints too; what you made with it (tokens, links, board notes, word counts) is kept for when it's back on. A new setup starts with Calendar and Kanban on and the rest off, unless `TICKMARK_FEATURES` says otherwise; a setup from before add-ons existed keeps them all on, so an upgrade takes nothing away. An add-on added later (Habits, Shared folders) starts off on a setup that already has its switches, so nothing appears unasked. If you had Writing tools on when it was one switch, each of its five parts is on. The demo has every add-on on.
 
@@ -143,7 +144,7 @@ Ctrl+Shift+P (or F1) lists everything Tickmark can do by name: note actions, vie
 
 ### Templates
 
-Notes in a `Templates` folder are templates. Settings → **Templates** lists them and creates, edits, renames and deletes them; the folder itself is hidden from the sidebar, search and the switcher. The **⋯** menu → **Apply template…** shows just a search box and the templates, and puts the chosen one into the open note (an empty note takes it whole, otherwise it goes in at the cursor), and Settings → Templates → **+ From “note”** saves the open note as one. `{{date}}`, `{{time}}`, `{{datetime}}` and `{{title}}` are filled in when it's applied (see [Template variables](#template-variables) for date formats); the template editor's **Preview** shows them as they'd be filled in now. In any note, a variable inside a wikilink stands for its value: `[[{{date}}]]` links to today's note (named like 2026-11-28), and clicking it creates the note if it's missing. Checklist items in templates never sync, so a template can hold `#task` items safely.
+Notes in a `Templates` folder are templates. Settings → Features → **Templates** lists them and creates, edits, renames and deletes them; the folder itself is hidden from the sidebar, search and the switcher. The **⋯** menu → **Apply template…** shows just a search box and the templates, and puts the chosen one into the open note (an empty note takes it whole, otherwise it goes in at the cursor), and Settings → Features → Templates → **+ From “note”** saves the open note as one. `{{date}}`, `{{time}}`, `{{datetime}}` and `{{title}}` are filled in when it's applied (see [Template variables](#template-variables) for date formats); the template editor's **Preview** shows them as they'd be filled in now. In any note, a variable inside a wikilink stands for its value: `[[{{date}}]]` links to today's note (named like 2026-11-28), and clicking it creates the note if it's missing. Checklist items in templates never sync, so a template can hold `#task` items safely.
 
 #### Template variables
 
@@ -218,11 +219,11 @@ A note you're typing in doesn't sync while you type: the server holds it back fr
 
 ### Tabs
 
-Tabs (Settings → Editor → **Tabs**, per device; not on phones) keep several notes open in a row above the note. Opening a note replaces the current tab, unless you've typed in it (then the note opens in a new tab, so nothing is in the way); a middle-click on a note in the sidebar, or **Open in new tab** in its menu, always opens a new one. Switching tabs never asks: each tab keeps its place, its cursor and what you typed (a dot marks a tab with typed changes). Closing a tab (its ×, or a middle-click) with typed changes asks Save, Discard or Keep editing. Drag a tab left or right to put it elsewhere in the row (a line shows where it will land). The tabs, in your order, come back when you reopen the app on that device and follow renames; the Calendar and Habits stay outside them.
+Tabs (Settings → Features → Editor → **Tabs**, per device; not on phones) keep several notes open in a row above the note. Opening a note replaces the current tab, unless you've typed in it (then the note opens in a new tab, so nothing is in the way); a middle-click on a note in the sidebar, or **Open in new tab** in its menu, always opens a new one. Switching tabs never asks: each tab keeps its place, its cursor and what you typed (a dot marks a tab with typed changes). Closing a tab (its ×, or a middle-click) with typed changes asks Save, Discard or Keep editing. Drag a tab left or right to put it elsewhere in the row (a line shows where it will land). The tabs, in your order, come back when you reopen the app on that device and follow renames; the Calendar and Habits stay outside them.
 
 ### Start page
 
-Settings → Editor → **Start on this device** picks what the app shows when it starts: the note open last (the default), nothing, a note you choose, the Calendar or Habits. Each phone or computer has its own choice (saved on the server under a random id for that browser), so a phone can start on Habits and the computer on a note; a chosen note that's renamed or moved stays chosen. A device that hasn't picked yet uses the choice from before it was per device. A link to a note or view still opens that.
+Settings → Features → Editor → **Start on this device** picks what the app shows when it starts: the note open last (the default), nothing, a note you choose, the Calendar or Habits. Each phone or computer has its own choice (saved on the server under a random id for that browser), so a phone can start on Habits and the computer on a note; a chosen note that's renamed or moved stays chosen. A device that hasn't picked yet uses the choice from before it was per device. A link to a note or view still opens that.
 
 ### Formatting keys
 
@@ -259,7 +260,7 @@ Write `text[^1]` and, anywhere in the note, `[^1]: the note` (lines indented und
 
 ### Diagrams and maths
 
-(Settings → Editor → Diagrams and maths, off until you switch it on; it follows your account). Same syntax as Obsidian and GitHub:
+(Settings → Features → Editor → Diagrams and maths, off until you switch it on; it follows your account). Same syntax as Obsidian and GitHub:
 
 - A code block marked `mermaid` shows as a [Mermaid](https://mermaid.js.org) diagram (flowcharts, sequence, class, state, Gantt, pie, mind maps and more), in your theme's colours.
 - `$x^2$` in a line, `$$ … $$` on its own (or a block marked `math`) show as formulas, written in LaTeX and drawn by [KaTeX](https://katex.org).
@@ -347,9 +348,9 @@ An arrow beside each heading that has something under it folds its section: the 
 
 ### Vim mode, line numbers and zen mode
 
-Settings → **Editor** turns on **Vim mode** (normal, insert, visual and replace modes; motions, operators, text objects, counts, registers including the clipboard, marks, `/` search, `.` repeat and `:w` (save and sync) `:q :s :%s :sort :{line} :e note` — the bottom bar shows the mode and takes `:` commands; Keybindings has the full list), **line numbers** (beside the text, matching wrapped lines, plus the note's line count in the bottom bar) and **zen mode** (just the text: the sidebar and bottom bar go away and the top bar hides until you point at the top edge; Ctrl+Shift+Enter, Esc when Vim mode is off, the top bar's exit button or the palette's "Editor: Leave zen mode" turn it off).
+Settings → Features → **Editor** turns on **Vim mode** (normal, insert, visual and replace modes; motions, operators, text objects, counts, registers including the clipboard, marks, `/` search, `.` repeat and `:w` (save and sync) `:q :s :%s :sort :{line} :e note` — the bottom bar shows the mode and takes `:` commands; Keybindings has the full list), **line numbers** (beside the text, matching wrapped lines, plus the note's line count in the bottom bar) and **zen mode** (just the text: the sidebar and bottom bar go away and the top bar hides until you point at the top edge; Ctrl+Shift+Enter, Esc when Vim mode is off, the top bar's exit button or the palette's "Editor: Leave zen mode" turn it off).
 
-**Focus and typewriter.** Two extras for Zen mode, each with its own switch in Settings → Editor (and the command palette), kept per device: **Focus** dims everything but the paragraph you're in, and **Typewriter** keeps the line you type on in the middle of the screen.
+**Focus and typewriter.** Two extras for Zen mode, each with its own switch in Settings → Features → Editor (and the command palette), kept per device: **Focus** dims everything but the paragraph you're in, and **Typewriter** keeps the line you type on in the middle of the screen.
 
 ### Writing tools
 
@@ -360,7 +361,7 @@ Reading time and the counts of a selection are always there; the five tools unde
 - **Outline.** ⋯ → **Outline** (or Ctrl+Shift+O) opens the note's headings beside it (a drawer on a phone). Click one to go there; the section you're in is highlighted as you scroll or type. Drag a heading onto another to move its whole section (its text and sub-headings) before it, or below the last one to move it to the end; the arrows beside each heading move it one step up or down, which also works on a phone. A move is one change in the editor, so Ctrl+Z puts it back. Open or closed is remembered on each device.
 - **Word goal per note.** `word-goal: 1500` in a note's frontmatter (Properties, or the word count's box → **Set a word goal…**) shows *820 of 1,500 words* with a small bar under the note, and a ring beside the note in the sidebar that fills up (and turns solid when reached). Add `word-goal-due: 2026-12-31` for a deadline: the bar then says how many words a day are left to make it.
 - **Writing stats.** The word count's box → **Writing stats…** (or the command palette): words written per day as a heatmap (a year, or this month as a calendar), totals for today, the last 7 days, this month and the last 30 days, your streak of days with writing and your best day, and the notes and folders you wrote most in the last 30 days. Words written are what each note grew by that day, the same count as a words-written goal in Habits; it's counted from 2026-12-04, when Tickmark started keeping it, and kept for about 400 days.
-- **Daily note.** **Today's note** in the sidebar (or Alt+Shift+D, or the command palette) opens the note for today, named by its date (`Journal/2026-12-06.md`). The first time it asks which folder (an existing one, the top of your notes, or a new folder it makes; never Templates), what the notes are called and which template (Settings → Templates; `{{date}}` in it becomes the day's date and `{{title}}` the note's name). The name may hold the [template variables](#template-variables), like `{{date:dddd D MMMM YYYY}}`; a name with no date in it gets the date added (`Journal` makes `Journal 2026-12-06`), as each day needs a note of its own; Settings → Features → Daily note changes that later. A daily note has ‹ **Today** › beside its name, to the nearest daily notes before and after it, and the Calendar has a button for the picked day's note (**+ Daily note**, or **Open the daily note**); days with one are underlined. Its checklists sync like any note's.
+- **Daily note.** **Today's note** in the sidebar (or Alt+Shift+D, or the command palette) opens the note for today, named by its date (`Journal/2026-12-06.md`). The first time it asks which folder (an existing one, the top of your notes, or a new folder it makes; never Templates), what the notes are called and which template (Settings → Features → Templates; `{{date}}` in it becomes the day's date and `{{title}}` the note's name). The name may hold the [template variables](#template-variables), like `{{date:dddd D MMMM YYYY}}`; a name with no date in it gets the date added (`Journal` makes `Journal 2026-12-06`), as each day needs a note of its own; Settings → Features → Daily note changes that later. A daily note has ‹ **Today** › beside its name, to the nearest daily notes before and after it, and the Calendar has a button for the picked day's note (**+ Daily note**, or **Open the daily note**); days with one are underlined. Its checklists sync like any note's.
 - **Unlinked mentions.** Under a note's backlinks in the preview, **Unlinked mentions** lists the places where other notes name this note in plain text without linking to it, each with its sentence. **Link** turns that mention into a link (`[[Name]]`, or `[[Name|text as written]]`); the note's name has to be at least 3 characters long.
 
 ### Print and export
@@ -432,7 +433,7 @@ A note can keep its tasks under headings by due date: `due-headers: today` in it
 
 ### Filtering by state
 
-The bar under the note counts its checklist items by state (to do, in progress, done, cancelled). Click a count to show only those items in the preview; click more counts to add their states, click a pressed one again (or **Show all** in the banner) to show everything. Text, headings and other content stay visible, and an item stays when one of its sub-items matches, so you keep the context. The filter is per visit: opening another note clears it. "To do" and "in progress" always show, even at 0, so you can filter on them; Settings → Editor → **Zero task counts** off shows only the states a note has.
+The bar under the note counts its checklist items by state (to do, in progress, done, cancelled). Click a count to show only those items in the preview; click more counts to add their states, click a pressed one again (or **Show all** in the banner) to show everything. Text, headings and other content stay visible, and an item stays when one of its sub-items matches, so you keep the context. The filter is per visit: opening another note clears it. "To do" and "in progress" always show, even at 0, so you can filter on them; Settings → Features → Editor → **Zero task counts** off shows only the states a note has.
 
 ### Task lists
 
@@ -489,7 +490,7 @@ kanban-columns:
   - Cancelled | cancelled
 ```
 
-A note can also be its own board: ⋯ → **Show as board** (or `kanban: true` in its frontmatter) shows its checklist as a board in the preview, while the editor still shows the text. Inline `code` on a card (or any checklist line) is just text: a 📅 date or 🔁 rule inside backticks isn't read as one. Boards sit in the note's reading column and scroll sideways when the columns don't fit; Settings → Editor → **Wide notes** lets notes (and so boards) use the whole width of the window. Public links show boards too (read-only): a shared board note, and `![[Note|kanban]]` for the note itself or another note of a shared folder.
+A note can also be its own board: ⋯ → **Show as board** (or `kanban: true` in its frontmatter) shows its checklist as a board in the preview, while the editor still shows the text. Inline `code` on a card (or any checklist line) is just text: a 📅 date or 🔁 rule inside backticks isn't read as one. Boards sit in the note's reading column and scroll sideways when the columns don't fit; Settings → Features → Editor → **Wide notes** lets notes (and so boards) use the whole width of the window. Public links show boards too (read-only): a shared board note, and `![[Note|kanban]]` for the note itself or another note of a shared folder.
 
 #### Dragging on a phone
 
@@ -572,6 +573,8 @@ Settings → CalDAV accounts → Sync has two settings, and only one of them is 
 - **Sync while open** (minutes, 5 by default). Only used while server background sync is **off**: then each open app (a browser tab or the installed app) asks for a sync every *N* minutes while it's visible. With server background sync on, this setting does nothing, because the server's timer already covers open apps.
 
 So: with server background sync on, set its interval and ignore *Sync while open*. With it off, *Sync while open* is the only regular sync, and changes made in a task app only come in while an app is open (or on the next edit, Save or sync button).
+
+`TICKMARK_SYNC_MINUTES` sets the server background sync for everyone on the server. The setting is then greyed out in Settings, with a line saying what the interval is and that it was set globally. Each person's own value is kept and used again if the variable is removed.
 
 To sync every user's notes right now from the host (scripts, cron), send the server `SIGUSR2`: `kill -USR2 <pid>`, or `docker exec tickmark kill -USR2 1`. It logs a `sync on signal: …` line per user and `sync on signal: finished` at the end.
 
@@ -794,7 +797,7 @@ The app works offline. Notes you've opened are cached, and edits are queued on t
 
 Renaming, moving and trashing notes need the server (a note made offline can be trashed, which just removes it from the device). Offline changes wait in that browser's storage on that device, so clearing its site data before it reconnects loses them; your task app only sees them once they're uploaded and synced.
 
-When the server can't be reached, the sync button and the bar under the note say **Offline** in red, and the note shows **Saved on this device**. Something that needs the server says so at most once a minute instead of a notice for every change. In Settings, **About**, **Appearance** and **Editor** keep working: About shows what the server said last time, and a theme or editor option changed offline is saved to your account once the server answers. The other sections are greyed out until then.
+When the server can't be reached, the sync button and the bar under the note say **Offline** in red, and the note shows **Saved on this device**. Something that needs the server says so at most once a minute instead of a notice for every change. In Settings, **About**, **Appearance** and the **Editor** options in **Features** keep working: About shows what the server said last time, and a theme or editor option changed offline is saved to your account once the server answers. The other sections are greyed out until then.
 
 Browsers only allow offline use over HTTPS, or on the computer Tickmark runs on. On a plain `http://` address, like a home network IP, the app works online only, and **Settings → About** says why. For HTTPS on a home network, put Tickmark behind a reverse proxy with a certificate, or use something like `tailscale serve`.
 

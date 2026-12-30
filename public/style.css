@@ -1299,6 +1299,8 @@ button.toc-twist:hover { background: color-mix(in srgb, var(--text) 8%, transpar
 #dlg-habit-new:not([data-kind="goal"]) .goal-only, #dlg-habit-new[data-kind="goal"] .tick-only { display: none !important; }
 #dlg-habit-new[data-edit] .new-only { display: none !important; }
 #features-list .feat-sub { display: grid; gap: 6px; }
+.set-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#features-list[inert], .set-part[inert] { opacity: .5; }
 #features-list .feat-sub .note { margin: 0; }
 /* Groups and options share one look: a chevron that turns, a title, and for groups a line under it. */
 #features-list details > summary { list-style: none; cursor: pointer; display: flex; align-items: flex-start; gap: 8px; }
@@ -1699,6 +1701,10 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
 .daily-nav[hidden], #main:has(#editor[hidden]) .daily-nav { display: none; }
 .daily-nav .icon-btn { width: 26px; height: 26px; }
 .daily-nav .btn.small { padding: 2px 8px; font-size: 12px; }
+@media (hover: hover) and (min-width: 761px) {
+  .cal-num.daily:hover { background: var(--accent-soft); color: var(--accent); text-decoration: underline; }
+  .cal-cell.today .cal-num.daily:hover { background: var(--accent); color: var(--bg); }
+}
 .cal-num.has-note { box-shadow: inset 0 -2px 0 var(--accent); }
 .cal-cell.today .cal-num.has-note { box-shadow: inset 0 -2px 0 var(--bg); }
 .daily-row { align-items: center; }
@@ -1742,8 +1748,9 @@ select.cal-filter option { background: var(--surface); color: var(--text); }
 #card-form.busy .btn.primary { opacity: .6; cursor: progress; }
 
 /* ---- folders shared between people (shared-folders.js) */
-#shared-tree { flex: none; max-height: 45%; overflow: auto; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-.shared-head { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+#shared-tree { flex: none; max-height: 45%; overflow: auto; margin-top: 10px; border-top: 1px solid var(--line); }
+/* Stays put while a long list scrolls under it (the box has no padding above, or rows would show there). */
+.shared-head { position: sticky; top: 0; z-index: 1; background: var(--panel); display: flex; align-items: center; gap: 6px; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .t-people { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; color: var(--muted); }
 .t-from { font-size: 11px; color: var(--muted); flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
 #dlg-folder-share .row select { flex: 1; min-width: 0; }

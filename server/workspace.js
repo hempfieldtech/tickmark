@@ -263,7 +263,7 @@ export class Workspace {
 
   scheduleServerSync() {
     clearInterval(this.serverTimer);
-    const mins = this.config.get().serverSyncMinutes;
+    const mins = this.config.serverSyncMinutes;
     const accounts = () => this.config.get().accounts;
     const ready = accounts().some((a) => a.url && (a.calendarUrl || a.eventsUrl));
     if (mins > 0 && ready) this.serverTimer = setInterval(() => {
@@ -294,7 +294,7 @@ export class Workspace {
     }
     if (!moved.size) return [];
     this.attachments.notesMoved([...moved]); // files pasted into them still belong to them
-    // The note the app starts on (Settings → Editor → Start on) moves with it.
+    // The note the app starts on (Settings → Features → Editor → Start on) moves with it.
     // Start on notes follow the move: the old shared one and each device's own.
     const prefs = this.config.get().prefs || {};
     const follow = (h) => (h?.startsWith('note:') && moved.has(h.slice(5)) ? 'note:' + moved.get(h.slice(5)) : null);

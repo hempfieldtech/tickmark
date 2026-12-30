@@ -1,4 +1,4 @@
-// Diagrams and maths (Settings → Editor): ```mermaid and $x^2$ in the preview, embeds, public links and
+// Diagrams and maths (Settings → Features → Editor): ```mermaid and $x^2$ in the preview, embeds, public links and
 // the HTML export; the libraries load only when used, work offline after that, and nothing hostile in a
 // diagram or a formula runs, loads anything, or styles the app.
 import http from 'node:http';

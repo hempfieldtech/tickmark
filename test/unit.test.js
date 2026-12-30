@@ -909,3 +909,27 @@ test('sortAfterDueChange: re-sorts due-ordered notes only when a due date change
   const headers = '---\ndue-headers: today\n---\n- [ ] A 📅 2026-12-20\n\n## Today\n';
   assert.match(sortAfterDueChange(headers, headers.replace('2026-12-20', '2026-12-07'), '2026-12-07'), /## Today\n- \[ \] A 📅 2026-12-07/, 'due-headers notes re-file');
 });
+
+test('TICKMARK_SYNC_MINUTES sets one background sync interval for everyone', async () => {
+  const { Config, globalSyncMinutes } = await import('../server/config.js');
+  assert.deepEqual([undefined, '', ' ', 'abc', '-5', '0', '0.2', '15', ' 10 '].map((v) => globalSyncMinutes({ TICKMARK_SYNC_MINUTES: v })),
+    [null, null, null, null, null, 0, 1, 15, 10]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-sync-'));
+  const before = process.env.TICKMARK_SYNC_MINUTES;
+  try {
+    delete process.env.TICKMARK_SYNC_MINUTES;
+    const c = new Config(dir);
+    c.update({ serverSyncMinutes: 3 });
+    assert.equal(c.serverSyncMinutes, 3);
+    assert.equal(c.public().serverSyncGlobal, false);
+    process.env.TICKMARK_SYNC_MINUTES = '15';
+    assert.equal(c.serverSyncMinutes, 15);
+    assert.deepEqual([c.public().serverSyncMinutes, c.public().serverSyncGlobal], [15, true]);
+    c.update({ serverSyncMinutes: 99 });
+    delete process.env.TICKMARK_SYNC_MINUTES;
+    assert.equal(c.serverSyncMinutes, 3, 'their own value is kept for when it is unset');
+  } finally {
+    if (before === undefined) delete process.env.TICKMARK_SYNC_MINUTES; else process.env.TICKMARK_SYNC_MINUTES = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
